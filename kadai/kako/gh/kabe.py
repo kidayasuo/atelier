@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-28 23:03'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 07:14'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
 西館の外壁の内の面（＝西・東の柱の外の面）を、閉じた一本の線にする（11-28）。
   ・西：入力 west（今の内壁の基準線。北西の斜め・スパン15の曲線・西の直線を含む一本の線）
   ・東：東の壁の内の面 v−1.05（本館の背骨の円の中心からの円弧）
-  ・北：北の妻の内の面＝いちばん北の架構（k の最大）の北の梁の外の面（架構の線から北へ off）（ユーザー 11-27）
-  ・南：南の面の内の面＝いちばん南の架構（k の最小）の南の梁の外の面（架構の線から南へ off）（ユーザー 11-28）
+  ・北：北の妻の内の面＝いちばん北の架構（k の最大）の柱の北の面（架構の線から北へ offN、既定150、ユーザー 11-29）
+  ・南：南の面の内の面＝いちばん南の架構（k の最小）から南へ offS（既定250＝南の梁の外の面、11-28。決め直し中）
   ・南西・北西の角は円弧で丸める（半径 RS・RN、無ければ R）。東の二つの角（本館とのつなぎ）は直角（ユーザー 11-11）
   ・角の円弧は、角のそばの西の線を直線として作る。円弧の端が西の線から外れたら（R が大きすぎて、西の線の
     曲がった所まで円弧がかかる）、繕わずにエラーにする。
 
 入力  west（Crv、Item）・k（架構の番号、List、例 8〜18）
       R（角の半径、内の面で、既定 300）・RN（北西の角だけ）・RS（南西の角だけ）
-      off（架構の線から端の梁の外の面まで、既定 250＝柱300/2−凹み60＋梁の幅160）
+      offN・offS（架構の線から北・南の壁の内の面まで、既定 150・250）
       t（壁の厚さ、既定 200。外の面の線 outer を作る）
 出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・log
 inner を「架構」部品の west につなげば、k8・k18 の西の柱は丸みに合わせて内へ寄る。
@@ -84,7 +84,7 @@ def fillet(P, u1, u2, R):
     return rg.Arc(A, M, B), A, B, math.degrees(a), T
 
 
-def run(west, ks, R, RN, RS, off, t):
+def run(west, ks, R, RN, RS, offS, offN, t):
     log = []
     w = west.DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
@@ -95,7 +95,7 @@ def run(west, ks, R, RN, RS, off, t):
     kS, kN = min(ks), max(ks)
     res = {}
     pts = {}
-    for side, k, o, Rc in (('南', kS, off, RS), ('北', kN, -off, RN)):
+    for side, k, o, Rc in (('南', kS, offS, RS), ('北', kN, -offN, RN)):
         L, d = face_line(k, o)
         x = rg.Intersect.Intersection.CurveCurve(L, w, TOL, TOL)
         if x.Count == 0:
@@ -185,7 +185,7 @@ if _RHINO and 'west' in globals() and west is not None:
         _ks = [float(x) for x in (k if isinstance(k, (list, tuple)) else [k])] if 'k' in globals() and k else [8.0, 18.0]
         _R = _num(globals().get('R'), 300.0)
         _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
-                         _num(globals().get('off'), 250.0), _num(globals().get('t'), 200.0))
+                         _num(globals().get('offS'), 250.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0))
         inner, outer, corners = _res['inner'], _res['outer'], _res['corners']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
