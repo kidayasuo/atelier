@@ -1,0 +1,190 @@
+# -*- coding: utf-8 -*-
+#! python 3
+VERSION = 'kabe 2026-11-28 22:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+"""
+「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
+
+西館の外壁の内の面（＝西・東の柱の外の面）を、閉じた一本の線にする（11-28）。
+  ・西：入力 west（今の内壁の基準線。北西の斜め・スパン15の曲線・西の直線を含む一本の線）
+  ・東：東の壁の内の面 v−1.05（本館の背骨の円の中心からの円弧）
+  ・北：北の妻の内の面＝いちばん北の架構（k の最大）の北の梁の外の面（架構の線から北へ off）（ユーザー 11-27）
+  ・南：南の面の内の面＝いちばん南の架構（k の最小）の南の梁の外の面（架構の線から南へ off）（ユーザー 11-28）
+  ・南西・北西の角は円弧で丸める（半径 RS・RN、無ければ R）。東の二つの角（本館とのつなぎ）は直角（ユーザー 11-11）
+  ・角の円弧は、角のそばの西の線を直線として作る。円弧の端が西の線から外れたら（R が大きすぎて、西の線の
+    曲がった所まで円弧がかかる）、繕わずにエラーにする。
+
+入力  west（Crv、Item）・k（架構の番号、List、例 8〜18）
+      R（角の半径、内の面で、既定 300）・RN（北西の角だけ）・RS（南西の角だけ）
+      off（架構の線から端の梁の外の面まで、既定 250＝柱300/2−凹み60＋梁の幅160）
+      t（壁の厚さ、既定 200。外の面の線 outer を作る）
+出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・log
+inner を「架構」部品の west につなげば、k8・k18 の西の柱は丸みに合わせて内へ寄る。
+"""
+import math
+
+try:
+    import Rhino.Geometry as rg
+    _RHINO = True
+except Exception:
+    _RHINO = False
+
+# 本館の背骨の円（kakou.py と同じ）
+CX, CY, RW = 194662.93237, -41348.26335, 205017.7
+TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
+PITCH = 3000.0
+V_U = 0.0
+V_EAST_FACE = 1050.0       # 東の壁の内の面 v−1.05
+TOL = 0.01
+
+
+def frame(k):
+    """架構 k の向き：th、d（西へ）、p（k の小さい側＝南へ）"""
+    th = TH_S - PITCH * (k - 1.0) / (RW + V_U)
+    c, s = math.cos(th), math.sin(th)
+    return th, (c, s), (-s, c)
+
+
+def face_line(k, off):
+    """架構 k の線を p の向きへ off ずらした直線（東の円の内から西の遠くまで）"""
+    th, d, p = frame(k)
+    a = rg.Point3d(CX + (RW - 2000) * d[0] + off * p[0], CY + (RW - 2000) * d[1] + off * p[1], 0)
+    b = rg.Point3d(CX + (RW + 60000) * d[0] + off * p[0], CY + (RW + 60000) * d[1] + off * p[1], 0)
+    return rg.LineCurve(a, b), d
+
+
+def circle_hit(line, d):
+    """直線と東の壁の内の面の円の交点（西へ向かう向き d で、円の外へ出る所）"""
+    r = RW + V_EAST_FACE
+    a = line.PointAtStart
+    ox, oy = a.X - CX, a.Y - CY
+    # |o + t d| = r、t の大きい方
+    b = ox * d[0] + oy * d[1]
+    c = ox * ox + oy * oy - r * r
+    t = -b + math.sqrt(b * b - c)
+    return rg.Point3d(a.X + t * d[0], a.Y + t * d[1], 0)
+
+
+def _u(v):
+    n = math.hypot(v[0], v[1])
+    return (v[0] / n, v[1] / n)
+
+
+def fillet(P, u1, u2, R):
+    """角の点 P、角から離れる二本の向き u1（端の面に沿って東へ）・u2（西の線に沿って）、半径 R の円弧。
+    返す：円弧、u1 側の接点、u2 側の接点"""
+    cosa = max(-1.0, min(1.0, u1[0] * u2[0] + u1[1] * u2[1]))
+    a = math.acos(cosa)                      # 内の角
+    T = R / math.tan(a / 2)
+    A = rg.Point3d(P.X + T * u1[0], P.Y + T * u1[1], 0)
+    B = rg.Point3d(P.X + T * u2[0], P.Y + T * u2[1], 0)
+    bi = _u((u1[0] + u2[0], u1[1] + u2[1]))
+    h = R / math.sin(a / 2)
+    C = (P.X + h * bi[0], P.Y + h * bi[1])
+    M = rg.Point3d(C[0] - R * bi[0], C[1] - R * bi[1], 0)
+    return rg.Arc(A, M, B), A, B, math.degrees(a), T
+
+
+def run(west, ks, R, RN, RS, off, t):
+    log = []
+    w = west.DuplicateCurve()
+    w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
+    kS, kN = min(ks), max(ks)
+    res = {}
+    pts = {}
+    for side, k, o, Rc in (('南', kS, off, RS), ('北', kN, -off, RN)):
+        L, d = face_line(k, o)
+        x = rg.Intersect.Intersection.CurveCurve(L, w, TOL, TOL)
+        if x.Count == 0:
+            raise ValueError('%sの面（k%g の梁の外の面）が west と交わらない' % (side, k))
+        # 東の円からいちばん近い交点
+        e = min(x, key=lambda e: e.ParameterA)
+        P = e.PointA
+        E = circle_hit(L, d)
+        u1 = _u((E.X - P.X, E.Y - P.Y))
+        tg = w.TangentAt(e.ParameterB)
+        pts[side] = dict(P=P, E=E, u1=u1, tw=e.ParameterB, tg=(tg.X, tg.Y), R=Rc, k=k)
+    # 西の線の向き：南の角から北の角へ進む向きを +
+    sgn = 1.0 if pts['北']['tw'] > pts['南']['tw'] else -1.0
+    for side in ('南', '北'):
+        q = pts[side]
+        s = sgn if side == '南' else -sgn        # 角から西の線の内側（もう一方の角の方）へ
+        u2 = _u((q['tg'][0] * s, q['tg'][1] * s))
+        if q['R'] > 0:
+            arc, A, B, ang, T = fillet(q['P'], q['u1'], u2, q['R'])
+            ok, tB = w.ClosestPoint(B)
+            dev = w.PointAt(tB).DistanceTo(B)
+            if dev > 0.1:
+                raise ValueError('%s西の角：R%g の円弧の端が西の線から %.1f mm 外れる（角のそばの西の線が直線でない所まで円弧がかかる）。R を小さく'
+                                 % (side, q['R'], dev))
+            if T > q['P'].DistanceTo(q['E']):
+                raise ValueError('%s西の角：R%g の円弧が東の角まで届く' % (side, q['R']))
+            q.update(arc=rg.ArcCurve(arc), A=A, tB=tB)
+            log.append('%s西の角：内の角 %.1f°、R%g、角から円弧の端まで %.0f' % (side, ang, q['R'], T))
+        else:
+            q.update(arc=None, A=q['P'], tB=q['tw'])
+            log.append('%s西の角：丸めない（R 0）' % side)
+    # 組み立て：東の円弧（南東→北東）、北の面、北西の円弧、西の線（北→南）、南西の円弧、南の面
+    S, N = pts['南'], pts['北']
+    thE_S = math.atan2(S['E'].Y - CY, S['E'].X - CX)
+    thE_N = math.atan2(N['E'].Y - CY, N['E'].X - CX)
+    thM = thE_S + 0.5 * math.remainder(thE_N - thE_S, 2 * math.pi)
+    r = RW + V_EAST_FACE
+    east = rg.ArcCurve(rg.Arc(S['E'], rg.Point3d(CX + r * math.cos(thM), CY + r * math.sin(thM), 0), N['E']))
+    t0, t1 = sorted((S['tB'], N['tB']))
+    mid = w.Trim(t0, t1)
+    if mid is None:
+        raise ValueError('西の線を角と角のあいだで切れない')
+    parts = [east, rg.LineCurve(N['E'], N['A'])]
+    if N['arc']:
+        parts.append(N['arc'])
+    parts.append(mid)
+    if S['arc']:
+        parts.append(S['arc'])
+    parts.append(rg.LineCurve(S['A'], S['E']))
+    j = rg.Curve.JoinCurves(parts, 0.1)
+    if len(j) != 1 or not j[0].IsClosed:
+        raise ValueError('内の面の線が一本の閉じた線にならない（%d 本）' % len(j))
+    inner = j[0]
+    if inner.ClosedCurveOrientation(rg.Plane.WorldXY) != rg.CurveOrientation.CounterClockwise:
+        inner.Reverse()
+    res['inner'] = inner
+    # 外の面：外へ t。反時計回りの閉じた線の外は右側
+    outer = None
+    for sg in (1, -1):
+        oc = inner.Offset(rg.Plane.WorldXY, sg * t, TOL, rg.CurveOffsetCornerStyle.Sharp)
+        if oc and len(oc) == 1 and oc[0].IsClosed:
+            a0 = rg.AreaMassProperties.Compute(inner).Area
+            a1 = rg.AreaMassProperties.Compute(oc[0]).Area
+            if a1 > a0:
+                outer = oc[0]
+                break
+    if outer is None:
+        log.append('外の面の線ができない（Offset が閉じた一本にならない）')
+    res['outer'] = outer
+    res['corners'] = [S['E'], S['P'], N['P'], N['E']]
+    a = rg.AreaMassProperties.Compute(inner).Area / 1e6
+    log.append('内の面：長さ %.0f mm、囲む面積 %.1f m²' % (inner.GetLength(), a))
+    return res, log
+
+
+def _num(v, d):
+    try:
+        return d if v is None else float(v)
+    except Exception:
+        return d
+
+
+globals().update(locals())
+log = VERSION
+if _RHINO and 'west' in globals() and west is not None:
+    try:
+        _ks = [float(x) for x in (k if isinstance(k, (list, tuple)) else [k])] if 'k' in globals() and k else [8.0, 18.0]
+        _R = _num(globals().get('R'), 300.0)
+        _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
+                         _num(globals().get('off'), 250.0), _num(globals().get('t'), 200.0))
+        inner, outer, corners = _res['inner'], _res['outer'], _res['corners']
+        log = VERSION + '\n' + '\n'.join(_log)
+    except Exception as ex:
+        log = VERSION + '\nエラー：%s' % ex
+else:
+    log = VERSION + '\n入力 west が見えない'
