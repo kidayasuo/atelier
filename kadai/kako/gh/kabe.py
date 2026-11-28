@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-28 22:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-28 23:03'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -88,6 +88,10 @@ def run(west, ks, R, RN, RS, off, t):
     log = []
     w = west.DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
+    # 両端を直線で延ばす：west が角の手前（柱の面など）で切ってあっても、端の梁の外の面と交わるように
+    we = w.Extend(rg.CurveEnd.Both, 5000.0, rg.CurveExtensionStyle.Line)
+    if we is not None:
+        w = we
     kS, kN = min(ks), max(ks)
     res = {}
     pts = {}
