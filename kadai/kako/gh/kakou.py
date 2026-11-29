@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:44'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1164,6 +1164,7 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
     holes：桁の穴（楕円の基本形）。shapely で引かず、ちょうどの楕円の曲線にして、その中心を含む部分に開ける。
     確かめる：輪の曲線が閉じて平らで交わらない、平らな面ができる、直線の区切りの数だけ側面が平ら"""
     from shapely.geometry import Point
+    tk = _Tick()
     out = []
     parts = [x for x in (list(g.geoms) if hasattr(g, 'geoms') else [g]) if x.geom_type == 'Polygon' and x.area >= 100.0]
     for n_, part in enumerate(parts):
@@ -1172,6 +1173,7 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
             raise RuntimeError('%s（%d）：思わぬ穴がある（%d）' % (tag, n_, len(part.interiors)))
         crvs, nline, probs = [], 0, []
         c, segs, nline, pr = _ring_check(F, ext, off, tol)
+        tk('_slabs.輪の曲線')
         crvs.append(c)
         side_curves = list(segs)
         probs += ['外：%s' % x for x in pr]
@@ -1186,7 +1188,9 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
                 ev = _X.CurveCurve(crvs[a_], crvs[b_], tol, tol)
                 if ev and ev.Count:
                     probs.append('輪%dと輪%dが交わる' % (a_, b_))
+        tk('_slabs.穴・交わりの確かめ')
         br = rg.Brep.CreatePlanarBreps(crvs, tol) if not probs else None
+        tk('_slabs.平らな面')
         if not br or len(br) != 1:
             raise RuntimeError('%s（%d）：平らな面ができない。%s' % (tag, n_, '・'.join(probs) or '曲線は正しいのに面ができない'))
         # 側面は区切り（直線・曲線）ごとに1枚ずつ押し出してつなぐ。面を一度に押し出すと、直線と曲線が接線でつながる所が
@@ -1201,7 +1205,10 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
             if sf is None:
                 raise RuntimeError('%s（%d）：側面を押し出せない' % (tag, n_))
             pieces.append(sf.ToBrep())
+        tk('_slabs.側面の押し出し')
+        _T.setdefault('_slabs.側面の枚数', [0.0, 0])[1] += len(side_curves)
         jb = rg.Brep.JoinBreps(pieces, tol)
+        tk('_slabs.面をつなぐ')
         if not jb or len(jb) != 1:
             raise RuntimeError('%s（%d）：面がつながらない（%d個に分かれる）' % (tag, n_, len(jb) if jb else 0))
         sld = jb[0]
@@ -1211,12 +1218,16 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
             raise RuntimeError('%s（%d）：閉じた立体にならない（裸の辺%d）' % (tag, n_, naked))
         if sld.SolidOrientation != rg.BrepSolidOrientation.Outward:
             sld.Flip()
-        vm = rg.VolumeMassProperties.Compute(sld)
+        tk('_slabs.立体の確かめ')
+        # 体積だけ（重心・慣性モーメントは要らない。前は全部を計算していた、11-29）
+        vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False)
+        tk('_slabs.体積')
         hole_a = sum(math.pi * hp[4] * hp[7] for hp in holes if part.contains(Point(hp[2], hp[3])))
         v_want = (part.area - hole_a) * abs(thick)
         if vm is None or abs(vm.Volume - v_want) > 0.002 * v_want:
             raise RuntimeError('%s（%d）：体積が合わない（%.0f、形から%.0f）' % (tag, n_, vm.Volume if vm else -1, v_want))
         flat = sum(1 for f in sld.Faces if f.IsPlanar(tol))
+        tk('_slabs.平らな面の数')
         if log is not None and flat != nline + 2:
             log.append('%s（%d）：平らな面 %d（直線の辺%d＋上下2のはず）' % (tag, n_, flat, nline))
         out.append(sld)
@@ -1932,13 +1943,26 @@ def _timed(name, f):
     return w
 
 
+class _Tick:
+    """関数の中の段階ごとの時間を _T に足す"""
+    def __init__(self):
+        self.t = _time.perf_counter()
+
+    def __call__(self, name):
+        now = _time.perf_counter()
+        r = _T.setdefault(name, [0.0, 0])
+        r[0] += now - self.t
+        r[1] += 1
+        self.t = now
+
+
 def time_report():
     if not _T:
         return []
     tot = _time.perf_counter() - _T['run'][2] if 'run' in _T else 0.0
     out = ['時間（秒、内側を含む、回数）：全体 %.1f' % tot]
     for n_, (sec, cnt, *_r) in sorted(_T.items(), key=lambda kv: -kv[1][0]):
-        if n_ != 'run' and sec >= 0.05:
+        if n_ != 'run' and (sec >= 0.05 or n_.endswith('枚数')):
             out.append('  %s %.2f（%d）' % (n_, sec, cnt))
     return out
 
