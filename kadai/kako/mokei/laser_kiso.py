@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-11-30 08:50'
+VERSION = 'laser_kiso 2026-11-30 09:05'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -120,7 +120,7 @@ for i, l in enumerate(rays):
             vents.append(affinity.rotate(v, ang, origin=(m.x, m.y)))
 vent_u = unary_union(vents)
 
-T = float(os.environ.get('KISO_T', '2.0'))   # 立ち上がりと床の板の厚さ（航空ベニヤ 2.0 か 3）
+T = float(os.environ.get('KISO_T', '2.0'))   # 立ち上がりと床の板の厚さ（航空ベニヤ 2.0。航空ベニヤは 2.5 まで、ユーザー 11-30）
 NL = int(round(12 / T))                     # 層の数（12 mm＝FL−600）
 COL_BOT = -9.0                              # 柱の下の端（FL−450）
 
@@ -256,7 +256,7 @@ def bars():
 def save_all():
     W, H = 1390, 890
     # 05：立ち上がりと床の板（航空ベニヤ T、300×600 の板に詰め、台に 4 枚ずつ並べる）
-    pcs = sheet_layers() + floor_pieces()
+    pcs = sheet_layers() + floor_pieces() + [(f'駒{n}', g) for n, g, L in bars()]   # 間隔の駒も同じ板の残りに
     def fp(g):
         return lk.outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)
     rest = [(n, fp(g)) for n, g in pcs]
@@ -283,7 +283,7 @@ def save_all():
                 gg = affinity.translate(lk.tf(geo[n], tt), ox, oy)
                 s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
                 c = gg.representative_point()
-                lab = n.replace('L', '').replace('床', '0-')
+                lab = n.replace('L', '').replace('床', '0-').replace('駒', '').replace('東', 'E').replace('西', 'W')
                 s.add(unary_union(lk.label(lab, c.x - len(lab) * 0.6, c.y - 0.7, 1.4)), 'eng')
         s.save()
     # 06：底板（しなベニヤ3、A1 の下の部分）＋立ち上がりの線を彫る
@@ -307,21 +307,6 @@ def save_all():
     s6.add(affinity.translate(eng, dx, dy), 'eng')
     s6.save()
     print('06 底板', round(x1 - x0, 1), '×', round(y1 - y0, 1))
-    # 07：架構の間隔の駒（航空ベニヤ3）
-    bs = bars()
-    t7, f7 = lk.raster_nest([(n, Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)) for n, g, L in bs], 300, 120, res=0.5, rots=(0,))
-    s7 = lk.Sheet('07_架構の間隔の駒_航空ベニヤ2か3', 300, 120,
-                  f'{VERSION}。航空ベニヤ3の端（300×120）。架構のあいだごとに東・西の2つ、計{len(bs)}。'
-                  f'溝（幅＝梁2枚＋光の筋＋0.2、梁の厚さ {BEAM_T} で計算、深さ {BAR_SLOT_D}）を対の梁の上端にかぶせる。番号は「南の架構-北の架構」と東・西', 'shina3')
-    for n, g, L in bs:
-        if n not in t7:
-            continue
-        gg = lk.tf(lk.outline(g), t7[n])
-        s7.add(gg, 'cut', tabs=True)
-        b = gg.bounds
-        s7.add(unary_union(lk.label(n.replace('東', 'E').replace('西', 'W'), b[0] + 10, b[1] + 4.5, 1.6)), 'eng')
-    s7.save()
-    print('07', len(t7), f7, [(n, round(L, 1)) for n, g, L in bs])
 
 
 if __name__ == '__main__':
