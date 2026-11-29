@@ -1,24 +1,37 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-11-29 16:19'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-11-29 17:56'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
-屋根の面（梁の上端の面、yane の roof）と壁の内の面の線（kabe の inner）から、母屋と天井の構造用合板を作る
-（kettei.md 4節、ユーザー 11-16・11-17・11-27）。
-  ・母屋：杉60×150。上面が梁の上端とツラ（屋根の面の上）。屋根の面の等高線（水平の線）に沿い、架構のあいだに
-    梁の外の面から外の面まで渡す（スパン15は平面で曲がる一本の母屋になる）。断面は屋根の面に直角。
-    間隔は勾配のいちばんゆるい架構で水平に455（高さの刻みはどこも同じ。勾配の急な架構では水平の間隔が狭い）。
-  ・天井の構造用合板 t24：母屋の下面（屋根の面から150下）に張る。架構のあいだごとに、梁の外の面から外の面まで。
-  ・どちらも壁の枠まで：壁の内の面から wallIn（既定100＝胴縁の層）外の線で止める。軒の出には入れない。
-    南北の端の架構の外（妻の壁の厚さの中）にも入れない。
+屋根の面（梁の上端の面、yane の roof）と壁の内の面の線（kabe の inner）から、屋根の下の構造を作る
+（kettei.md 4節、ユーザー 11-16・11-17・11-27・11-29）。
+
+支え（11-29、ユーザー：母屋は両端を支えられる場所を決めてから作る。力がどこへ流れるかを意識する）：
+  ・梁の側面：対の梁の外の面（架構の線から bOut）。母屋・天井の合板・縁の材・鋼板の帯は、ここで梁に留める
+  ・壁ぎわの縁の材：壁の線に沿って、架構のあいだに梁の側面から梁の側面へ渡す材（幅 eW×せい pH、上面は屋根の面）。
+    壁の内の面から eW の層（壁の枠の層）に収める。壁の線で切れる母屋の端は、この材の内の面に突き当てて受ける。
+    天井の合板の縁と壁の構造用合板の上の端もここに留め、南北の力を集めて耐力壁へ運ぶ材と、水平構面の縁の弦を兼ねる
+    （西の桁をやめた代わり、kettei.md）。力の道：母屋→縁の材→梁
+  ・母屋は、両端がこのどちらかに載るものだけを作る（両端を確かめ、載らないものは作らずに log に出す）。
+    鋼板の帯（下の）は合板の高さの薄い板なので、母屋の支えにしない
+
+棟の側（kettei.md、ユーザー 11-16）：東の縁（v−0.9）から屋根の面に沿って bandW のガラスの帯、その西に排気のスリット
+  （水平に slit）、スリットの西の縁に南北に通る鋼板の帯（水平に stripW、合板の高さ）。母屋と天井の合板は鋼板の帯より西だけ。
+  ガラスは架構の線から架構の線まで、区間ごとに一枚（対の梁の上で受ける）、屋根の面から glZ 上に厚さ glT。
+
+  ・母屋：杉60×150。上面が梁の上端とツラ（屋根の面の上）。屋根の面の等高線（水平の線）に沿う。断面は屋根の面に直角。
+    間隔は勾配のいちばんゆるい架構で水平に455（高さの刻みはどこも同じ）。
+  ・天井の構造用合板 t24：母屋の下面（屋根の面から150下）。架構のあいだごとに、梁の外の面から外の面まで、
+    壁ぎわは縁の材の外の面（壁の内の面から eW）まで、東は鋼板の帯の西の縁まで。軒の出には入れない。
 
 入力  roof（Brep、yane の roof）・inner（Crv、Item、kabe の inner）・k（架構の番号、List）
-      bOut（架構の線から梁の外の面まで、既定250＝梁のあいだ180の半分＋梁の幅160）
-      pW・pH（母屋の幅・せい、既定60・150）・pitch（母屋の水平の間隔、勾配のいちばんゆるい架構で、既定455）
-      tPly（合板の厚さ、既定24）・wallIn（既定100）
-出力  out（使わない。Python 3 の部品は一番目の出力を特別に扱うので置く）・purlins（母屋）・ply（天井の合板）・
-      lines（母屋の上面の芯の線）・log
+      bOut（架構の線から梁の外の面まで、既定250）・pW・pH（母屋の幅・せい、60・150）・pitch（455）・tPly（24）
+      eW（縁の材の幅＝壁の枠の層、100）
+      bandW（ガラスの帯の幅、面に沿って、1600）・slit（スリットの幅、水平、300）・stripW・stripT（鋼板の帯の幅・厚さ、200・12、仮）
+      glZ・glT（ガラスの下面の屋根の面からの高さ・厚さ、22・28）
+出力  out（使わない。Python 3 の部品は一番目の出力を特別に扱うので置く）・purlins（母屋）・edge（壁ぎわの縁の材）・
+      ply（天井の合板）・glass（棟のガラスの帯）・strip（鋼板の帯）・lines（母屋の上面の芯の線）・log
 """
 import math
 
@@ -31,9 +44,11 @@ except Exception:
 CX, CY, RW = 194662.93237, -41348.26335, 205017.7
 TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
-V_EAST_OUT = 900.0
+V_EAST_OUT = 900.0          # 屋根の東の縁 v−0.9
 TOL = 0.1
-DEF = dict(bOut=250.0, pW=60.0, pH=150.0, pitch=455.0, tPly=24.0, wallIn=100.0)
+DEF = dict(bOut=250.0, pW=60.0, pH=150.0, pitch=455.0, tPly=24.0, eW=100.0,
+           bandW=1600.0, slit=300.0, stripW=200.0, stripT=12.0, glZ=22.0, glT=28.0)
+END_TOL = 2.0               # 母屋の端が支えの面に載っているとみなすずれ（mm）
 
 
 def theta(k):
@@ -45,17 +60,28 @@ def _th(x, y):
     return t + 2 * math.pi * round((TH_S - t) / (2 * math.pi))
 
 
+def k_of(x, y):
+    return 1.0 + (TH_S - _th(x, y)) * RW / PITCH
+
+
 def span_of(x, y, ks, bOut):
     """平面の点が、どの架構のあいだ（i：ks[i]〜ks[i+1]）の、梁の外の面の内にあるか。無ければ None"""
     t = _th(x, y)
     r = math.hypot(x - CX, y - CY)
-    k = 1.0 + (TH_S - t) * RW / PITCH
+    k = k_of(x, y)
     for i in range(len(ks) - 1):
         if ks[i] < k < ks[i + 1]:
-            d0 = r * math.sin(theta(ks[i]) - t)          # 架構 ks[i] の線からの距離（北へ＋）
-            d1 = r * math.sin(t - theta(ks[i + 1]))      # 架構 ks[i+1] の線からの距離（南へ＋）
+            d0 = r * math.sin(theta(ks[i]) - t)
+            d1 = r * math.sin(t - theta(ks[i + 1]))
             return i if (d0 > bOut and d1 > bOut) else None
     return None
+
+
+def face_dist(x, y, ks, bOut):
+    """いちばん近い梁の外の面までの距離（平面）"""
+    t = _th(x, y)
+    r = math.hypot(x - CX, y - CY)
+    return min(abs(abs(r * math.sin(theta(k_) - t)) - bOut) for k_ in ks)
 
 
 def _off(c, d):
@@ -77,22 +103,77 @@ def _normal(roof, p):
     return n if n.Z > 0 else -n
 
 
-def frame_slopes(roof, ks):
-    """架構の線ごとの勾配（tan）：東の縁の少し西と、もっと西の2点で屋根の面の高さを取る"""
-    out = []
-    for k_ in ks:
-        th = theta(k_)
-        d = (math.cos(th), math.sin(th))
-        zs = []
-        for r_ in (RW + V_EAST_OUT + 1500.0, RW + V_EAST_OUT + 5500.0):
-            ln = rg.LineCurve(rg.Point3d(CX + r_ * d[0], CY + r_ * d[1], -1e4), rg.Point3d(CX + r_ * d[0], CY + r_ * d[1], 3e4))
-            ok, cs, ps = rg.Intersect.Intersection.CurveBrep(ln, roof, TOL)
-            zs.append(ps[0].Z if ok and ps and len(ps) else None)
-        if None not in zs:
-            out.append((k_, (zs[0] - zs[1]) / 4000.0))
-    if not out:
-        raise ValueError('架構の線で屋根の面の高さが取れない')
-    return out
+def roof_z(roof, x, y):
+    ln = rg.LineCurve(rg.Point3d(x, y, -1e4), rg.Point3d(x, y, 3e4))
+    ok, cs, ps = rg.Intersect.Intersection.CurveBrep(ln, roof, TOL)
+    return ps[0].Z if ok and ps and len(ps) else None
+
+
+def slope_at(roof, k_):
+    """架構の線 k（小数でもよい）の東の近くの勾配（tan）"""
+    th = theta(k_)
+    d = (math.cos(th), math.sin(th))
+    zs = [roof_z(roof, CX + r_ * d[0], CY + r_ * d[1]) for r_ in (RW + V_EAST_OUT + 500.0, RW + V_EAST_OUT + 4500.0)]
+    if None in zs:
+        return None
+    return (zs[0] - zs[1]) / 4000.0
+
+
+class Band:
+    """棟の側の線（本館の中心からの半径、k の関数）：帯の西の縁・スリットの西の縁（鋼板の帯の東）・鋼板の帯の西"""
+
+    def __init__(self, roof, ks, P):
+        self.kk, self.h = [], []
+        k_ = ks[0] - 1.0
+        while k_ <= ks[-1] + 1.0 + 1e-9:
+            s_ = slope_at(roof, k_)
+            if s_ is not None:
+                self.kk.append(k_)
+                self.h.append(P['bandW'] / math.sqrt(1.0 + s_ * s_))
+            k_ += 0.25
+        if len(self.kk) < 2:
+            raise ValueError('棟の帯：屋根の面の勾配が取れない')
+        self.P = P
+
+    def hb(self, k_):
+        kk, h = self.kk, self.h
+        if k_ <= kk[0]:
+            return h[0]
+        if k_ >= kk[-1]:
+            return h[-1]
+        i = max(j for j in range(len(kk) - 1) if kk[j] <= k_)
+        t = (k_ - kk[i]) / (kk[i + 1] - kk[i])
+        return h[i] + (h[i + 1] - h[i]) * t
+
+    def r(self, k_, which):
+        b = RW + V_EAST_OUT + self.hb(k_)
+        return {'band': b, 'stripE': b + self.P['slit'], 'stripW': b + self.P['slit'] + self.P['stripW']}[which]
+
+    def curve(self, which, k0, k1):
+        pts = []
+        k_ = k0
+        while k_ <= k1 + 1e-9:
+            th = theta(k_)
+            r_ = self.r(k_, which)
+            pts.append(rg.Point3d(CX + r_ * math.cos(th), CY + r_ * math.sin(th), 0))
+            k_ += 0.1
+        return rg.PolylineCurve(pts)
+
+    def side(self, x, y, which):
+        """点が線より西（+1）か東（−1）か"""
+        return 1 if math.hypot(x - CX, y - CY) > self.r(k_of(x, y), which) else -1
+
+
+def _loft_solid(secs):
+    lf = rg.Brep.CreateFromLoft(secs, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+    if not lf or len(lf) != 1:
+        return None
+    b = lf[0].CapPlanarHoles(TOL)
+    if b is None or not b.IsSolid:
+        return None
+    if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+        b.Flip()
+    return b
 
 
 def purlin_brep(roof, seg, w, h):
@@ -107,47 +188,142 @@ def purlin_brep(roof, seg, w, h):
         g.Unitize()
         a, b = p + g * (w / 2), p - g * (w / 2)
         secs.append(rg.PolylineCurve([a, b, b - n * h, a - n * h, a]))
-    lf = rg.Brep.CreateFromLoft(secs, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
-    if not lf or len(lf) != 1:
+    return _loft_solid(secs)
+
+
+def edge_brep(roof, path, w, h):
+    """壁ぎわの縁の材：平面の道 path（材の芯、z＝0）に沿い、幅 w（平面で道に直角）、上面は屋根の面、せい h（鉛直）"""
+    n_ = max(2, int(path.GetLength() / 200.0) + 1)
+    secs = []
+    for i in range(n_):
+        t = path.Domain.ParameterAt(i / (n_ - 1.0))
+        p = path.PointAt(t)
+        T = path.TangentAt(t)
+        g = rg.Vector3d(-T.Y, T.X, 0)
+        g.Unitize()
+        q = []
+        for sg in (1, -1):
+            x, y = p.X + g.X * sg * w / 2, p.Y + g.Y * sg * w / 2
+            z = roof_z(roof, x, y)
+            if z is None:
+                return None
+            q.append(rg.Point3d(x, y, z))
+        a, b = q
+        secs.append(rg.PolylineCurve([a, b, b - rg.Vector3d(0, 0, h), a - rg.Vector3d(0, 0, h), a]))
+    return _loft_solid(secs)
+
+
+def _split_plan(c2, cutters):
+    ts = []
+    for cu in cutters:
+        xs = rg.Intersect.Intersection.CurveCurve(c2, cu, TOL, TOL)
+        ts += [x.ParameterA for x in xs] if xs else []
+    return (c2.Split(sorted(set(ts))) or [c2]) if ts else [c2]
+
+
+def _thicken(pc, n0, c0, z0, t, log, what):
+    """屋根の面の切れ端 pc を、法線の向きに z0 だけずらし、そこから厚さ t（z0、t は上が＋）の立体に"""
+    base = pc
+    if abs(z0) > 1e-6:
+        base = None
+        for sg in (1, -1):
+            o = rg.Brep.CreateOffsetBrep(pc, sg * abs(z0), False, False, TOL)
+            ob = o[0] if isinstance(o, tuple) else o
+            if ob and len(ob) == 1:
+                c1 = rg.AreaMassProperties.Compute(ob[0]).Centroid
+                if ((c1 - c0) * n0 > 0) == (z0 > 0):
+                    base = ob[0]
+                    break
+    if base is None:
+        log.append('%s：面をずらせない' % what)
         return None
-    b = lf[0].CapPlanarHoles(TOL)
-    if b is None or not b.IsSolid:
-        return None
-    if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
-        b.Flip()
-    return b
+    cb = rg.AreaMassProperties.Compute(base).Centroid
+    for sg in (1, -1):
+        o = rg.Brep.CreateOffsetBrep(base, sg * abs(t), True, False, TOL)
+        sb = o[0] if isinstance(o, tuple) else o
+        if sb and len(sb) == 1 and sb[0].IsSolid:
+            c1 = rg.VolumeMassProperties.Compute(sb[0]).Centroid
+            if ((c1 - cb) * n0 > 0) == (t > 0):
+                return sb[0]
+    log.append('%s：閉じた立体にならない' % what)
+    return None
 
 
 def run(roof, inner, ks, P):
     log = []
     ks = sorted(ks)
-    clip = _off(rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY), P['wallIn'])
+    in0 = rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY)
+    inW = _off(in0, P['eW'])                     # 壁の枠の層の外の縁（縁の材の外の面）
+    inM = _off(in0, P['eW'] / 2.0)               # 縁の材の芯
     bb = roof.GetBoundingBox(True)
+    band = Band(roof, ks, P)
+    stripW_c = band.curve('stripW', ks[0] - 0.5, ks[-1] + 0.5)
+    log.append('棟の側：ガラスの帯 面に沿って%.0f（水平 %.0f〜%.0f）・スリット%.0f・鋼板の帯%.0f×%.0f（仮）' % (
+        P['bandW'], min(band.h), max(band.h), P['slit'], P['stripW'], P['stripT']))
     # 母屋の高さの刻み：勾配のいちばんゆるい架構で水平に pitch
-    sl = frame_slopes(roof, ks)
+    sl = [(k_, slope_at(roof, k_)) for k_ in ks]
+    sl = [q for q in sl if q[1] is not None]
     kmin, smin = min(sl, key=lambda q: q[1])
     dz = P['pitch'] * smin
     log.append('勾配のいちばんゆるい架構 k%g（%.2f°）、母屋の高さの刻み %.1f（水平の間隔：k%g で %.0f〜k%g で %.0f）' % (
         kmin, math.degrees(math.atan(smin)), dz, kmin, P['pitch'],
         max(sl, key=lambda q: q[1])[0], dz / max(q[1] for q in sl)))
-    # 平面で切る線：架構ごとの梁の外の面の線（南北）と、壁の枠の線
-    cutters2d = []
+    faces = []
     for k_ in ks:
         th = theta(k_)
         d = (math.cos(th), math.sin(th))
         p = (-d[1], d[0])
         for o in (-P['bOut'], P['bOut']):
-            cutters2d.append(rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0] + o * p[0], CY + RW * 0.95 * d[1] + o * p[1], 0),
-                                          rg.Point3d(CX + (RW + 60000) * d[0] + o * p[0], CY + (RW + 60000) * d[1] + o * p[1], 0)))
-    cutters2d.append(clip)
+            faces.append(rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0] + o * p[0], CY + RW * 0.95 * d[1] + o * p[1], 0),
+                                      rg.Point3d(CX + (RW + 60000) * d[0] + o * p[0], CY + (RW + 60000) * d[1] + o * p[1], 0)))
 
-    def keep_pt(x, y):
-        if clip.Contains(rg.Point3d(x, y, 0), rg.Plane.WorldXY, TOL) != rg.PointContainment.Inside:
-            return None
-        return span_of(x, y, ks, P['bOut'])
+    def inside(c, x, y):
+        return c.Contains(rg.Point3d(x, y, 0), rg.Plane.WorldXY, TOL) == rg.PointContainment.Inside
 
-    # ① 母屋
-    purl, lines, n_fail = [], [], 0
+    def on_support(p):
+        """母屋の端 p が支えに載っているか：'梁'・'縁の材'・None"""
+        q = rg.Point3d(p.X, p.Y, 0)
+        if face_dist(q.X, q.Y, ks, P['bOut']) < END_TOL:
+            return '梁'
+        ok, t_ = in0.ClosestPoint(q)
+        if ok and in0.PointAt(t_).DistanceTo(q) < END_TOL:
+            return '縁の材'
+        return None
+
+    # ① 壁ぎわの縁の材：縁の材の芯の線を梁の外の面と鋼板の帯で切り、架構のあいだの、鋼板の帯より西のもの
+    edge = []
+    for pc in _split_plan(inM.DuplicateCurve(), faces + [stripW_c]):
+        if pc.GetLength() < 50.0:
+            continue
+        m = pc.PointAtNormalizedLength(0.5)
+        if span_of(m.X, m.Y, ks, P['bOut']) is None or band.side(m.X, m.Y, 'stripW') < 0:
+            continue
+        b = edge_brep(roof, pc, P['eW'], P['pH'])
+        if b is None:
+            log.append('縁の材：形ができない（k%.2f あたり）' % k_of(m.X, m.Y))
+            continue
+        edge.append(b)
+    # 縁の材の端は、梁の外の面の線で芯を切ったので、斜めの所では材の幅の半分だけ梁の中へ入る。対の梁の外形（外の面から
+    # 外の面まで）の柱状の立体で切り落とす
+    cut_faces = []
+    for k_ in ks:
+        th = theta(k_)
+        d = (math.cos(th), math.sin(th))
+        p = (-d[1], d[0])
+        q = [(RW * 0.95, -P['bOut']), (RW + 60000, -P['bOut']), (RW + 60000, P['bOut']), (RW * 0.95, P['bOut'])]
+        pts = [rg.Point3d(CX + a * d[0] + o * p[0], CY + a * d[1] + o * p[1], bb.Min.Z - 2000) for a, o in q]
+        pts.append(pts[0])
+        ex = rg.Extrusion.Create(rg.PolylineCurve(pts), -(bb.Max.Z - bb.Min.Z + 4000), True)
+        cut_faces.append(ex.ToBrep())
+    edge2 = []
+    for b in edge:
+        r_ = rg.Brep.CreateBooleanDifference([b], cut_faces, TOL)
+        edge2 += [x for x in (r_ if r_ else [b]) if x.GetVolume() > 1e5]
+    edge = edge2
+    log.append('壁ぎわの縁の材 %d本（%.0f×%.0f、梁の側面から梁の側面へ。母屋の端・天井の合板の縁・壁の合板の上の端を受ける）' % (
+        len(edge), P['eW'], P['pH']))
+    # ② 母屋：両端が支え（梁の側面・縁の材）に載るものだけ
+    purl, lines, skipped = [], [], []
     per = [0] * (len(ks) - 1)
     z = bb.Max.Z - dz
     while z > bb.Min.Z:
@@ -157,66 +333,89 @@ def run(roof, inner, ks, P):
         for c in jn or []:
             c2 = c.DuplicateCurve()
             c2.Translate(rg.Vector3d(0, 0, -z))
-            ts = []
-            for cu in cutters2d:
-                xs = rg.Intersect.Intersection.CurveCurve(c2, cu, TOL, TOL)
-                ts += [x.ParameterA for x in xs] if xs else []
-            pieces = c2.Split(sorted(set(ts))) if ts else [c2]
-            for pc in pieces or []:
+            for pc in _split_plan(c2, faces + [in0, stripW_c]):
                 if pc.GetLength() < 50.0:
                     continue
                 m = pc.PointAtNormalizedLength(0.5)
-                i = keep_pt(m.X, m.Y)
+                if not inside(in0, m.X, m.Y) or band.side(m.X, m.Y, 'stripW') < 0:
+                    continue
+                i = span_of(m.X, m.Y, ks, P['bOut'])
                 if i is None:
+                    continue
+                sup = [on_support(pc.PointAtStart), on_support(pc.PointAtEnd)]
+                if None in sup:
+                    skipped.append('k%.2f（%s）' % (k_of(m.X, m.Y), '・'.join(s_ or '支え無し' for s_ in sup)))
                     continue
                 pc.Translate(rg.Vector3d(0, 0, z))
                 b = purlin_brep(roof, pc, P['pW'], P['pH'])
                 if b is None:
-                    n_fail += 1
+                    skipped.append('k%.2f（立体にならない）' % k_of(m.X, m.Y))
                     continue
                 purl.append(b)
                 lines.append(pc)
                 per[i] += 1
         z -= dz
-    if n_fail:
-        log.append('母屋：閉じた立体にならないもの %d' % n_fail)
     L = sum(c.GetLength() for c in lines)
-    log.append('母屋 %d本（架構のあいだごと：%s）、長さの計 %.0f m' % (
+    log.append('母屋 %d本（架構のあいだごと：%s）、長さの計 %.0f m。両端が梁の側面か縁の材に載るものだけ' % (
         len(purl), '・'.join('%g-%g:%d' % (ks[i], ks[i + 1], per[i]) for i in range(len(per))), L / 1000.0))
-    # ② 天井の合板：屋根の面を平面の線で割り、架構のあいだの、壁の枠の内のものを、150下・厚さ24に
+    if skipped:
+        log.append('作らなかった母屋 %d（端が支えに載らない）：%s' % (len(skipped), '、'.join(skipped[:12])))
+    # ③ 屋根の面を平面の線で割る：梁の外の面・架構の線・壁の枠の層の外の縁・ガラスの帯の西の縁・鋼板の帯の東と西
+    band_c = band.curve('band', ks[0] - 0.5, ks[-1] + 0.5)
+    stripE_c = band.curve('stripE', ks[0] - 0.5, ks[-1] + 0.5)
+    frame_lines = []
+    for k_ in ks:
+        th = theta(k_)
+        d = (math.cos(th), math.sin(th))
+        frame_lines.append(rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0], CY + RW * 0.95 * d[1], 0),
+                                        rg.Point3d(CX + (RW + 60000) * d[0], CY + (RW + 60000) * d[1], 0)))
     cut3 = []
-    for cu in cutters2d:
+    for cu in faces + frame_lines + [inW, band_c, stripE_c, stripW_c]:
         c_ = cu.DuplicateCurve()
         c_.Translate(rg.Vector3d(0, 0, bb.Min.Z - 1000))
         cut3.append(rg.Surface.CreateExtrusion(c_, rg.Vector3d(0, 0, bb.Max.Z - bb.Min.Z + 2000)).ToBrep())
     parts = roof.Split(cut3, TOL) or []
-    ply, area = [], 0.0
+    ply, glass, strip = [], [], []
+    a_ply = 0.0
     for pc in parts:
         am = rg.AreaMassProperties.Compute(pc)
-        if am is None or keep_pt(am.Centroid.X, am.Centroid.Y) is None:
+        if am is None:
             continue
-        n0 = _normal(roof, am.Centroid)
-        res = []
-        for sg in (1, -1):
-            o = rg.Brep.CreateOffsetBrep(pc, sg * P['pH'], False, False, TOL)
-            ob = o[0] if isinstance(o, tuple) else o
-            if ob and len(ob) == 1:
-                c1 = rg.AreaMassProperties.Compute(ob[0]).Centroid
-                if (c1 - am.Centroid) * n0 < 0:
-                    res = [ob[0], sg]
-                    break
-        if not res:
-            log.append('天井の合板：面を下へずらせない')
+        c0 = am.Centroid
+        kc = k_of(c0.X, c0.Y)
+        if not (ks[0] < kc < ks[-1]):
             continue
-        o = rg.Brep.CreateOffsetBrep(res[0], res[1] * P['tPly'], True, False, TOL)
-        sb = o[0] if isinstance(o, tuple) else o
-        if not sb or len(sb) != 1 or not sb[0].IsSolid:
-            log.append('天井の合板：閉じた立体にならない')
-            continue
-        ply.append(sb[0])
-        area += am.Area
-    log.append('天井の合板 %d枚（架構のあいだごと）、面積（斜めの面）%.1f m²' % (len(ply), area / 1e6))
-    return dict(purlins=purl, ply=ply, lines=lines), log
+        n0 = _normal(roof, c0)
+        between = span_of(c0.X, c0.Y, ks, P['bOut']) is not None
+        if band.side(c0.X, c0.Y, 'stripW') > 0:
+            if between and inside(inW, c0.X, c0.Y):
+                b = _thicken(pc, n0, c0, -P['pH'], -P['tPly'], log, '天井の合板')
+                if b:
+                    ply.append((kc, b))
+                    a_ply += am.Area
+        elif band.side(c0.X, c0.Y, 'stripE') > 0:
+            if between:
+                b = _thicken(pc, n0, c0, -P['pH'], -P['stripT'], log, '鋼板の帯')
+                if b:
+                    strip.append(b)
+        elif band.side(c0.X, c0.Y, 'band') < 0:
+            b = _thicken(pc, n0, c0, P['glZ'], P['glT'], log, 'ガラスの帯')
+            if b:
+                glass.append((kc, b))
+    # 合板とガラスは、架構のあいだごとに一枚へ（架構の線と梁の外の面の線でも割れている）
+    def join_by_span(lst):
+        out = []
+        for i in range(len(ks) - 1):
+            grp = [b for kc, b in lst if ks[i] < kc < ks[i + 1]]
+            if not grp:
+                continue
+            u = rg.Brep.CreateBooleanUnion(grp, TOL) if len(grp) > 1 else grp
+            out += list(u) if u else grp
+        return out
+    ply, glass = join_by_span(ply), join_by_span(glass)
+    log.append('天井の合板 %d枚、面積（斜めの面）%.1f m²。ガラスの帯 %d枚・鋼板の帯 %d本' % (
+        len(ply), a_ply / 1e6, len(glass), len(strip)))
+    return dict(purlins=purl, edge=edge, ply=ply, glass=glass, strip=strip, lines=lines), log
 
 
 def _geo(x, name, kind):
@@ -258,7 +457,9 @@ if _RHINO and globals().get('roof') is not None and globals().get('inner') is no
             _P[_n] = float(getattr(_v, 'Value', _v)) if _v is not None else _d
         _ks = _nums(globals().get('k')) or [float(x) for x in range(8, 19)]
         _res, _log = run(_geo(roof, 'roof', rg.Brep), _geo(inner, 'inner', rg.Curve), _ks, _P)
-        purlins, ply, lines = _res['purlins'], _res['ply'], _res['lines']
+        purlins, edge, ply, lines = _res['purlins'], _res['edge'], _res['ply'], _res['lines']
+        glass, strip = _res['glass'], _res['strip']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
-        log = VERSION + '\nエラー：%s' % ex
+        import traceback
+        log = VERSION + '\nエラー：%s\n%s' % (ex, traceback.format_exc()[-600:])
