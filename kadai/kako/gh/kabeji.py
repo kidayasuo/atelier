@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-29 18:39'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-29 18:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -112,15 +112,30 @@ class Wall:
         c = rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY)
         if not c.IsClosed:
             raise ValueError('inner（壁の内の面）が閉じていない')
+        # 線の始まり（継ぎ目）を、開口の無い北西の斜めの壁の真ん中へ移す（開口が継ぎ目をまたがないように）
+        for sg in self._pieces(c):
+            if sg.IsLinear(1.0) and self._kind(sg) == 'stud':
+                ok, t_ = c.ClosestPoint(sg.PointAtNormalizedLength(0.5))
+                c = c.DuplicateCurve()
+                c.ChangeClosedCurveSeam(t_)
+                break
         self.c = c
         self.L = c.GetLength()
         self.ccw = c.ClosedCurveOrientation(rg.Plane.WorldXY) == rg.CurveOrientation.CounterClockwise
         self.segs = []
         s0 = 0.0
-        for sg in c.DuplicateSegments():
+        for sg in self._pieces(c):
             ln = sg.GetLength()
             self.segs.append((s0, s0 + ln, self._kind(sg)))
             s0 += ln
+
+    @staticmethod
+    def _pieces(c):
+        if isinstance(c, rg.PolyCurve):
+            d = c.DuplicatePolyCurve()
+            d.RemoveNesting()
+            return [d.SegmentCurve(i) for i in range(d.SegmentCount)]
+        return list(c.DuplicateSegments()) or [c]
 
     def _kind(self, sg):
         """'girt'（胴縁）か 'stud'（間柱）。半径50 m より小さい弧と、架構に斜め（20〜70°）の直線は間柱"""
