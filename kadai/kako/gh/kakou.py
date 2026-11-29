@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 17:24'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 17:25'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -946,6 +946,8 @@ def column_2d(Gs, w, FL, ztop, heads, roofG):
         # 細く尖って止まる（Tamediaの立面も同じ：広がりの先は頭から10離れ、角度は約11°）
         ea, eb = h['ha'], h['hb']
         for side in (-1, 1):
+            if abs((Gs + side * w / 2 - G[0]) / ea) >= 1.0 - 1e-6:
+                continue        # この側では頭が柱の面から出ない（頭をずらして縁を柱の面にそろえた所、11-29）：広がりは無い
             nrm = (side, 0.0)
             fl = fillet((Gs + side * w / 2, FL), (0.0, 1.0), nrm, G, ea, eb, h['Rc'], G)
             if fl:
