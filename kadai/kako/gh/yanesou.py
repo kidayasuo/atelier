@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yanesou 2026-11-29 19:31'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yanesou 2026-11-29 19:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「屋根の層」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -152,10 +152,11 @@ def ext(c, bb, dz=None):
 
 
 def split_keep(pcs, cutter, keep):
-    """面の列 pcs を cutter で一つずつ割り、keep(中心) が真のものを残す（刃を一つずつ当てる：まとめて当てると取りこぼした、11-29）"""
+    """面の列 pcs を刃 cutter（曲線の押し出し、一本）で割り、keep(中心) が真のものを残す。刃と交わらない面は割らない"""
     out = []
+    cb = cutter.GetBoundingBox(True)
     for pc in pcs:
-        parts = pc.Split(cutter, TOL) or [pc]
+        parts = (pc.Split(cutter, TOL) or [pc]) if rg.BoundingBox.Intersection(pc.GetBoundingBox(True), cb).IsValid else [pc]
         for q in parts:
             am = rg.AreaMassProperties.Compute(q)
             if am and keep(am.Centroid):
@@ -215,14 +216,8 @@ def run(roof, outer, outline, ks, P):
         r = math.hypot(c.X - CX, c.Y - CY)
         return any(abs(r * math.sin(theta(k_) - t)) < g2 for k_ in ks)
 
-    # 光の筋の縁で割る（一本ずつ）
-    pcs = [roof]
-    for k_ in ks:
-        for o in (-g2, g2):
-            nxt = []
-            for pc in pcs:
-                nxt += list(pc.Split(ext(offline(k_, o), bb), TOL) or [pc])
-            pcs = nxt
+    # 光の筋の縁で割る（直線の刃はまとめて当てても取りこぼさない。一本ずつだと100秒かかった、11-29）
+    pcs = list(roof.Split([ext(offline(k_, o), bb) for k_ in ks for o in (-g2, g2)], TOL) or [roof])
     west = lambda c: band.side(c.X, c.Y, 'stripE') > 0
     pcs = split_keep(pcs, ext(band.curve('stripE', ks[0] - 1.0, ks[-1] + 1.0), bb), west)
     strips = [pc for pc in pcs if not in_gap(rg.AreaMassProperties.Compute(pc).Centroid)]
