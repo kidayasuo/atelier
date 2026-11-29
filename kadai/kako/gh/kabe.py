@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 14:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 15:09'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -13,7 +13,10 @@ VERSION = 'kabe 2026-11-29 14:53'     # 版（直すたびに、そのときの�
   ・角の円弧は、角のそばの西の線を直線として作る。円弧の端が西の線から外れたら（R が大きすぎて、西の線の
     曲がった所まで円弧がかかる）、繕わずにエラーにする。
 
-入力  west（Crv、Item）・k（架構の番号、List、例 8〜18）
+入力  site（敷地の境、閉じた平面の曲線、Item。11-29：西の壁の線を敷地の決まりから作る）・setback（敷地の境から外壁の外の面まで、既定1000、ユーザー 11-11）
+          site があれば、敷地の境を setback＋t だけ内へ出し、いちばん南の架構の線と北の架構の線が西で当たる辺
+          （西のまっすぐな辺と北西の斜めの辺）を壁の内の面にする。west は使わない
+      west（Crv、Item。site が無いときだけ使う、描いた壁の内の面の線）・k（架構の番号、List、例 8〜18）
       R（角の半径、内の面で、既定 300）・RN（北西の角だけ）・RS（南西の角だけ）
       RC（西の曲がり＝スパン15の、北西の斜めの線から西のまっすぐな線へ移る所の半径、内の面で。11-29。
           つなげば、west の最初と最後の直線を、この半径の円弧でつなぎ直す。無ければ west の曲線のまま）
@@ -199,9 +202,55 @@ def roof_outline(inner, west, eav, log):
     return roofB, eaveA
 
 
-def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=980.0):
+def west_from_site(site, ks, setback, t, log):
+    """敷地の境を setback＋t 内へ出し、南の端と北の端の架構の線が西で当たる辺を、その交わる頂点でつないだ折れ線"""
+    sc = site.DuplicateCurve()
+    sc.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
+    if not sc.IsClosed:
+        raise ValueError('site（敷地の境）が閉じていない')
+    a0 = rg.AreaMassProperties.Compute(sc).Area
+    inn = None
+    for sg in (1, -1):
+        oc = sc.Offset(rg.Plane.WorldXY, sg * (setback + t), TOL, rg.CurveOffsetCornerStyle.Sharp)
+        if oc and len(oc) == 1 and oc[0].IsClosed and rg.AreaMassProperties.Compute(oc[0]).Area < a0:
+            inn = oc[0]
+            break
+    if inn is None:
+        raise ValueError('敷地の境を内へ出せない')
+    segs = list(inn.DuplicateSegments())
+    picks = []
+    for k_ in (min(ks), max(ks)):
+        L, d = face_line(k_, 0.0)
+        best = None
+        for i_, sg_ in enumerate(segs):
+            for e in rg.Intersect.Intersection.CurveCurve(L, sg_, TOL, TOL) or []:
+                if best is None or e.ParameterA > best[0]:
+                    best = (e.ParameterA, i_)      # いちばん西で当たる辺
+        if best is None:
+            raise ValueError('k%g の架構の線が、内へ出した敷地の線と交わらない' % k_)
+        picks.append(best[1])
+    iS, iN = picks
+    a, b = segs[iN], segs[iS]                       # 北西の斜めの辺、西の辺
+    if iS == iN:
+        log.append('西の壁の線：敷地の境から %.0f 内の一つの辺' % (setback + t))
+        return a.DuplicateCurve()
+    x = rg.Intersect.Intersection.CurveCurve(rg.LineCurve(a.PointAtStart, a.PointAtEnd).Extend(rg.CurveEnd.Both, 50000, rg.CurveExtensionStyle.Line),
+                                             rg.LineCurve(b.PointAtStart, b.PointAtEnd).Extend(rg.CurveEnd.Both, 50000, rg.CurveExtensionStyle.Line), TOL, TOL)
+    if not x or x.Count == 0:
+        raise ValueError('北西の辺と西の辺が交わらない')
+    V = x[0].PointA
+    pa = a.PointAtStart if a.PointAtStart.DistanceTo(V) > a.PointAtEnd.DistanceTo(V) else a.PointAtEnd
+    pb = b.PointAtStart if b.PointAtStart.DistanceTo(V) > b.PointAtEnd.DistanceTo(V) else b.PointAtEnd
+    log.append('西の壁の線：敷地の境から %.0f 内（外壁の外の面が %.0f 内、ユーザー 11-11）の北西の辺と西の辺' % (setback + t, setback))
+    return rg.PolylineCurve([pa, V, pb])
+
+
+def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=980.0, site=None, setback=1000.0):
     log = []
-    w = _curve(west, 'west').DuplicateCurve()
+    if site is not None:
+        w = west_from_site(_curve(site, 'site'), ks, setback, t, log)
+    else:
+        w = _curve(west, 'west').DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
     if RC:
         w = bend(w, RC, log)
@@ -302,7 +351,7 @@ def _num(v, d):
 
 globals().update(locals())
 log = VERSION
-if _RHINO and 'west' in globals() and west is not None:
+if _RHINO and ((globals().get('west') is not None) or (globals().get('site') is not None)):
     try:
         # k はパネルから一つの文字（改行で並んだ数）で来ることもある（架構の部品の _nums と同じ扱い）
         _ks = []
@@ -316,13 +365,14 @@ if _RHINO and 'west' in globals() and west is not None:
                 _ks.append(float(_x))
         _ks = _ks or [8.0, 18.0]
         _R = _num(globals().get('R'), 300.0)
-        _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
+        _res, _log = run(globals().get('west'), _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
                          _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0),
-                         _num(globals().get('RC'), None), _num(globals().get('eav'), 980.0))
+                         _num(globals().get('RC'), None), _num(globals().get('eav'), 980.0),
+                         globals().get('site'), _num(globals().get('setback'), 1000.0))
         inner, outer, corners, westR = _res['inner'], _res['outer'], _res['corners'], _res['west']
         roofB, eaveA = _res['roofB'], _res['eaveA']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         log = VERSION + '\nエラー：%s' % ex
 else:
-    log = VERSION + '\n入力 west が見えない'
+    log = VERSION + '\n入力 site（か west）が見えない'
