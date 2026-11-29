@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-11-29 18:31'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-11-30 07:02'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -22,7 +22,10 @@ VERSION = 'tenjo 2026-11-29 18:31'     # 版（直すたびに、そのときの
   （水平に slit）、スリットの西の縁に棟の側の縁の材。母屋は縁の材より西、天井の合板はスリットの西の縁（縁の材の東の面）まで。
   ガラスは架構の線から架構の線まで、区間ごとに一枚（対の梁の上で受ける）、屋根の面から glZ 上に厚さ glT。
 
-  ・母屋：杉60×150。上面が梁の上端とツラ（屋根の面の上）。屋根の面の等高線（水平の線）に沿う。断面は屋根の面に直角。
+  ・母屋：杉60×150。上面が梁の上端とツラ（屋根の面の上）。断面は屋根の面に直角。
+    平面で直線（ユーザー 11-29）：両端は等高線が支えに当たる点（端の高さは等高線の高さ）で、そのあいだは平面でまっすぐ、
+    上面は屋根の面に沿う。双一次の面（スパン8〜14・16・17）ではもともと面の上の水平な直線なので形は変わらず、
+    スパン15では上に緩く凸の曲線になる（11-18の「山形」は上に凸の意味だった）。入力 straight＝0 で前の形（等高線）。
     高さの刻みは架構のあいだごとに、勾配のゆるい方の架構で水平に pitch（ユーザー 11-29。前はどこも k15 の刻みで、
     勾配の急な北のスパンで間隔が213まで詰まった）。梁の両側で母屋の高さはそろわない（対の梁の外の面に別々に留める）。
   ・天井の構造用合板 t24：母屋の下面（屋根の面から150下）。架構のあいだごとに、梁の外の面から外の面まで、
@@ -30,7 +33,7 @@ VERSION = 'tenjo 2026-11-29 18:31'     # 版（直すたびに、そのときの
 
 入力  roof（Brep、yane の roof）・inner（Crv、Item、kabe の inner）・k（架構の番号、List）
       bOut（架構の線から梁の外の面まで、既定250）・pW・pH（母屋の幅・せい、60・150）・pitch（455）・tPly（24）
-      eW（縁の材の幅＝壁の枠の層、100）
+      eW（縁の材の幅＝壁の枠の層、100）・straight（1＝母屋は平面で直線（既定）、0＝等高線に沿う）
       bandW（ガラスの帯の幅、面に沿って、1600）・slit（スリットの幅、水平、300）
       glZ・glT（ガラスの下面の屋根の面からの高さ・厚さ、22・28）
 出力  out（使わない。Python 3 の部品は一番目の出力を特別に扱うので置く）・purlins（母屋）・edge（壁ぎわと棟の側の縁の材）・
@@ -50,7 +53,7 @@ PITCH = 3000.0
 V_EAST_OUT = 900.0          # 屋根の東の縁 v−0.9
 TOL = 0.1
 DEF = dict(bOut=250.0, pW=60.0, pH=150.0, pitch=455.0, tPly=24.0, eW=100.0,
-           bandW=1600.0, slit=300.0, glZ=22.0, glT=28.0)
+           bandW=1600.0, slit=300.0, glZ=22.0, glT=28.0, straight=1.0)
 END_TOL = 2.0               # 母屋の端が支えの面に載っているとみなすずれ（mm）
 
 
@@ -178,6 +181,25 @@ def _loft_solid(secs):
     if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
         b.Flip()
     return b
+
+
+def drape(roof, a, b, step=200.0):
+    """平面で a→b の直線を屋根の面に載せた線（両端は a・b のまま、あいだの高さは屋根の面）。取れなければ None"""
+    L = math.hypot(b.X - a.X, b.Y - a.Y)
+    n_ = max(2, int(L / step) + 1)
+    pts = []
+    for i in range(n_):
+        t = i / (n_ - 1.0)
+        x, y = a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t
+        if i == 0 or i == n_ - 1:
+            pts.append(rg.Point3d(x, y, a.Z if i == 0 else b.Z))
+            continue
+        z = roof_z(roof, x, y)
+        if z is None:
+            return None
+        pts.append(rg.Point3d(x, y, z))
+    c = rg.Curve.CreateInterpolatedCurve(pts, 3)
+    return c
 
 
 def purlin_brep(roof, seg, w, h):
@@ -335,6 +357,7 @@ def run(roof, inner, ks, P):
         len(edge), P['eW'], P['pH']))
     # ②母屋：両端が支え（梁の側面・縁の材）に載るものだけ
     purl, lines, skipped = [], [], []
+    rise_max = [0.0]
     per = [0] * (len(ks) - 1)
     for i_s in range(len(ks) - 1):
       z = bb.Max.Z - dzs[i_s]
@@ -359,6 +382,12 @@ def run(roof, inner, ks, P):
                     skipped.append('k%.2f（%s）' % (k_of(m.X, m.Y), '・'.join(s_ or '支え無し' for s_ in sup)))
                     continue
                 pc.Translate(rg.Vector3d(0, 0, z))
+                if P['straight'] > 0.5:
+                    pc2 = drape(roof, pc.PointAtStart, pc.PointAtEnd)
+                    if pc2 is not None:
+                        rise = max(pc2.PointAtNormalizedLength(t / 20.0).Z for t in range(21)) - z
+                        rise_max[0] = max(rise_max[0], rise)
+                        pc = pc2
                 b = purlin_brep(roof, pc, P['pW'], P['pH'])
                 if b is None:
                     skipped.append('k%.2f（立体にならない）' % k_of(m.X, m.Y))
@@ -370,6 +399,8 @@ def run(roof, inner, ks, P):
     L = sum(c.GetLength() for c in lines)
     log.append('母屋 %d本（架構のあいだごと：%s）、長さの計 %.0f m。両端が梁の側面か縁の材に載るものだけ' % (
         len(purl), '・'.join('%g-%g:%d' % (ks[i], ks[i + 1], per[i]) for i in range(len(per))), L / 1000.0))
+    if P['straight'] > 0.5:
+        log.append('母屋は平面で直線。上面の持ち上がり（両端の高さから）の最大 %.1f mm' % rise_max[0])
     if skipped:
         log.append('作らなかった母屋 %d（端が支えに載らない）：%s' % (len(skipped), '、'.join(skipped[:12])))
     # ③屋根の面を平面の線で割る：梁の外の面・架構の線・壁の枠の層の外の縁・ガラスの帯の西の縁・鋼板の帯の東と西
