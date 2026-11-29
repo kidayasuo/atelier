@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yanesou 2026-11-29 19:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yanesou 2026-11-29 19:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「屋根の層」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -145,25 +145,6 @@ def _thicken(pc, n0, c0, z0, t, log, what):
     return None
 
 
-def ext(c, bb, dz=None):
-    c_ = c.DuplicateCurve()
-    c_.Translate(rg.Vector3d(0, 0, bb.Min.Z - 1000 - c_.PointAtStart.Z))
-    return rg.Surface.CreateExtrusion(c_, rg.Vector3d(0, 0, bb.Max.Z - bb.Min.Z + 2000)).ToBrep()
-
-
-def split_keep(pcs, cutter, keep):
-    """面の列 pcs を刃 cutter（曲線の押し出し、一本）で割り、keep(中心) が真のものを残す。刃と交わらない面は割らない"""
-    out = []
-    cb = cutter.GetBoundingBox(True)
-    for pc in pcs:
-        parts = (pc.Split(cutter, TOL) or [pc]) if rg.BoundingBox.Intersection(pc.GetBoundingBox(True), cb).IsValid else [pc]
-        for q in parts:
-            am = rg.AreaMassProperties.Compute(q)
-            if am and keep(am.Centroid):
-                out.append(q)
-    return out
-
-
 def rafter(roof, a, b, w, h, z0):
     """屋根の面の上 z0 から高さ h、幅 w の材を、平面の a→b に沿って"""
     n_ = max(2, int(a.DistanceTo(b) / 1000.0) + 1)
@@ -196,7 +177,6 @@ def rafter(roof, a, b, w, h, z0):
 def run(roof, outer, outline, ks, P):
     log = []
     ks = sorted(ks)
-    bb = roof.GetBoundingBox(True)
     band = Band(roof, ks, dict(P))
     out0 = outer.DuplicateCurve()
     out0.Translate(rg.Vector3d(0, 0, -out0.PointAtStart.Z))
@@ -204,57 +184,87 @@ def run(roof, outer, outline, ks, P):
     ol.Translate(rg.Vector3d(0, 0, -ol.PointAtStart.Z))
     g2 = P['gap'] / 2.0
 
-    def offline(k_, o):
+    # 面は割らずに作る（11-29：屋根の面を刃で割ると、この部品では2分を超えた）。架構のあいだ（光の筋の縁から縁）ごとに、
+    # 放射の線を何本か引き、棟の側（スリットの西の縁）から西の縁（壁の外の面か屋根の縁）までの高さを拾って面にする
+    kq = []
+    for i_ in range(801):
+        q = ol.PointAtNormalizedLength(i_ / 800.0)
+        kq.append(k_of(q.X, q.Y))
+    kmin, kmax = min(kq), max(kq)
+    r0 = RW + V_EAST_OUT + 1500.0
+    dg = g2 * RW / (PITCH * r0)
+
+    def seg_on(k_, west_c):
+        """放射の線 k の、棟の側から west_c（閉じた線）の西の縁までの区間 (a, b)。南北の端では west_c の内の区間"""
         th = theta(k_)
-        d = (math.cos(th), math.sin(th))
-        p = (-d[1], d[0])
-        return rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0] + o * p[0], CY + RW * 0.95 * d[1] + o * p[1], 0),
-                            rg.Point3d(CX + (RW + 60000) * d[0] + o * p[0], CY + (RW + 60000) * d[1] + o * p[1], 0))
+        c, s_ = math.cos(th), math.sin(th)
+        rE = band.r(k_, 'stripE')
+        ln = rg.LineCurve(rg.Point3d(CX + (RW - 5000) * c, CY + (RW - 5000) * s_, 0),
+                          rg.Point3d(CX + (RW + 60000) * c, CY + (RW + 60000) * s_, 0))
+        xs = rg.Intersect.Intersection.CurveCurve(ln, west_c, TOL, TOL)
+        rs = sorted(math.hypot(x.PointA.X - CX, x.PointA.Y - CY) for x in (xs or []))
+        if len(rs) < 2:
+            return None
+        lo, hi = max(rE, rs[0]), rs[-1]
+        if hi - lo < 50.0:
+            return None
+        return lo, hi
 
-    def in_gap(c):
-        t = _th(c.X, c.Y)
-        r = math.hypot(c.X - CX, c.Y - CY)
-        return any(abs(r * math.sin(theta(k_) - t)) < g2 for k_ in ks)
+    def grid_srf(k0, k1, west_c):
+        nu = max(3, int((k1 - k0) * 8) + 1)
+        rows = []
+        for a_ in range(nu):
+            k_ = k0 + (k1 - k0) * a_ / (nu - 1.0)
+            sg = seg_on(k_, west_c)
+            if sg is None:
+                return None
+            th = theta(k_)
+            row = []
+            for b_ in range(9):
+                r_ = sg[0] + (sg[1] - sg[0]) * b_ / 8.0
+                x, y = CX + r_ * math.cos(th), CY + r_ * math.sin(th)
+                z = roof_z(roof, x, y)
+                if z is None:
+                    return None
+                row.append(rg.Point3d(x, y, z))
+            rows += row
+        sf = rg.NurbsSurface.CreateFromPoints(rows, nu, 9, min(3, nu - 1), 3)
+        return sf.ToBrep() if sf else None
 
-    # 光の筋の縁で割る（直線の刃はまとめて当てても取りこぼさない。一本ずつだと100秒かかった、11-29）
-    pcs = list(roof.Split([ext(offline(k_, o), bb) for k_ in ks for o in (-g2, g2)], TOL) or [roof])
-    west = lambda c: band.side(c.X, c.Y, 'stripE') > 0
-    pcs = split_keep(pcs, ext(band.curve('stripE', ks[0] - 1.0, ks[-1] + 1.0), bb), west)
-    strips = [pc for pc in pcs if not in_gap(rg.AreaMassProperties.Compute(pc).Centroid)]
-    gaps = [pc for pc in pcs if in_gap(rg.AreaMassProperties.Compute(pc).Centroid)]
-    inside = lambda c: out0.Contains(rg.Point3d(c.X, c.Y, 0), rg.Plane.WorldXY, TOL) == rg.PointContainment.Inside
-    ins_pcs = split_keep(strips, ext(out0, bb), inside)
     res = dict(ins=[], rafters=[], noji=[], roofing=[], hikari=[])
     z1 = P['tIns'] + P['rH']
-    for pc in ins_pcs:
-        c0 = rg.AreaMassProperties.Compute(pc).Centroid
-        b = _thicken(pc, _normal(roof, c0), c0, 0.0, P['tIns'], log, '断熱')
-        if b:
-            res['ins'].append(b)
-    for pc in strips:
-        c0 = rg.AreaMassProperties.Compute(pc).Centroid
-        n0 = _normal(roof, c0)
-        b = _thicken(pc, n0, c0, z1, P['tNoji'], log, '野地板')
-        if b:
-            res['noji'].append(b)
-        b = _thicken(pc, n0, c0, z1 + P['tNoji'], P['tRoof'], log, '屋根材')
-        if b:
-            res['roofing'].append(b)
-    for pc in gaps:
+    edges = [kmin + 0.02] + ks + [kmax - 0.02]
+    spans = []
+    for a_, b_ in zip(edges, edges[1:]):
+        spans.append((a_ + (dg if a_ in ks else 0.0), b_ - (dg if b_ in ks else 0.0)))
+    for k0, k1 in spans:
+        for west_c, what in ((out0, 'ins'), (ol, 'roof')):
+            pc = grid_srf(k0, k1, west_c)
+            if pc is None:
+                log.append('k%.2f〜k%.2f：面ができない（%s）' % (k0, k1, what))
+                continue
+            c0 = rg.AreaMassProperties.Compute(pc).Centroid
+            n0 = _normal(roof, c0)
+            if what == 'ins':
+                b = _thicken(pc, n0, c0, 0.0, P['tIns'], log, '断熱')
+                if b:
+                    res['ins'].append(b)
+            else:
+                for key, z0, t in (('noji', z1, P['tNoji']), ('roofing', z1 + P['tNoji'], P['tRoof'])):
+                    b = _thicken(pc, n0, c0, z0, t, log, key)
+                    if b:
+                        res[key].append(b)
+    for k_ in ks:
+        pc = grid_srf(k_ - dg, k_ + dg, ol)
+        if pc is None:
+            continue
         c0 = rg.AreaMassProperties.Compute(pc).Centroid
         b = _thicken(pc, _normal(roof, c0), c0, z1, P['tNoji'], log, '光の筋のガラス')
         if b:
             res['hikari'].append(b)
     # 通気垂木：架構の線に沿う向き（放射の線）。光の筋の縁の両側と、そのあいだを rP 以下で割り付け
-    kq = []
-    for i_ in range(401):
-        q = ol.PointAtNormalizedLength(i_ / 400.0)
-        kq.append(k_of(q.X, q.Y))
-    kmin, kmax = min(kq), max(kq)
-    edges = [kmin] + ks + [kmax]
     rk = []
     for a_, b_ in zip(edges, edges[1:]):
-        r0 = RW + V_EAST_OUT + 1500.0
         da = (g2 + P['rW'] / 2.0) * RW / (PITCH * r0 / 1.0) if a_ in ks else 0.0
         db = (g2 + P['rW'] / 2.0) * RW / (PITCH * r0 / 1.0) if b_ in ks else 0.0
         lo, hi = a_ + da, b_ - db
@@ -264,21 +274,12 @@ def run(roof, outer, outline, ks, P):
         n_ = max(1, int(math.ceil(span / P['rP'])))
         rk += [lo + (hi - lo) * j / n_ for j in range(n_ + 1)]
     for k_ in rk:
-        th = theta(k_)
-        ln = rg.LineCurve(rg.Point3d(CX + band.r(k_, 'stripE') * math.cos(th), CY + band.r(k_, 'stripE') * math.sin(th), 0),
-                          rg.Point3d(CX + (RW + 60000) * math.cos(th), CY + (RW + 60000) * math.sin(th), 0))
-        xs = rg.Intersect.Intersection.CurveCurve(ln, ol, TOL, TOL)
-        if not xs or xs.Count == 0:
+        sg = seg_on(k_, ol)
+        if sg is None:
             continue
-        a = ln.PointAtStart
-        if ol.Contains(a, rg.Plane.WorldXY, TOL) != rg.PointContainment.Inside:
-            # 南北の端の外：屋根の縁の内の部分だけ
-            pts = sorted([x.PointA for x in xs], key=lambda q: q.DistanceTo(a))
-            if len(pts) < 2:
-                continue
-            a, b = pts[0], pts[1]
-        else:
-            b = min([x.PointA for x in xs], key=lambda q: q.DistanceTo(a))
+        th = theta(k_)
+        a = rg.Point3d(CX + sg[0] * math.cos(th), CY + sg[0] * math.sin(th), 0)
+        b = rg.Point3d(CX + sg[1] * math.cos(th), CY + sg[1] * math.sin(th), 0)
         rf = rafter(roof, a, b, P['rW'], P['rH'], P['tIns'])
         if rf:
             res['rafters'].append(rf)
