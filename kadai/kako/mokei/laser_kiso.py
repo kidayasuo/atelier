@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-11-30 09:05'
+VERSION = 'laser_kiso 2026-11-30 09:15'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -120,7 +120,9 @@ for i, l in enumerate(rays):
             vents.append(affinity.rotate(v, ang, origin=(m.x, m.y)))
 vent_u = unary_union(vents)
 
-T = float(os.environ.get('KISO_T', '2.0'))   # 立ち上がりと床の板の厚さ（航空ベニヤ 2.0。航空ベニヤは 2.5 まで、ユーザー 11-30）
+T = float(os.environ.get('KISO_T', '3.0'))   # 立ち上がりと床の板の厚さ（しなベニヤ3、ユーザー 11-30：航空ベニヤは精密で高い）
+MAT = os.environ.get('KISO_MAT', 'しなベニヤ')
+SW, SH = (float(v) for v in os.environ.get('KISO_SHEET', '841x594').split('x'))   # 板の大きさ
 NL = int(round(12 / T))                     # 層の数（12 mm＝FL−600）
 COL_BOT = -9.0                              # 柱の下の端（FL−450）
 
@@ -262,23 +264,24 @@ def save_all():
     rest = [(n, fp(g)) for n, g in pcs]
     sheets = []
     while rest:
-        t, fail = lk.raster_nest(rest, 600, 300, res=0.5, rots=(0, 90, 180, 270))
+        t, fail = lk.raster_nest(rest, SW, SH, res=0.75, rots=(0, 90, 180, 270))
         if not t:
             print('置けない', fail); break
         sheets.append(t)
         rest = [(n, g) for n, g in rest if n in fail]
-    print('05', f'航空ベニヤ{T}', '層', NL, '部品', len(pcs), '板', len(sheets))
+    print('05', f'{MAT}{T}', '層', NL, '部品', len(pcs), '板', len(sheets), f'{SW:g}×{SH:g}')
     geo = dict((n, fp(g)) for n, g in pcs)
-    for bi in range(0, len(sheets), 4):
-        W, H = 1230, 630
-        s = lk.Sheet(f'05_基礎_立ち上がりと床_航空ベニヤ{T:g}_{bi // 4 + 1}', W, H,
-                     f'{VERSION}。航空ベニヤ{T:g}（300×600）を{min(4, len(sheets) - bi)}枚、黒の枠に合わせて台に並べる。'
+    per = 4 if SW <= 620 else 1
+    for bi in range(0, len(sheets), per):
+        W, H = (1230, 630) if per == 4 else (int(SW) + 10, int(SH) + 10)
+        s = lk.Sheet(f'05_基礎_立ち上がりと床_{MAT}{T:g}_{bi // per + 1}', W, H,
+                     f'{VERSION}。{MAT}{T:g}（{SW:g}×{SH:g}）を{min(per, len(sheets) - bi)}枚、黒の枠に合わせて台に置く。'
                      f'立ち上がり L1〜L{NL}（L1＝底板の上。奇数と偶数の層で継ぎ目をずらす）、床の板（「0-」、架構のあいだごと、L{NL}の高さ）、柱の台（L{NL}）。'
                      f'番号は「層-片」。柱の穴 {COL_HOLE} 角は柱の下の端（FL−9）より上の層だけ。夜の風の口は中ほどの層の地中梁', 'shina3')
-        for k, t in enumerate(sheets[bi:bi + 4]):
-            ox, oy = 5 + (k % 2) * 615, H - 5 - (k // 2 + 1) * 310
-            s.add(box(ox, oy, ox + 600, oy + 300), 'ref')
-            s.text(ox, oy + 301.5, f'板{bi + k + 1}', 3)
+        for k, t in enumerate(sheets[bi:bi + per]):
+            ox, oy = (5 + (k % 2) * 615, H - 5 - (k // 2 + 1) * 310) if per == 4 else (5, 5)
+            s.add(box(ox, oy, ox + SW, oy + SH), 'ref')
+            s.text(ox, oy + SH + 1.5, f'板{bi + k + 1}', 3)
             for n, tt in t.items():
                 gg = affinity.translate(lk.tf(geo[n], tt), ox, oy)
                 s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
