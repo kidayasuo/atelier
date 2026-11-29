@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:31'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -112,27 +112,58 @@ def _ell_pt(c, a, b, th):
     return (c[0] + a * math.cos(th), c[1] + b * math.sin(th))
 
 
-def ell_sdist(p, c, a, b, n=720):
-    """楕円の周への距離（中なら負）と、いちばん近い周の点"""
-    best, bt = 1e30, 0.0
-    for i in range(n):
-        th = 2 * math.pi * i / n
-        q = _ell_pt(c, a, b, th)
-        d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2
-        if d < best:
-            best, bt = d, th
-    lo, hi = bt - 2 * math.pi / n, bt + 2 * math.pi / n
-    f = lambda th: (_ell_pt(c, a, b, th)[0] - p[0]) ** 2 + (_ell_pt(c, a, b, th)[1] - p[1]) ** 2
-    for _ in range(60):
-        m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
-        if f(m1) < f(m2):
-            hi = m2
+def _ell_root(r0, z0, z1, g):
+    """Eberly の方法の二分法（楕円への最短の点の、ラグランジュの乗数 s）"""
+    n0 = r0 * z0
+    s0, s1 = z1 - 1.0, (0.0 if g < 0 else math.hypot(n0, z1) - 1.0)
+    s = s0
+    for _ in range(200):
+        s = 0.5 * (s0 + s1)
+        if s == s0 or s == s1:
+            break
+        g = (n0 / (s + r0)) ** 2 + (z1 / (s + 1.0)) ** 2 - 1.0
+        if g > 0:
+            s0 = s
+        elif g < 0:
+            s1 = s
         else:
-            lo = m1
-    th = (lo + hi) / 2
-    q = _ell_pt(c, a, b, th)
-    d = math.sqrt(f(th))
-    inside = ((p[0] - c[0]) / a) ** 2 + ((p[1] - c[1]) / b) ** 2 < 1.0
+            break
+    return s
+
+
+def _ell_q1(e0, e1, y0, y1):
+    """第1象限（y0, y1 ≥ 0）、e0 ≥ e1 の楕円への最短距離と、いちばん近い周の点"""
+    if y1 > 0:
+        if y0 > 0:
+            z0, z1 = y0 / e0, y1 / e1
+            g = z0 * z0 + z1 * z1 - 1.0
+            if g != 0:
+                r0 = (e0 / e1) ** 2
+                sb = _ell_root(r0, z0, z1, g)
+                x0, x1 = r0 * y0 / (sb + r0), y1 / (sb + 1.0)
+                return math.hypot(x0 - y0, x1 - y1), x0, x1
+            return 0.0, y0, y1
+        return abs(y1 - e1), 0.0, e1
+    num, den = e0 * y0, e0 * e0 - e1 * e1
+    if num < den:
+        xd = num / den
+        x0, x1 = e0 * xd, e1 * math.sqrt(max(0.0, 1.0 - xd * xd))
+        return math.hypot(x0 - y0, x1), x0, x1
+    return abs(y0 - e0), e0, 0.0
+
+
+def ell_sdist(p, c, a, b):
+    """楕円の周への距離（中なら負）と、いちばん近い周の点。
+    Eberly の方法で厳密に（11-29：前は周を720点に分けて全部と比べ、部品の2Dの計算の約7割を占めていた）"""
+    dx, dy = p[0] - c[0], p[1] - c[1]
+    sx, sy = (1.0 if dx >= 0 else -1.0), (1.0 if dy >= 0 else -1.0)
+    ax, ay = abs(dx), abs(dy)
+    if a >= b:
+        d, qx, qy = _ell_q1(a, b, ax, ay)
+    else:
+        d, qy, qx = _ell_q1(b, a, ay, ax)
+    q = (c[0] + sx * qx, c[1] + sy * qy)
+    inside = (dx / a) ** 2 + (dy / b) ** 2 < 1.0
     return (-d if inside else d), q
 
 
@@ -403,11 +434,18 @@ def cap_pts(G, a, Ht, m, seg=4.0):
     両端は赤道で頭の楕円に鉛直の接線でなめらかにつながり、上は傾き m の上端の直線（G0 で G1＋Ht）に接する。
     （前は傾けた半楕円と三角形の組で、赤道で段ができた、11-11）。H は接するように二分法で決める"""
     def top_gap(H):
-        best = -1e30
-        for i in range(721):
-            t = math.pi * i / 720
-            best = max(best, math.sin(t) * (H + m * a * math.cos(t)) - m * a * math.cos(t))
-        return best
+        # 上端の直線との差の最大：粗い刻みで山を探し、その前後を三分法で詰める（11-29：前は721点×二分法60回）
+        f = lambda t: math.sin(t) * (H + m * a * math.cos(t)) - m * a * math.cos(t)
+        n0 = 72
+        i0 = max(range(n0 + 1), key=lambda i: f(math.pi * i / n0))
+        lo, hi = math.pi * max(0, i0 - 1) / n0, math.pi * min(n0, i0 + 1) / n0
+        for _ in range(40):
+            m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            if f(m1) < f(m2):
+                lo = m1
+            else:
+                hi = m2
+        return f((lo + hi) / 2)
     lo, hi = abs(m) * a, 4 * Ht + abs(m) * a
     for _ in range(60):
         mid = (lo + hi) / 2
@@ -1869,12 +1907,64 @@ def run():
             bad = sum(1 for b in bs if b is None or not b.IsValid or not b.IsSolid)
             log.append('%s：%d 個（閉じた立体でないもの %d）' % (name, len(bs), bad))
     log.append('架構 %d 本（失敗 %d）' % (len(rows), len(ks) - len(rows)))
+    log += time_report()
     res['table'] = text
     return res, '\n'.join(log)
 
 
 # Rhino 8 の部品は、入力と上の定義を globals でなく別の名前の場所（locals）に置くことがある。一つにまとめる
 globals().update(locals())
+# 時間の計測（11-29：少し変えるだけで30秒かかる。どこが遅いかを log に出す）。関数ごとの合計（内側の呼び出しを含む）と回数
+import time as _time
+_T = {}
+
+
+def _timed(name, f):
+    def w(*a, **kw):
+        t0 = _time.perf_counter()
+        try:
+            return f(*a, **kw)
+        finally:
+            r = _T.setdefault(name, [0.0, 0])
+            r[0] += _time.perf_counter() - t0
+            r[1] += 1
+    w._orig = f
+    return w
+
+
+def time_report():
+    if not _T:
+        return []
+    tot = _time.perf_counter() - _T['run'][2] if 'run' in _T else 0.0
+    out = ['時間（秒、内側を含む、回数）：全体 %.1f' % tot]
+    for n_, (sec, cnt, *_r) in sorted(_T.items(), key=lambda kv: -kv[1][0]):
+        if n_ != 'run' and sec >= 0.05:
+            out.append('  %s %.2f（%d）' % (n_, sec, cnt))
+    return out
+
+
+_G = run.__globals__
+for _n in ('plan_one', 'geom_one', 'frame_check', 'size_beam', 'beam_2d', 'column_2d', 'region_2d', 'outline_2d',
+           'notch_cut', 'trim_flares', '_slabs', '_ring_curve', '_ring_check', '_solid', '_join', '_top_fit',
+           '_line_s', '_hit_s', 'girder_pieces', 'girder_breps', 'roof_tributary', '_bool', 'polys_2d', 'smooth_runs'):
+    _f0 = _G.get(_n)
+    if callable(_f0) and not hasattr(_f0, '_orig'):
+        _G[_n] = _timed(_n, _f0)
+_T.clear()
+_run0 = run
+
+
+def run():
+    t0 = _time.perf_counter()
+    _T.clear()
+    _T['run'] = [0.0, 1, t0]
+    try:
+        return _run0()
+    finally:
+        _T['run'][0] = _time.perf_counter() - t0
+
+
+_G['run'] = run
 log = VERSION + '\n部品は動いたが、入力 k が見えない（k の名前と List Access を確かめる）'
 if _RHINO and ('k' in globals() or 'frames' in globals()):
     _res, log = run()
