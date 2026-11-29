@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:52'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1219,17 +1219,14 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
         if sld.SolidOrientation != rg.BrepSolidOrientation.Outward:
             sld.Flip()
         tk('_slabs.立体の確かめ')
-        # 体積だけ（重心・慣性モーメントは要らない。前は全部を計算していた、11-29）
+        # 体積の代わりに底の面の面積を確かめる（11-29：体積の積分は1つ約36 ms で、全体の4割を占めた）。
+        # 立体は底の面を thick だけ押し出したもので、閉じていること（上で確かめた）と合わせれば、体積＝底の面積×厚さ
         hole_a = sum(math.pi * hp[4] * hp[7] for hp in holes if part.contains(Point(hp[2], hp[3])))
-        v_want = (part.area - hole_a) * abs(thick)
-        # 精度は確かめに要る分だけ（0.2%で比べるので、相対・絶対とも1e-4、11-29）。その形の呼び出しが無い版なら既定の精度で
-        try:
-            vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False, 1e-4, 1e-4 * v_want)
-        except Exception:
-            vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False)
-        tk('_slabs.体積')
-        if vm is None or abs(vm.Volume - v_want) > 0.002 * v_want:
-            raise RuntimeError('%s（%d）：体積が合わない（%.0f、形から%.0f）' % (tag, n_, vm.Volume if vm else -1, v_want))
+        a_want = part.area - hole_a
+        am = rg.AreaMassProperties.Compute(bot, True, False, False, False)
+        tk('_slabs.底の面積')
+        if am is None or abs(am.Area - a_want) > 0.002 * a_want:
+            raise RuntimeError('%s（%d）：底の面の面積が合わない（%.0f、形から%.0f）' % (tag, n_, am.Area if am else -1, a_want))
         flat = sum(1 for f in sld.Faces if f.IsPlanar(tol))
         tk('_slabs.平らな面の数')
         if log is not None and flat != nline + 2:
