@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-29 18:56'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-29 19:44'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
 壁の内の面の線（kabe の inner）・屋根の面（yane の roof）・架構の部材（kakou の plates・floors・girders・cols）・
 架構の表（kakou の table）から、外壁の下地を作る（kettei.md の壁の節、ユーザー 11-27〜11-29）。
 
-層（壁の内の面から外へ）：胴縁・間柱（0〜eD）／構造用合板 t12（eD〜eD＋tPly）。断熱・通気・外装は作らない。
+層（壁の内の面から外へ、kettei.md）：胴縁・間柱（0〜eD）／構造用合板 t12（eD〜eD＋tPly）／連続の断熱ネオマ66（112〜178）／
+縦の通気胴縁15×45@455（178〜193）／横の胴縁15×45@455（193〜208）／大和張り（208〜238、一つの層で）。
+外の層（断熱から大和張りまで）は東の壁には作らない（東は本館とのすき間に面する、壁150）。大和張りと胴縁は FL より CLAD_BOT
+下まで下げ、基礎の板金の外を覆う。上は屋根の面（梁の上端の面）まで。
 
 支えと力の流れ（11-29、ユーザー：材を置くときは力がどこへ流れるかを常に意識する）：
   ・胴縁（gH×eD）：平らで柱の間隔が3 m前後の壁（北・南の妻、西のまっすぐな部分、東の帯の下）。柱の外の面の外を、
@@ -27,7 +30,8 @@ VERSION = 'kabeji 2026-11-29 18:56'     # 版（直すたびに、そのとき�
         面 N・S：a b は東の柱の芯からの距離 s（mm）で、北の妻（k の最大）・南の面（k の最小）の上
       eD（胴縁・間柱の奥行き、100）・gH（胴縁の高さ、60）・gP（胴縁の間隔、455）・sW（間柱の幅、60）・sP（間柱の間隔、455）
       tPly（合板の厚さ、12）・tTop（屋根の面から天井の合板の下面まで、174）
-出力  out（使わない）・girts（胴縁）・studs（間柱と開口の縦材）・ply（構造用合板）・log
+出力  out（使わない）・girts（胴縁）・studs（間柱と開口の縦材）・ply（構造用合板）・ins（断熱）・battens（通気胴縁と横の胴縁）・
+      clad（大和張り）・log
 """
 import math
 
@@ -75,6 +79,8 @@ E 15.05 15.95 0 2090 倉庫の扉（スパン15）
 E 16.18 16.88 0 2400 遊戯室への出入り口（スパン16）
 E 17.60 17.90 0 2090 倉庫の扉（スパン17）
 """
+CLAD_BOT = -250.0          # 大和張りの下の端（FL から）
+OUT_LAYERS = [('ins', 112.0, 178.0), ('vb', 178.0, 193.0), ('hb', 193.0, 208.0), ('clad', 208.0, 238.0)]
 E_BAND_TOP = 5950.0         # 東の帯の上は間柱
 
 
@@ -496,8 +502,77 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             else:
                 ply.append(b)
         i = j + 1
-    log.append('胴縁 %d・間柱と縦材 %d・合板 %d' % (len(girts), len(studs), len(ply)))
-    return dict(girts=girts, studs=studs, ply=ply), log
+    # ④外の層：東の壁を除く。断熱と大和張りは開口を抜いた層、通気胴縁は縦、横の胴縁は横に@455
+    ins_, bat_, clad_ = [], [], []
+    for nm_, o0, o1 in OUT_LAYERS:
+        oc = (o0 + o1) / 2.0
+        topL, blkL = [], []
+        for i_s, s in enumerate(S):
+            q = W.at(s, oc)
+            z = roof_z(roof, q.X, q.Y)
+            topL.append(z)
+            blkL.append(blocked_at(obst, boxes, q.X, q.Y))
+        okL = [topL[i] is not None and not in_east(S[i]) for i in range(n_s)]
+        zb = 0.0 if nm_ == 'ins' else CLAD_BOT
+        if nm_ in ('ins', 'clad'):
+            cut_o = []
+            for sa, sb, z0, z1, nm in opens:
+                c = band_solid(W, sa, sb, o0 - 5.0, o1 + 5.0, lambda s, z0=z0, z1=z1: (z0, z1))
+                if c:
+                    cut_o.append(c)
+            hisL = [None if not okL[i] else min([topL[i]] + [a for a, b in blkL[i] if b > zb]) for i in range(n_s)]
+            i = 0
+            while i < n_s:
+                if hisL[i] is None:
+                    i += 1
+                    continue
+                j = i
+                while j + 1 < n_s and hisL[j + 1] is not None and abs(hisL[j + 1] - hisL[j]) < 150.0:
+                    j += 1
+                s0 = S[i] - (STEP / 2 if i > 0 else 0)
+                s1 = S[j] + (STEP / 2 if j < n_s - 1 else 0)
+                b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (zb, hisL[min(n_s - 1, max(i, min(j, int(round(s / STEP)))))]))
+                if b:
+                    hit = [c for c in cut_o if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
+                    r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL) if hit else None
+                    (ins_ if nm_ == 'ins' else clad_).extend(list(r_) if r_ else [b])
+                i = j + 1
+        elif nm_ == 'vb':
+            m_ = int(W.L // P['sP'])
+            for q_ in range(m_):
+                s = q_ * P['sP']
+                i = int(round(s / STEP)) % n_s
+                if not okL[i]:
+                    continue
+                segs = [(zb, topL[i])]
+                for c0, c1 in sorted(blkL[i] + [(o_[2], o_[3]) for o_ in opens if o_[0] <= s <= o_[1]]):
+                    nxt = []
+                    for a, b in segs:
+                        if c1 <= a or c0 >= b:
+                            nxt.append((a, b))
+                        else:
+                            if c0 > a:
+                                nxt.append((a, c0))
+                            if c1 < b:
+                                nxt.append((c1, b))
+                    segs = nxt
+                for a, b in segs:
+                    st = stud_solid(W, s, 45.0, o0, o1, a, b)
+                    if st:
+                        bat_.append(st)
+        else:
+            z = zb
+            while z + 45.0 < zmax + 600.0:
+                ok = [okL[i] and z + 45.0 <= topL[i] and not overlaps(blkL[i], z, z + 45.0) and
+                      not in_open(S[i], z, z + 45.0) for i in range(n_s)]
+                for s0, s1 in runs(ok):
+                    b = band_solid(W, s0, s1, o0, o1, lambda s, z=z: (z, z + 45.0))
+                    if b:
+                        bat_.append(b)
+                z += P['gP']
+    log.append('胴縁 %d・間柱と縦材 %d・合板 %d・断熱 %d・通気胴縁と横の胴縁 %d・大和張り %d' % (
+        len(girts), len(studs), len(ply), len(ins_), len(bat_), len(clad_)))
+    return dict(girts=girts, studs=studs, ply=ply, ins=ins_, battens=bat_, clad=clad_), log
 
 
 def _geo(x, name, kind):
@@ -556,6 +631,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
         _res, _log = run(_geo(inner, 'inner', rg.Curve), _geo(roof, 'roof', rg.Brep), _breps(globals().get('obst')),
                          parse_table(_tb), _ks, _op, _P)
         girts, studs, ply = _res['girts'], _res['studs'], _res['ply']
+        ins, battens, clad = _res['ins'], _res['battens'], _res['clad']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback
