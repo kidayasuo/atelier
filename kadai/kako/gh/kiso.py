@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kiso 2026-11-29 16:12'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kiso 2026-11-29 16:14'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「基礎」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL（GL＋300）。
 
@@ -125,13 +125,13 @@ def run(inner, ks, P):
         raise ValueError('inner（壁の内の面）が閉じていない')
     res = {}
     zB = P['zTop'] - P['tSlab']                     # 底板の下面
-    # ① 立ち上がりの外の面：西・北・南は外へ outC、東は東の壁の外の面まで
+    # ①立ち上がりの外の面：西・北・南は外へ outC、東は東の壁の外の面まで
     o1 = _off(c0, P['outC'])
     u = _union([o1, _east_strip(o1)])
     if len(u) != 1:
         raise ValueError('立ち上がりの外の面が一つにならない（%d）' % len(u))
     L1 = u[0]
-    # ② 立ち上がりの内の面
+    # ②立ち上がりの内の面
     L2 = _off(c0, -P['inC'])
     res['lines'] = [L1, L2]
     res['upstand'] = _solid(_ring(L1, L2) or [L1, L2], zB, 0.0, '立ち上がり', log)
