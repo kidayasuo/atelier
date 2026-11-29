@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:58'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 14:26'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1290,6 +1290,24 @@ def _top_fit(F, roof, off, s_lo, s_hi, tol):
 # 吊る荷重の既定（架構の番号→"s:kN"、s は東の柱の芯から m）：輪の通路と摺鉢ネット（ユーザー 11-17）。
 # 入力 hang を渡すと、こちらは使わない
 HANG_DEF = {15: '6.2:8.5', 16: '6.2:8.5', 17: '6.2:5'}
+# 内の柱と西の柱のあいだを等分して柱を足す架構：{k: 分ける数}（ユーザー 11-29：k8 に2本、三等分。南の面のスパンを約3 mに）
+DIV_DEF = {8: 3}
+
+
+def parse_div(x):
+    """'8:3' や ['8:3', '18:2'] → {8.0: 3}。数でない・分ける数が2未満なら無視"""
+    out = {}
+    for it in (x if isinstance(x, (list, tuple)) else [x]):
+        for tok in str(_raw(it)).replace(',', ' ').split():
+            if ':' in tok:
+                a_, b_ = tok.split(':', 1)
+                try:
+                    n_ = int(float(b_))
+                    if n_ >= 2:
+                        out[float(a_)] = n_
+                except ValueError:
+                    pass
+    return out
 
 
 def parse_hang(x):
@@ -1388,6 +1406,11 @@ def plan_one(i, kk, fr, P, A, log):
         sW = min([s_wall] + [h_[0] for h_ in hs_ if h_ is not None]) - C / 2.0
         s_in = sorted(v * 1000.0 - (V_EAST_FACE + C / 2) for v in A['vin'] if v > 0)
         ss = [0.0] + [s for s in s_in if 500 < s < sW - 500] + [sW]
+        # 内の柱と西の柱のあいだを等分して柱を足す（div、11-29）
+        n_div = A['div'].get(float(kk))
+        if n_div and len(ss) >= 3:
+            a_, b_ = ss[-2], ss[-1]
+            ss = ss[:-1] + [a_ + (b_ - a_) * q / n_div for q in range(1, n_div)] + [b_]
     # 原点を東の柱の芯へ
     s0 = ss[0]
     F = Frame3((F.O[0] + s0 * F.d[0], F.O[1] + s0 * F.d[1]), F.d, F.p)
@@ -1813,7 +1836,8 @@ def run():
     cl = _in('colLines')
     A = dict(roof=_in('roof'), west=_in('west'), eave=_in('eave'), zE=_in('zE'), zW=_in('zW'),
              colLines=[_raw(x) for x in _as_list(cl)] if cl is not None else [],
-             hang=_in('hang'), D=_in('D'), Dm=_in('Dm'), vin=vin, tol=tol)
+             hang=_in('hang'), D=_in('D'), Dm=_in('Dm'), vin=vin, tol=tol,
+             div=parse_div(_in('div')) if _in('div') is not None else dict(DIV_DEF))
     if A['roof'] is None and (A['zE'] is None or A['zW'] is None):
         return dict(spine=arcs, rays=rays, table=''), '下書きだけ（spine・rays）。架構を作るには roof か zE・zW も要る'
     cols_ = _in('showCol')
