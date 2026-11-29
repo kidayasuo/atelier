@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-27 22:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:31'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -57,6 +57,7 @@ DEF = dict(
     hbR=0.68,     # 頭の楕円の半高さ／D
     ext0=240.0,   # 軒への延長のせい（外壁の内面で）
     ext1=120.0,   # 同（先で）
+    eHead=0.0,    # 東の柱の頭（と東の桁）を、柱の芯から室内側（西）へずらす量（mm）。東の頭が東の壁へ出ないように（試す、11-29）
 )
 V_IN = [3.4]                        # 内の柱の列の v（m）
 GIRDER_A, GIRDER_B = 90.0, 130.0    # 桁（楕円 180×260）の半径（Tamediaの比：柱の幅の0.6）
@@ -583,11 +584,12 @@ def _haunch(G, h, side, soffit):
     return ('poly', [T1] + _arc_pts(T1, cf, T2, na) + [T2, I] + back)
 
 
-def beam_2d(P, top, supports, Dfn, ext=None, Gz=None):
+def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None):
     """梁（または2階の床梁）の1本の外形の基本形・上端で切る多角形・穴・頭の点。
     top=(z0, m)。supports：支点の s（東から西へ、両端が端の支点）。Dfn(s)：せい。
     ext=(s_wall, s_tip)：西の端の軒への延長。
-    Gz：支点ごとの桁の中心の高さ（対の梁は1本の桁を共に通すので、両方の梁で同じ高さにする）。無ければ下端から"""
+    Gz：支点ごとの桁の中心の高さ（対の梁は1本の桁を共に通すので、両方の梁で同じ高さにする）。無ければ下端から
+    hoff：支点の番号→頭の中心を支点からずらす量（s の向き、東の頭を室内側へ、11-29）。梁の支点（柱の芯）は動かさない"""
     z0, m = top
     zt = lambda s: z0 + m * s
     soffit = lambda s: zt(s) - Dfn(s)
@@ -598,12 +600,13 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None):
     heads = []
     for j, s in enumerate(supports):
         h = head_size(P, Dfn(s))
-        G = (s, Gz[j] if Gz is not None else soffit(s) + h['e'])
+        sh = s + (hoff or {}).get(j, 0.0)
+        G = (sh, Gz[j] if Gz is not None else soffit(sh) + h['e'])
         heads.append((G, h))
         pr.append(ellipse(G, h['ha'], h['hb']))
         if j in (0, len(supports) - 1):
             # 外の端の上：頭の楕円の赤道から立ち上がり、上端の直線に接する「冠」（cap_pts）
-            pr.append(('poly', cap_pts(G, h['ha'], zt(s) - G[1], m)))
+            pr.append(('poly', cap_pts(G, h['ha'], zt(G[0]) - G[1], m)))
         for side in (-1, 1):
             if (j == 0 and side < 0) or (j == len(supports) - 1 and side > 0):
                 continue
@@ -656,7 +659,7 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None):
             raise RuntimeError('軒への延長と頭をつなぐ丸みが、頭の外形に接しない（EAVE_R・ext0・ext1を見直す）')
         pr.append(fl)
         s_hi = s_tip
-    s_lo = sE - heads[0][1]['ha'] - 10
+    s_lo = min(sE, heads[0][0][0] - heads[0][1]['ha']) - 10
     big = 20000.0
     clip = ('poly', [(s_lo - 1, zt(s_lo - 1)), (s_hi + 1, zt(s_hi + 1)),
                      (s_hi + 1, zt(s_hi) - big), (s_lo - 1, zt(s_lo) - big)])
@@ -1417,12 +1420,14 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False):
     tag = 'k%g' % pl['kk']
     # 梁の位置：内の面が柱の面から d 内、外へ t
     pos = {'+': (C / 2 - d), '-': -(C / 2 - d + t)}
-    B0 = beam_2d(P, tops['0'][:2], sup, Dfn, ext=(s_wall['0'], s_tip['0']))
+    hoffE = {0: P['eHead']} if P.get('eHead') else None    # 東の頭を室内側へ（11-29）
+    B0 = beam_2d(P, tops['0'][:2], sup, Dfn, ext=(s_wall['0'], s_tip['0']), hoff=hoffE)
     plate_g = {}
     for key in ('+', '-'):
         # 頭（桁の中心）は架構の線の上の梁と同じ高さ：桁は対の梁と柱を一直線に通る。上端だけがそれぞれの屋根の面に合う
         # （前は梁ごとに頭の高さが数mm違い、柱の面の層との間に細い切れ端や穴ができた、11-11）
-        B = beam_2d(P, tops[key][:2], sup, Dfn, ext=(s_wall[key], s_tip[key]), Gz=[G_[1] for G_, h_ in B0['heads']])
+        B = beam_2d(P, tops[key][:2], sup, Dfn, ext=(s_wall[key], s_tip[key]), Gz=[G_[1] for G_, h_ in B0['heads']],
+                    hoff=hoffE)
         g = region_2d(B['prims'], [[B['clip']]])
         plate_g[key] = g
         out['plates'] += _slabs(F, g, pos[key], t, tol, tag + '梁' + key, log, B0['holes'])
@@ -1437,7 +1442,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False):
     for hz in mids:
         ztop = P['FL'] + hz
         # midsE の架構（北の妻の耐風梁）のせいは屋根の梁と同じ（端→真ん中の放物線の下端）、ほかの床梁は Df 一定（ユーザー 11-27）
-        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfn if midsE else (lambda s: P['Df']))
+        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfn if midsE else (lambda s: P['Df']), hoff=hoffE if j0 == 0 else None)
         g = region_2d(Bf['prims'], [[Bf['clip']]])
         floor_g.append(g)
         for key in ('+', '-'):
