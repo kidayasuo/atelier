@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -632,9 +632,12 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None):
     zt = lambda s: z0 + m * s
     soffit = lambda s: zt(s) - Dfn(s)
     sE, sW = supports[0], supports[-1]
-    n = max(40, int((sW - sE) / 20))     # 下端は細かく取り、Rhino の側でなめらかな曲線に戻す
-    ss = [sE + (sW - sE) * i / n for i in range(n + 1)]
-    pr = [('body', [(sE, zt(sE)), (sW, zt(sW))], [(s, soffit(s)) for s in ss])]
+    # 梁の本体は東の頭の中心から（東の頭を室内側へずらしたとき、柱の芯から始めると、本体の上の角が頭の冠より上に
+    # 出て、トゲになった、11-29）
+    sB = sE + (hoff or {}).get(0, 0.0)
+    n = max(40, int((sW - sB) / 20))     # 下端は細かく取り、Rhino の側でなめらかな曲線に戻す
+    ss = [sB + (sW - sB) * i / n for i in range(n + 1)]
+    pr = [('body', [(sB, zt(sB)), (sW, zt(sW))], [(s, soffit(s)) for s in ss])]
     heads = []
     for j, s in enumerate(supports):
         h = head_size(P, Dfn(s))
