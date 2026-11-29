@@ -1,0 +1,547 @@
+# -*- coding: utf-8 -*-
+#! python 3
+VERSION = 'kabeji 2026-11-29 18:39'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+"""
+「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
+
+壁の内の面の線（kabe の inner）・屋根の面（yane の roof）・架構の部材（kakou の plates・floors・girders・cols）・
+架構の表（kakou の table）から、外壁の下地を作る（kettei.md の壁の節、ユーザー 11-27〜11-29）。
+
+層（壁の内の面から外へ）：胴縁・間柱（0〜eD）／構造用合板 t12（eD〜eD＋tPly）。断熱・通気・外装は作らない。
+
+支えと力の流れ（11-29、ユーザー：材を置くときは力がどこへ流れるかを常に意識する）：
+  ・胴縁（gH×eD）：平らで柱の間隔が3 m前後の壁（北・南の妻、西のまっすぐな部分、東の帯の下）。柱の外の面の外を、
+    柱から柱へ水平に渡る。壁に直角の風は、合板→胴縁→柱（縦の梁）→下は基礎・上は屋根の水平構面
+  ・間柱（sW×eD @sP）：曲線の壁（西の曲がり・南西と北西の角）、北西の斜めの壁、東の帯の上。下は一番下の胴縁、
+    上は壁の頂部の材に載る。風は、合板→間柱→一番下の胴縁（基礎）と頂部の材（屋根の縁の材→梁）
+  ・一番下の胴縁（z 0〜gH）：どの壁にも。立ち上がりの上に、埋め込みインサートで留める（土台の役）。扉の所で切る
+  ・頂部の材（gH）：天井の合板の下面（屋根の面から tTop 下）に沿って、どの壁にも。間柱の上を受け、天井の合板の縁を留める
+  ・開口：胴縁と間柱を切り、開口の上下に、柱から柱へ渡る胴縁（まぐさ・窓台）を足す。両脇に縦材（扉は一番下の胴縁の
+    切った端の上にL字に立てる）。東の高窓の帯は、帯の上下の胴縁が帯の枠（柱にL形鋼で留める）
+  ・架構の部材（梁・頭・桁・柱）が壁の層を通る所では、胴縁・間柱・合板を切る（北と南の妻では、外の梁が胴縁を兼ねる）
+
+入力  inner（Crv、Item、kabe の inner）・roof（Brep、Item、yane の roof）・obst（Brep、List：kakou の plates・floors・
+      girders・cols をまとめてつなぐ）・table（kakou の table、架構ごとの柱の位置）・k（架構の番号、List）
+      openings（開口の表の文字、無ければ既定の表 OPEN_DEF）：一行に「面 a b z0 z1 名前」
+        面 W・E：a b は架構の番号（k、小数）。その k の放射の線が壁に当たる所（W は西、E は東）
+        面 N・S：a b は東の柱の芯からの距離 s（mm）で、北の妻（k の最大）・南の面（k の最小）の上
+      eD（胴縁・間柱の奥行き、100）・gH（胴縁の高さ、60）・gP（胴縁の間隔、455）・sW（間柱の幅、60）・sP（間柱の間隔、455）
+      tPly（合板の厚さ、12）・tTop（屋根の面から天井の合板の下面まで、174）
+出力  out（使わない）・girts（胴縁）・studs（間柱と開口の縦材）・ply（構造用合板）・log
+"""
+import math
+
+try:
+    import Rhino.Geometry as rg
+    _RHINO = True
+except Exception:
+    _RHINO = False
+
+CX, CY, RW = 194662.93237, -41348.26335, 205017.7
+TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
+PITCH = 3000.0
+R_ECOL = RW + 1200.0        # 東の柱の芯（v−1.2）
+TOL = 0.1
+STEP = 100.0                # 壁に沿って見る間隔（mm）
+DEF = dict(eD=100.0, gH=60.0, gP=455.0, sW=60.0, sP=455.0, tPly=12.0, tTop=174.0)
+# 開口の既定（11-29、kettei.md の西の窓の取捨。位置は育ち舎のモデルの窓）
+OPEN_DEF = """
+W 8.59 8.96 1000 2000 キッチン
+W 9.04 9.96 1000 2000 キッチン
+W 10.15 10.35 1000 2000 便所
+W 11.2 11.8 1800 2500 スパン11の明かり取り
+W 8.59 8.96 3650 4050 2階の横長の窓
+W 9.04 9.96 3650 4050 2階の横長の窓
+W 10.04 10.96 3650 4050 2階の横長の窓
+W 11.04 11.97 3650 4050 2階の横長の窓
+W 12.40 12.60 350 750 椅子の窓
+W 13.40 13.60 350 750 椅子の窓
+W 14.40 14.60 350 750 椅子の窓
+W 15.16 15.56 350 750 椅子の窓（読書）
+W 12.85 12.95 50 450 床の窓
+W 13.05 13.15 50 450 床の窓
+W 13.85 13.95 50 450 床の窓
+W 14.05 14.15 50 450 床の窓
+N 200 2500 350 750 椅子の窓（北の妻）
+S -300 1600 0 2270 南の入口
+S 2300 3200 450 1050 南の小窓
+S 3400 8400 800 2270 南の窓
+S 1700 7800 4050 4550 2階の南の窓
+E 8 18 4750 5950 東の高窓の帯
+"""
+E_BAND_TOP = 5950.0         # 東の帯の上は間柱
+
+
+def theta(k):
+    return TH_S - PITCH * (k - 1.0) / RW
+
+
+def _th(x, y):
+    t = math.atan2(y - CY, x - CX)
+    return t + 2 * math.pi * round((TH_S - t) / (2 * math.pi))
+
+
+def k_of(x, y):
+    return 1.0 + (TH_S - _th(x, y)) * RW / PITCH
+
+
+def roof_z(roof, x, y):
+    ln = rg.LineCurve(rg.Point3d(x, y, -1e4), rg.Point3d(x, y, 3e4))
+    ok, cs, ps = rg.Intersect.Intersection.CurveBrep(ln, roof, TOL)
+    return max(p.Z for p in ps) if ok and ps and len(ps) else None
+
+
+def parse_table(txt):
+    """kakou の table（CSV）から、架構ごとの柱の s（mm、東の柱の芯から）"""
+    sup = {}
+    lines = [l for l in str(txt).strip().splitlines() if l.strip()]
+    if not lines:
+        return sup
+    head = lines[0].split(',')
+    ik, isup = head.index('k'), head.index('sup')
+    for l in lines[1:]:
+        c = l.split(',')
+        sup[float(c[ik])] = [float(x) for x in c[isup].split(';')]
+    return sup
+
+
+class Wall:
+    """壁の内の面の線に沿った長さ s（mm）で、点・外向きの向き・区間の種類を引く"""
+
+    def __init__(self, inner):
+        c = rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY)
+        if not c.IsClosed:
+            raise ValueError('inner（壁の内の面）が閉じていない')
+        self.c = c
+        self.L = c.GetLength()
+        self.ccw = c.ClosedCurveOrientation(rg.Plane.WorldXY) == rg.CurveOrientation.CounterClockwise
+        self.segs = []
+        s0 = 0.0
+        for sg in c.DuplicateSegments():
+            ln = sg.GetLength()
+            self.segs.append((s0, s0 + ln, self._kind(sg)))
+            s0 += ln
+
+    def _kind(self, sg):
+        """'girt'（胴縁）か 'stud'（間柱）。半径50 m より小さい弧と、架構に斜め（20〜70°）の直線は間柱"""
+        ok, arc = sg.TryGetArc(TOL * 10)
+        if ok and arc.Radius < 50000.0:
+            return 'stud'
+        a, b = sg.PointAtStart, sg.PointAtEnd
+        m = sg.PointAtNormalizedLength(0.5)
+        th = _th(m.X, m.Y)
+        d = (math.cos(th), math.sin(th))
+        u = (b.X - a.X, b.Y - a.Y)
+        L = math.hypot(*u)
+        if L < 1.0:
+            return 'girt'
+        ang = math.degrees(math.acos(min(1.0, abs(u[0] * d[0] + u[1] * d[1]) / L)))
+        return 'stud' if 20.0 < ang < 70.0 else 'girt'
+
+    def t(self, s):
+        s = s % self.L
+        ok, t_ = self.c.LengthParameter(s)
+        return t_
+
+    def s_of(self, t):
+        return self.c.GetLength(rg.Interval(self.c.Domain.Min, t))
+
+    def kind(self, s):
+        s = s % self.L
+        for a, b, k_ in self.segs:
+            if a - 1e-6 <= s <= b + 1e-6:
+                return k_
+        return 'girt'
+
+    def frame(self, s):
+        """点・接線・外向き（平面）"""
+        t_ = self.t(s)
+        p = self.c.PointAt(t_)
+        T = self.c.TangentAt(t_)
+        n = rg.Vector3d(T.Y, -T.X, 0) if self.ccw else rg.Vector3d(-T.Y, T.X, 0)
+        n.Unitize()
+        return rg.Point3d(p.X, p.Y, 0), T, n
+
+    def at(self, s, off):
+        p, T, n = self.frame(s)
+        return p + n * off
+
+
+def _loft(secs):
+    if len(secs) < 2:
+        return None
+    lf = rg.Brep.CreateFromLoft(secs, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+    if not lf or len(lf) != 1:
+        return None
+    b = lf[0].CapPlanarHoles(TOL)
+    if b is None or not b.IsSolid:
+        return None
+    if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+        b.Flip()
+    return b
+
+
+def band_solid(W, s0, s1, o0, o1, zfn):
+    """壁に沿って s0〜s1、壁の内の面から o0〜o1、高さは zfn(s)→(z0, z1)。断面は鉛直の長方形"""
+    if s1 - s0 < 5.0:
+        return None
+    n_ = max(2, int(math.ceil((s1 - s0) / 200.0)) + 1)
+    secs = []
+    for i in range(n_):
+        s = s0 + (s1 - s0) * i / (n_ - 1.0)
+        p, T, n = W.frame(s)
+        z0, z1 = zfn(s)
+        if z1 - z0 < 1.0:
+            return None
+        a, b = p + n * o0, p + n * o1
+        secs.append(rg.PolylineCurve([a + rg.Vector3d(0, 0, z0), b + rg.Vector3d(0, 0, z0),
+                                      b + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z0)]))
+    return _loft(secs)
+
+
+def stud_solid(W, s, w, o0, o1, z0, z1):
+    if z1 - z0 < 5.0:
+        return None
+    p, T, n = W.frame(s)
+    T.Unitize()
+    pts = []
+    for a, o in ((-w / 2, o0), (w / 2, o0), (w / 2, o1), (-w / 2, o1)):
+        pts.append(p + T * a + n * o)
+    base = rg.PolylineCurve([rg.Point3d(q.X, q.Y, z0) for q in pts] + [rg.Point3d(pts[0].X, pts[0].Y, z0)])
+    ex = rg.Extrusion.Create(base, z1 - z0, True)
+    if ex is None:
+        return None
+    b = ex.ToBrep()
+    if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+        b.Flip()
+    if b.GetBoundingBox(True).Min.Z > z0 + 1.0:
+        b.Translate(rg.Vector3d(0, 0, z0 - b.GetBoundingBox(True).Min.Z))
+    return b
+
+
+def blocked_at(obst, boxes, x, y):
+    """点 (x, y) の鉛直の線が架構の部材を通る高さの区間"""
+    out = []
+    ln = None
+    for b, bb in zip(obst, boxes):
+        if not (bb.Min.X - 1 <= x <= bb.Max.X + 1 and bb.Min.Y - 1 <= y <= bb.Max.Y + 1):
+            continue
+        if ln is None:
+            ln = rg.LineCurve(rg.Point3d(x, y, -2000), rg.Point3d(x, y, 20000))
+        ok, cs, ps = rg.Intersect.Intersection.CurveBrep(ln, b, TOL)
+        if not ok:
+            continue
+        zs = sorted(p.Z for p in ps)
+        for c in cs or []:
+            zs += [c.PointAtStart.Z, c.PointAtEnd.Z]
+            zs.sort()
+        for i in range(0, len(zs) - 1, 2):
+            out.append((zs[i], zs[i + 1]))
+    return out
+
+
+def overlaps(iv, z0, z1):
+    return any(a < z1 - 0.5 and b > z0 + 0.5 for a, b in iv)
+
+
+def run(inner, roof, obst, sup, ks, opens_txt, P):
+    log = []
+    W = Wall(inner)
+    ks = sorted(ks)
+    kS, kN = ks[0], ks[-1]
+    eD, gH = P['eD'], P['gH']
+    log.append('壁の長さ %.1f m、区間 %d（間柱の区間 %.1f m）' % (
+        W.L / 1000.0, len(W.segs), sum(b - a for a, b, k_ in W.segs if k_ == 'stud') / 1000.0))
+    # 壁に沿って STEP ごとに：上の高さ（天井の合板の下面）・架構の部材の通る高さ（胴縁の芯・合板の芯で）
+    n_s = int(W.L // STEP)
+    S = [i * STEP for i in range(n_s)]
+    boxes = [b.GetBoundingBox(True) for b in obst]
+    top, blkG, blkP = [], [], []
+    for s in S:
+        q = W.at(s, eD / 2.0)
+        z = roof_z(roof, q.X, q.Y)
+        top.append((z - P['tTop']) if z is not None else None)
+        blkG.append(blocked_at(obst, boxes, q.X, q.Y))
+        qp = W.at(s, eD + P['tPly'] / 2.0)
+        blkP.append(blocked_at(obst, boxes, qp.X, qp.Y))
+    if any(t_ is None for t_ in top):
+        log.append('屋根の面の無い所が %d（そこは壁を作らない）' % sum(1 for t_ in top if t_ is None))
+
+    def top_at(s):
+        i = int(round(s / STEP)) % n_s
+        return top[i]
+
+    # 開口（s0, s1, z0, z1, 名前）
+    def s_on_radial(k_, side):
+        th = theta(k_)
+        ln = rg.LineCurve(rg.Point3d(CX + (RW - 5000) * math.cos(th), CY + (RW - 5000) * math.sin(th), 0),
+                          rg.Point3d(CX + (RW + 60000) * math.cos(th), CY + (RW + 60000) * math.sin(th), 0))
+        xs = rg.Intersect.Intersection.CurveCurve(W.c, ln, TOL, TOL)
+        if not xs or xs.Count == 0:
+            return None
+        pick = (max if side == 'W' else min)(list(xs), key=lambda x: math.hypot(x.PointA.X - CX, x.PointA.Y - CY))
+        return W.s_of(pick.ParameterA)
+
+    def s_on_face(k_, s_):
+        th = theta(k_)
+        p = rg.Point3d(CX + (R_ECOL + s_) * math.cos(th), CY + (R_ECOL + s_) * math.sin(th), 0)
+        ok, t_ = W.c.ClosestPoint(p)
+        if not ok or W.c.PointAt(t_).DistanceTo(p) > 400.0:
+            return None
+        return W.s_of(t_)
+
+    opens = []
+    for l in str(opens_txt).strip().splitlines():
+        c = l.split()
+        if len(c) < 5 or c[0] not in ('W', 'E', 'N', 'S'):
+            continue
+        a, b, z0, z1 = (float(x) for x in c[1:5])
+        if c[0] in ('W', 'E'):
+            sa, sb = s_on_radial(a, c[0]), s_on_radial(b, c[0])
+        else:
+            sa, sb = s_on_face(kN if c[0] == 'N' else kS, a), s_on_face(kN if c[0] == 'N' else kS, b)
+        if sa is None or sb is None:
+            log.append('開口「%s」：壁の上に置けない' % l.strip())
+            continue
+        sa, sb = min(sa, sb), max(sa, sb)
+        if sb - sa > W.L / 2:
+            log.append('開口「%s」：壁の線の始まりをまたぐ（作らない）' % l.strip())
+            continue
+        opens.append((sa, sb, z0, z1, ' '.join(c[5:]) or c[0]))
+    log.append('開口 %d' % len(opens))
+
+    def in_open(s, z0, z1):
+        return any(a - 1 <= s <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
+
+    # 柱の位置（壁に沿った s）：西・東は架構の線が壁に当たる所、北・南は表の柱の s
+    cols = []
+    for k_ in ks:
+        for side in ('W', 'E'):
+            s_ = s_on_radial(k_, side)
+            if s_ is not None:
+                cols.append(s_)
+    for k_ in (kS, kN):
+        for s_ in sup.get(k_, []):
+            v = s_on_face(k_, s_)
+            if v is not None:
+                cols.append(v)
+    cols = sorted(set(round(c_, 0) for c_ in cols))
+
+    def bay(sa, sb):
+        lo = [c_ for c_ in cols if c_ <= sa + 1]
+        hi = [c_ for c_ in cols if c_ >= sb - 1]
+        a = lo[-1] if lo and sa - lo[-1] < 4500 else sa - 300
+        b = hi[0] if hi and hi[0] - sb < 4500 else sb + 300
+        return a, b
+
+    def runs(ok):
+        """ok の並び（S の番号ごと）から、続く区間の (s0, s1)"""
+        out, i = [], 0
+        while i < n_s:
+            if ok[i]:
+                j = i
+                while j + 1 < n_s and ok[j + 1]:
+                    j += 1
+                out.append((S[i] - (STEP / 2 if i > 0 else 0), S[j] + (STEP / 2 if j < n_s - 1 else 0)))
+                i = j + 1
+            else:
+                i += 1
+        return out
+
+    girts, studs, ply = [], [], []
+    # ①胴縁：胴縁の区間に、一番下から gP ごと。東の帯より上は胴縁にしない
+    zmax = max(t_ for t_ in top if t_ is not None)
+    levels = []
+    z = 0.0
+    while z + gH < zmax:
+        levels.append(z)
+        z += P['gP']
+
+    def girt_ok(i, z0, z1, any_kind=False):
+        s = S[i]
+        t_ = top[i]
+        if t_ is None or z1 > t_ - gH:
+            return False
+        if not any_kind:
+            if W.kind(s) != 'girt':
+                return False
+            if in_east(s) and z0 >= E_BAND_TOP:
+                return False        # 東の帯の上は間柱
+        return not in_open(s, z0, z1) and not overlaps(blkG[i], z0, z1)
+
+    east_s = [(a, b) for a, b, z0, z1, nm in opens if z0 == 4750.0 and z1 == E_BAND_TOP]
+
+    def in_east(s):
+        p = W.at(s, 0)
+        return math.hypot(p.X - CX, p.Y - CY) < RW + 1100.0
+
+    for z in levels:
+        for s0, s1 in runs([girt_ok(i, z, z + gH, any_kind=(z == 0.0)) for i in range(n_s)]):
+            b = band_solid(W, s0, s1, 0.0, eD, lambda s, z=z: (z, z + gH))
+            if b:
+                girts.append(b)
+    # 頂部の材：天井の合板の下面に沿って
+    for s0, s1 in runs([top[i] is not None and not overlaps(blkG[i], top[i] - gH, top[i]) for i in range(n_s)]):
+        b = band_solid(W, s0, s1, 0.0, eD, lambda s: (top_at(s) - gH, top_at(s)))
+        if b:
+            girts.append(b)
+    # 開口のまぐさ・窓台：柱から柱へ（区間の種類によらず）
+    for sa, sb, z0, z1, nm in opens:
+        ba, bb_ = bay(sa, sb)
+        for zz in ([z1] + ([z0 - gH] if z0 >= gH else [])):
+            ok = [ba <= S[i] <= bb_ and top[i] is not None and zz + gH <= top[i] - gH and
+                  not overlaps(blkG[i], zz, zz + gH) and not in_open(S[i], zz, zz + gH) for i in range(n_s)]
+            for s0, s1 in runs(ok):
+                b = band_solid(W, max(s0, ba), min(s1, bb_), 0.0, eD, lambda s, zz=zz: (zz, zz + gH))
+                if b:
+                    girts.append(b)
+    # ②間柱：間柱の区間に sP ごと、東の帯の上も
+    stud_s = []
+    for a, b, k_ in W.segs:
+        if k_ == 'stud':
+            n_ = max(1, int(round((b - a) / P['sP'])))
+            stud_s += [(a + (b - a) * i / n_, 'all') for i in range(n_ + 1)]
+    for a, b in east_s:
+        n_ = max(1, int(round((b - a) / P['sP'])))
+        stud_s += [(a + (b - a) * i / n_, 'east') for i in range(n_ + 1)]
+    # 開口の両脇の縦材
+    jambs = []
+    for sa, sb, z0, z1, nm in opens:
+        if (sa, sb) in east_s:
+            continue
+        jambs += [(sa - P['sW'] / 2.0, max(z0, gH), z1), (sb + P['sW'] / 2.0, max(z0, gH), z1)]
+    for s, mode in stud_s:
+        i = int(round(s / STEP)) % n_s
+        t_ = top[i]
+        if t_ is None:
+            continue
+        z_lo = (E_BAND_TOP + gH) if mode == 'east' else gH
+        z_hi = t_ - gH
+        # 開口と架構の部材で切る
+        cuts = [(o0 - (gH if o0 >= gH else 0), o1 + gH) for a, b, o0, o1, nm in opens if a - 30 <= s <= b + 30]
+        cuts += blkG[i]
+        segs = [(z_lo, z_hi)]
+        for c0, c1 in sorted(cuts):
+            nxt = []
+            for a, b in segs:
+                if c1 <= a or c0 >= b:
+                    nxt.append((a, b))
+                else:
+                    if c0 > a:
+                        nxt.append((a, c0))
+                    if c1 < b:
+                        nxt.append((c1, b))
+            segs = nxt
+        for a, b in segs:
+            st = stud_solid(W, s, P['sW'], 0.0, eD, a, b)
+            if st:
+                studs.append(st)
+    for s, z0, z1 in jambs:
+        i = int(round(s / STEP)) % n_s
+        if overlaps(blkG[i], z0, z1):
+            continue
+        st = stud_solid(W, s, P['sW'], 0.0, eD, z0, z1)
+        if st:
+            studs.append(st)
+    # ③構造用合板：上は天井の合板の下面、架構の部材が通る所はその下まで。開口は抜く
+    def ply_hi(i):
+        t_ = top[i]
+        if t_ is None:
+            return None
+        lows = [a for a, b in blkP[i] if b > 0]
+        return min([t_] + lows)
+
+    his = [ply_hi(i) for i in range(n_s)]
+    state = [None if h is None else round(h / 50.0) for h in his]
+    i = 0
+    cutters = []
+    for sa, sb, z0, z1, nm in opens:
+        c = band_solid(W, sa, sb, eD - 10.0, eD + P['tPly'] + 10.0, lambda s, z0=z0, z1=z1: (z0, z1))
+        if c:
+            cutters.append(c)
+    while i < n_s:
+        if state[i] is None:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n_s and state[j + 1] is not None and abs(his[j + 1] - his[j]) < 150.0:
+            j += 1
+        s0 = S[i] - (STEP / 2 if i > 0 else 0)
+        s1 = S[j] + (STEP / 2 if j < n_s - 1 else 0)
+        b = band_solid(W, s0, s1, eD, eD + P['tPly'], lambda s: (0.0, his[min(n_s - 1, max(i, min(j, int(round(s / STEP)))))]))
+        if b:
+            hit = [c for c in cutters if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
+            if hit:
+                r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL)
+                if r_:
+                    ply += list(r_)
+                else:
+                    log.append('合板：開口を抜けない（%.1f〜%.1f m）' % (s0 / 1000, s1 / 1000))
+                    ply.append(b)
+            else:
+                ply.append(b)
+        i = j + 1
+    log.append('胴縁 %d・間柱と縦材 %d・合板 %d' % (len(girts), len(studs), len(ply)))
+    return dict(girts=girts, studs=studs, ply=ply), log
+
+
+def _geo(x, name, kind):
+    x = getattr(x, 'Value', x)
+    if isinstance(x, kind):
+        return x
+    try:
+        for p_ in ghenv.Component.Params.Input:      # noqa: F821
+            if p_.NickName == name:
+                for g_ in p_.VolatileData.AllData(True):
+                    v_ = getattr(g_, 'Value', None)
+                    if isinstance(v_, kind):
+                        return v_
+    except Exception:
+        pass
+    raise ValueError('%s が %s でない（%s）' % (name, kind.__name__, type(x).__name__))
+
+
+def _breps(v):
+    out = []
+    for x in (list(v) if v is not None else []):
+        x = getattr(x, 'Value', x)
+        if isinstance(x, rg.Brep):
+            out.append(x)
+        elif isinstance(x, rg.Extrusion):
+            out.append(x.ToBrep())
+    return out
+
+
+def _nums(v):
+    out = []
+    for x in (list(v) if (v is not None and not isinstance(v, str)) else [v]):
+        if x is None:
+            continue
+        x = getattr(x, 'Value', x)
+        if isinstance(x, str):
+            out += [float(q) for q in x.replace(',', ' ').split()]
+        else:
+            out.append(float(x))
+    return out
+
+
+globals().update(locals())
+log = VERSION + '\n入力 inner・roof・obst・table が見えない'
+if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
+    try:
+        _P = {}
+        for _n, _d in DEF.items():
+            _v = globals().get(_n)
+            _P[_n] = float(getattr(_v, 'Value', _v)) if _v is not None else _d
+        _ks = _nums(globals().get('k')) or [float(x) for x in range(8, 19)]
+        _op = globals().get('openings')
+        _op = str(getattr(_op, 'Value', _op)) if _op is not None else OPEN_DEF
+        _tb = globals().get('table')
+        _tb = str(getattr(_tb, 'Value', _tb))
+        _res, _log = run(_geo(inner, 'inner', rg.Curve), _geo(roof, 'roof', rg.Brep), _breps(globals().get('obst')),
+                         parse_table(_tb), _ks, _op, _P)
+        girts, studs, ply = _res['girts'], _res['studs'], _res['ply']
+        log = VERSION + '\n' + '\n'.join(_log)
+    except Exception as ex:
+        import traceback
+        log = VERSION + '\nエラー：%s\n%s' % (ex, traceback.format_exc()[-800:])
