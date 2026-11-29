@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yane 2026-11-29 14:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yane 2026-11-29 14:54'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 屋根（Rhino 8 Mac、Grasshopper の Python 3 スクリプト部品）。
 
@@ -323,9 +323,12 @@ def run():
             c_ = am.Centroid
             if outline.Contains(rg.Point3d(c_.X, c_.Y, 0), rg.Plane.WorldXY, 0.1) == rg.PointContainment.Inside:
                 keep.append(pc)
-        if len(keep) != 1:
-            return None, '屋根を輪郭で切り抜けない（分かれた %d 枚、内に %d 枚）' % (len(parts) if parts else 0, len(keep))
-        roof = keep[0]
+        # Loft の面が架構のあいだごとの面からなるので、内の部分は何枚かに分かれる。つなぎ直して一つに
+        jn = rg.Brep.JoinBreps(keep, 0.1) if keep else None
+        if not jn or len(jn) != 1:
+            return None, '屋根を輪郭で切り抜けない（分かれた %d 枚、内に %d 枚、つないで %d）' % (
+                len(parts) if parts else 0, len(keep), len(jn) if jn else 0)
+        roof = jn[0]
         log.append('屋根を輪郭（outline）で切り抜いた：面積（斜めの面）%.1f m²' % (rg.AreaMassProperties.Compute(roof).Area / 1e6))
     bandSrf, bandEdge = None, None
     if band:
