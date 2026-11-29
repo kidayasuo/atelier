@@ -217,23 +217,15 @@ def band_solid(W, s0, s1, o0, o1, zfn):
 
 
 def stud_solid(W, s, w, o0, o1, z0, z1):
+    """鉛直の材：壁に沿って幅 w、壁の内の面から o0〜o1、z0〜z1（箱で作る。押し出しは向きが下になることがあった、11-29）"""
     if z1 - z0 < 5.0:
         return None
     p, T, n = W.frame(s)
     T.Unitize()
-    pts = []
-    for a, o in ((-w / 2, o0), (w / 2, o0), (w / 2, o1), (-w / 2, o1)):
-        pts.append(p + T * a + n * o)
-    base = rg.PolylineCurve([rg.Point3d(q.X, q.Y, z0) for q in pts] + [rg.Point3d(pts[0].X, pts[0].Y, z0)])
-    ex = rg.Extrusion.Create(base, z1 - z0, True)
-    if ex is None:
-        return None
-    b = ex.ToBrep()
-    if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
-        b.Flip()
-    if b.GetBoundingBox(True).Min.Z > z0 + 1.0:
-        b.Translate(rg.Vector3d(0, 0, z0 - b.GetBoundingBox(True).Min.Z))
-    return b
+    pl = rg.Plane(rg.Point3d(p.X, p.Y, 0), T, n)
+    sz = 1.0 if pl.ZAxis.Z > 0 else -1.0
+    a, b = sorted((sz * z0, sz * z1))
+    return rg.Box(pl, rg.Interval(-w / 2, w / 2), rg.Interval(o0, o1), rg.Interval(a, b)).ToBrep()
 
 
 def blocked_at(obst, boxes, x, y):
