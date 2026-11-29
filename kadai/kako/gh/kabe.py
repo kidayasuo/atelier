@@ -125,6 +125,16 @@ def _curve(x, name):
                 return o.Geometry
     except Exception:
         pass
+    # 部品の入力の中身（GH の曲線）から直接取る（11-29：Guid から文書の物を引けないことがあった）
+    try:
+        for p_ in ghenv.Component.Params.Input:      # noqa: F821
+            if p_.NickName == name:
+                for g_ in p_.VolatileData.AllData(True):
+                    v_ = getattr(g_, 'Value', None)
+                    if isinstance(v_, rg.Curve):
+                        return v_
+    except Exception:
+        pass
     raise ValueError('%s が曲線でない（%s）。入力の型（Type hint）を Curve に' % (name, type(x).__name__))
 
 
