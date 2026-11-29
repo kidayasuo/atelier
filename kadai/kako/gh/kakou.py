@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 17:28'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 19:29'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -68,6 +68,7 @@ DEF = dict(
     hbR=0.68,     # 頭の楕円の半高さ／D
     ext0=240.0,   # 軒への延長のせい（外壁の内面で）
     ext1=120.0,   # 同（先で）
+    fCant=900.0,  # 2階の床梁を内の柱から東へ片持ちで延ばす長さ（ユーザー 11-29：案A、2階の床の東の縁 s 約1.3 m を受ける）。0で無し
     fHeadW=1.0,   # 2階の床梁の西の頭を室内側へずらす（1）か、柱の芯のまま（0）。ずらす量は東と同じ eHead（ユーザー 11-29）
     eHead=140.0,  # 東の柱の頭（と東の桁）を、柱の芯から室内側（西）へずらす量（mm）。頭の東の縁が柱の外の面にそろい、東の壁へ出ない（ユーザー 11-29）
 )
@@ -643,20 +644,21 @@ def _haunch(G, h, side, soffit):
     return ('poly', [T1] + _arc_pts(T1, cf, T2, na) + [T2, I] + back)
 
 
-def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz=None):
+def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz=None, extE=None):
     """梁（または2階の床梁）の1本の外形の基本形・上端で切る多角形・穴・頭の点。
     top=(z0, m)。supports：支点の s（東から西へ、両端が端の支点）。Dfn(s)：せい。
     ext=(s_wall, s_tip)：西の端の軒への延長。
     Gz：支点ごとの桁の中心の高さ（対の梁は1本の桁を共に通すので、両方の梁で同じ高さにする）。無ければ下端から
     hoff：支点の番号→頭の中心を支点からずらす量（s の向き、東の頭を室内側へ、11-29）。梁の支点（柱の芯）は動かさない
-    nodes：節（柱の無い所で桁が梁を貫く所）の s の並び（11-29）。nGz：節の桁の中心の高さ（対の梁でそろえる）"""
+    nodes：節（柱の無い所で桁が梁を貫く所）の s の並び（11-29）。nGz：節の桁の中心の高さ（対の梁でそろえる）
+    extE：東の片持ちの先の s（2階の床梁、11-29）。本体はここから。東の端の頭に冠は付けず、東の側にもハンチ"""
     z0, m = top
     zt = lambda s: z0 + m * s
     soffit = lambda s: zt(s) - Dfn(s)
     sE, sW = supports[0], supports[-1]
     # 梁の本体は東の頭の中心から（東の頭を室内側へずらしたとき、柱の芯から始めると、本体の上の角が頭の冠より上に
     # 出て、トゲになった、11-29）
-    sB = sE + (hoff or {}).get(0, 0.0)
+    sB = extE if extE is not None else sE + (hoff or {}).get(0, 0.0)
     sWb = sW + (hoff or {}).get(len(supports) - 1, 0.0)     # 西の頭を室内側へずらしたとき（2階の床梁、11-29）も同じ
     n = max(40, int((sWb - sB) / 20))     # 下端は細かく取り、Rhino の側でなめらかな曲線に戻す
     ss = [sB + (sWb - sB) * i / n for i in range(n + 1)]
@@ -668,11 +670,11 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
         G = (sh, Gz[j] if Gz is not None else soffit(sh) + h['e'])
         heads.append((G, h))
         pr.append(ellipse(G, h['ha'], h['hb']))
-        if j in (0, len(supports) - 1):
+        if (j == 0 and extE is None) or j == len(supports) - 1:
             # 外の端の上：頭の楕円の赤道から立ち上がり、上端の直線に接する「冠」（cap_pts）
             pr.append(('poly', cap_pts(G, h['ha'], zt(G[0]) - G[1], m)))
         for side in (-1, 1):
-            if (j == 0 and side < 0) or (j == len(supports) - 1 and side > 0):
+            if (j == 0 and side < 0 and extE is None) or (j == len(supports) - 1 and side > 0):
                 continue
             fl = _haunch(G, h, side, soffit)
             if fl:
@@ -734,7 +736,7 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
             raise RuntimeError('軒への延長と頭をつなぐ丸みが、頭の外形に接しない（EAVE_R・ext0・ext1を見直す）')
         pr.append(fl)
         s_hi = s_tip
-    s_lo = min(sE, heads[0][0][0] - heads[0][1]['ha']) - 10
+    s_lo = (extE - 10) if extE is not None else min(sE, heads[0][0][0] - heads[0][1]['ha']) - 10
     big = 20000.0
     clip = ('poly', [(s_lo - 1, zt(s_lo - 1)), (s_hi + 1, zt(s_hi + 1)),
                      (s_hi + 1, zt(s_hi) - big), (s_lo - 1, zt(s_lo) - big)])
@@ -1386,6 +1388,7 @@ def _hit_s(F, crv, s_min=1000.0, off=0.0):
 
 KEY_OUT = 100.0                  # 西の頭のキーが、外の梁の外の面から出る長さ（桁へつなぐ所だけ。列の端と、一本だけの頭はツラ、ユーザー 11-27）
 MID_Z = 3170.0                   # 2階の床梁の上端の既定（FLから）：2階の床の下面（育ち舎、2FL 3260）
+CANT_TIP = 300.0                  # 2階の床梁の東の片持ちの先のせい（11-29）
 K_FLOOR = (8, 12)                # 2階の床梁のある架構（育ち舎、u21〜u33）
 D_FIX, DM_FIX = 500.0, 400.0     # 屋根の梁のせいの既定：端500→真ん中400（下端は放物線、ユーザー 11-16）
 
@@ -1565,6 +1568,14 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
         # midsE の架構（北の妻の耐風梁）のせいは屋根の梁と同じ（端→真ん中の放物線の下端）、ほかの床梁は Df 一定（ユーザー 11-27）
         nF = [n_ for n_ in (nodes or []) if n_[0] == 'F%d' % m_i and sup[j0] < n_[1] < sup[-1]]
         Dfl = Dfn if midsE else (lambda s: P['Df'])
+        # 東の片持ち（11-29、ユーザー：案A）：内の柱から東へ fCant。2階の床の東の縁（東の柱の芯から約1.3 m）を受ける。
+        # 東の柱にはつながない（東の柱の引張りを増やさず、東の帯の吹き抜けを残す）。せいは先へ向けて Df→CANT_TIP
+        eE = None
+        if j0 == 1 and not midsE and P.get('fCant', 0) > 0:
+            eE = sup[1] - P['fCant']
+            D0_ = P['Df']
+            Dfl = (lambda s, eE=eE, s1=sup[1], D0_=D0_: D0_ if s >= s1 else
+                   CANT_TIP + (D0_ - CANT_TIP) * (s - eE) / (s1 - eE))
         hoffF = dict(hoffE) if (j0 == 0 and hoffE) else {}
         if P.get('fHeadW', 1.0):
             # 2階の床梁の西の頭は、東と同じく室内側へずらす（ユーザー 11-29）。量は東と同じ eHead まで：床梁（せい600）の頭は
@@ -1573,7 +1584,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
             sh_ = min(head_size(P, Dfl(sup[-1]))['ha'] - C / 2.0, P.get('eHead') or 140.0)
             if sh_ > 0:
                 hoffF[len(sup) - 1 - j0] = -sh_
-        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfl, hoff=hoffF or None,
+        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfl, hoff=hoffF or None, extE=eE,
                      nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
         for (G_, h_), n_ in zip(Bf['nodes'], nF):
             q = F.P(G_[0], G_[1])
