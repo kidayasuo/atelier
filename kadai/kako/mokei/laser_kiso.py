@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-11-30 08:20'
+VERSION = 'laser_kiso 2026-11-30 08:50'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -90,7 +90,7 @@ def col_sq(c, a):
 
 # 東西の地中梁
 beams = []
-for l in rays:
+for l in rays[1:-1]:        # k8・k18 の地中梁は南北の外周の帯の中に入るので、外周として扱う
     el, u = ext_line(l)
     beams.append(el.buffer(BEAM_W / 2, cap_style=2).intersection(outer_f))
 beam_u = unary_union(beams)
@@ -120,73 +120,113 @@ for i, l in enumerate(rays):
             vents.append(affinity.rotate(v, ang, origin=(m.x, m.y)))
 vent_u = unary_union(vents)
 
-L1 = unary_union([perim, beam_u])
-L2 = unary_union([perim, beam_u.difference(vent_u)])
-L3 = L2
-L4 = unary_union([perim] + pads)
-floor = inner_f.difference(unary_union([p.buffer(0.0) for p in pads]))
+T = float(os.environ.get('KISO_T', '2.0'))   # 立ち上がりと床の板の厚さ（航空ベニヤ 2.0 か 3）
+NL = int(round(12 / T))                     # 層の数（12 mm＝FL−600）
+COL_BOT = -9.0                              # 柱の下の端（FL−450）
+
+
+def layer_z(i):
+    return -12 + i * T, -12 + (i + 1) * T
 
 
 def clean(g):
     return g.buffer(0.02, join_style=2).buffer(-0.02, join_style=2)
 
 
-def split_at(g, i_between):
-    """架構 i と i+1 のあいだ（二等分の線）で二つに分ける"""
-    a, b = rays[i_between], rays[i_between + 1]
-    (ax0, ay0), (ax1, ay1) = a.coords
-    (bx0, by0), (bx1, by1) = b.coords
-    m0 = ((ax0 + bx0) / 2, (ay0 + by0) / 2)
-    m1 = ((ax1 + bx1) / 2, (ay1 + by1) / 2)
-    line, _ = ext_line(LineString([m0, m1]), 400)
-    from shapely.ops import split
-    parts = split(g, line)
-    return [p for p in parts.geoms if p.area > 1]
-
-
 def poly_parts(g):
     return [p for p in getattr(g, 'geoms', [g]) if p.area > 0.5]
 
 
-def with_holes(g, hole_u):
-    return clean(g.difference(hole_u))
+def cut_lines(i):
+    """層 i の分け方：奇数と偶数の層で継ぎ目をずらす。
+    偶数の層：東西の地中梁は外周を横切って通し、外周の帯は地中梁のところで切る。
+    奇数の層：外周の帯を地中梁のところで通し、帯は架構のあいだの真ん中で切る。地中梁は帯の内の面で止める。"""
+    return i % 2
+
+
+def layer_pieces(i):
+    z0, z1 = layer_z(i)
+    top = (i == NL - 1)
+    interior_beam = (i < NL - 1)             # 地中梁は床の板の下まで
+    with_hole = z1 > COL_BOT + 0.01
+    vent = interior_beam and i >= 1 and i < NL - 2   # 夜の風の口（底板の上の層と、床の板のすぐ下の層は残す）
+    bm = beam_u.difference(vent_u) if vent else beam_u
+    ring = perim
+    if top:
+        g_beams = unary_union(pads)
+        parts_beams = poly_parts(g_beams)
+        ring_parts = poly_parts(ring)
+    else:
+        parts_beams = []
+        ring_parts = []
+    pieces = []
+    if not top:
+        if cut_lines(i) == 0:
+            # 地中梁を外周の外の面まで通す（帯は地中梁の所で切れる）
+            pieces += poly_parts(bm)
+            pieces += poly_parts(ring.difference(beam_u))
+        else:
+            # 外周の帯を通し、架構のあいだの真ん中で切る
+            mids = []
+            for j in range(len(rays) - 1):
+                a, b = rays[j], rays[j + 1]
+                (ax0, ay0), (ax1, ay1) = a.coords
+                (bx0, by0), (bx1, by1) = b.coords
+                ml, _ = ext_line(LineString([((ax0 + bx0) / 2, (ay0 + by0) / 2), ((ax1 + bx1) / 2, (ay1 + by1) / 2)]), 400)
+                mids.append(ml.buffer(0.01))
+            rp = ring.difference(unary_union(mids))
+            pieces += poly_parts(rp)
+            pieces += poly_parts(bm.intersection(inner_f))
+    else:
+        # 一番上（FL の層）：外周の帯（地中梁の所で切る）と柱の台
+        pieces += poly_parts(ring.difference(beam_u))
+        pieces += poly_parts(ring.intersection(beam_u))
+        pieces += [p for p in pads]
+    out = []
+    for p in pieces:
+        p = clean(p.difference(holes) if with_hole else p)
+        for q in poly_parts(p):
+            out.append(q)
+    return out
+
+
+floor = inner_f.difference(unary_union(pads))
 
 
 # ---------------------------------------------------------------- 書き出し
 def sheet_layers():
-    """立ち上がり L1〜L4（航空ベニヤ3）。各層を 2 つに分け（L1・L3 は k12〜k13 のあいだ、L2・L4 は k13〜k14 のあいだ）、継ぎ目をずらす"""
-    layers = [('L1', L1, 4, False), ('L2', L2, 5, True), ('L3', L3, 4, True), ('L4', L4, 5, True)]
     pieces = []
-    for name, g, cut_i, with_h in layers:
-        gg = with_holes(g, holes) if with_h else clean(g)
-        for j, p in enumerate(split_at(gg, cut_i)):
-            for q in poly_parts(p):
-                pieces.append((f'{name}-{j + 1}', q))
+    for i in range(NL):
+        for j, q in enumerate(layer_pieces(i)):
+            pieces.append((f'L{i + 1}-{j + 1}', q))
     return pieces
 
 
+OMIT = {int(x) for x in os.environ.get('KISO_OMIT', '13,14').split(',') if x}   # 床の板を張らないスパン（床下を見せる）
+
+
 def floor_pieces():
-    """床の板（航空ベニヤ3）：架構の線（地中梁の芯）で区切って、架構のあいだごと。床下を見せる所は張らない"""
-    out = []
-    cuts = []
-    for l in rays:
-        el, _ = ext_line(l)
-        cuts.append(el)
+    """床の板：架構の線（地中梁の芯）で区切って、スパン（架構 k と k+1 のあいだ＝スパン k）ごと。OMIT のスパンは張らない"""
     from shapely.ops import split
     parts = poly_parts(floor)
-    for el in cuts:
+    for l in rays:
+        el, _ = ext_line(l)
         nxt = []
         for q in parts:
             nxt += [r for r in split(q, el).geoms if r.area > 0.5]
         parts = nxt
+    out = []
     for p in parts:
         c = p.representative_point()
-        # どの架構のあいだか
         d = [ln.distance(c) for ln in rays]
         i = int(np.argmin(d))
-        out.append((p, c))
-    out.sort(key=lambda t: (t[1].y, t[1].x))
-    return [(f'床{i + 1}', clean(p)) for i, (p, c) in enumerate(out)]
+        # c が架構 i のどちら側か：もう一方の隣の架構との距離で
+        j = i - 1 if i > 0 and (i == len(rays) - 1 or d[i - 1] < d[i + 1]) else i
+        span = j + 8
+        if span in OMIT:
+            continue
+        out.append((f'床{span}', clean(p)))
+    return out
 
 
 def bars():
@@ -215,23 +255,37 @@ def bars():
 
 def save_all():
     W, H = 1390, 890
-    # 05：立ち上がり L1〜L4 と床の板（航空ベニヤ3）
+    # 05：立ち上がりと床の板（航空ベニヤ T、300×600 の板に詰め、台に 4 枚ずつ並べる）
     pcs = sheet_layers() + floor_pieces()
-    t, fail = lk.raster_nest([(n, lk.outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)) for n, g in pcs],
-                             W, H, res=1.0, rots=(0, 90, 180, 270))
-    s = lk.Sheet('05_基礎_立ち上がりと床_航空ベニヤ3', W, H,
-                 f'{VERSION}。航空ベニヤ3。立ち上がり L1〜L4（各2つ、継ぎ目をずらす）と床の板（架構のあいだごと）。'
-                 f'L1（底板の上）＝外周＋東西の地中梁、L2・L3＝同じに柱の穴と夜の風の口、L4＝外周と柱の台。床の板は L4 の高さで、柱の台のまわりに穴。'
-                 f'柱の穴 {COL_HOLE} 角（試し切り T1 の 1〜3 で決める）', 'shina3')
-    for n, g in pcs:
-        if n not in t:
-            continue
-        gg = lk.tf(lk.outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2), t[n])
-        s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
-        c = gg.representative_point()
-        s.add(unary_union(lk.label(n.replace('L', '').replace('床', '0-'), c.x - 2, c.y - 0.8, 2.0)), 'eng')
-    s.save()
-    print('05', len(t), '置けない', fail)
+    def fp(g):
+        return lk.outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)
+    rest = [(n, fp(g)) for n, g in pcs]
+    sheets = []
+    while rest:
+        t, fail = lk.raster_nest(rest, 600, 300, res=0.5, rots=(0, 90, 180, 270))
+        if not t:
+            print('置けない', fail); break
+        sheets.append(t)
+        rest = [(n, g) for n, g in rest if n in fail]
+    print('05', f'航空ベニヤ{T}', '層', NL, '部品', len(pcs), '板', len(sheets))
+    geo = dict((n, fp(g)) for n, g in pcs)
+    for bi in range(0, len(sheets), 4):
+        W, H = 1230, 630
+        s = lk.Sheet(f'05_基礎_立ち上がりと床_航空ベニヤ{T:g}_{bi // 4 + 1}', W, H,
+                     f'{VERSION}。航空ベニヤ{T:g}（300×600）を{min(4, len(sheets) - bi)}枚、黒の枠に合わせて台に並べる。'
+                     f'立ち上がり L1〜L{NL}（L1＝底板の上。奇数と偶数の層で継ぎ目をずらす）、床の板（「0-」、架構のあいだごと、L{NL}の高さ）、柱の台（L{NL}）。'
+                     f'番号は「層-片」。柱の穴 {COL_HOLE} 角は柱の下の端（FL−9）より上の層だけ。夜の風の口は中ほどの層の地中梁', 'shina3')
+        for k, t in enumerate(sheets[bi:bi + 4]):
+            ox, oy = 5 + (k % 2) * 615, H - 5 - (k // 2 + 1) * 310
+            s.add(box(ox, oy, ox + 600, oy + 300), 'ref')
+            s.text(ox, oy + 301.5, f'板{bi + k + 1}', 3)
+            for n, tt in t.items():
+                gg = affinity.translate(lk.tf(geo[n], tt), ox, oy)
+                s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
+                c = gg.representative_point()
+                lab = n.replace('L', '').replace('床', '0-')
+                s.add(unary_union(lk.label(lab, c.x - len(lab) * 0.6, c.y - 0.7, 1.4)), 'eng')
+        s.save()
     # 06：底板（しなベニヤ3、A1 の下の部分）＋立ち上がりの線を彫る
     base = outer_f
     bx0, by0, bx1, by1 = base.bounds
@@ -256,7 +310,7 @@ def save_all():
     # 07：架構の間隔の駒（航空ベニヤ3）
     bs = bars()
     t7, f7 = lk.raster_nest([(n, Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)) for n, g, L in bs], 300, 120, res=0.5, rots=(0,))
-    s7 = lk.Sheet('07_架構の間隔の駒_航空ベニヤ3', 300, 120,
+    s7 = lk.Sheet('07_架構の間隔の駒_航空ベニヤ2か3', 300, 120,
                   f'{VERSION}。航空ベニヤ3の端（300×120）。架構のあいだごとに東・西の2つ、計{len(bs)}。'
                   f'溝（幅＝梁2枚＋光の筋＋0.2、梁の厚さ {BEAM_T} で計算、深さ {BAR_SLOT_D}）を対の梁の上端にかぶせる。番号は「南の架構-北の架構」と東・西', 'shina3')
     for n, g, L in bs:
