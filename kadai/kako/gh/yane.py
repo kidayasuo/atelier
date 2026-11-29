@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yane 2026-11-25 17:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yane 2026-11-29 14:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 屋根（Rhino 8 Mac、Grasshopper の Python 3 スクリプト部品）。
 
@@ -22,6 +22,8 @@ VERSION = 'yane 2026-11-25 17:40'     # 版（直すたびに、そのときの�
       plan（'A'・'B'・'C'、Item、既定 'A'）
       zE（東の縁の梁の上端、8150）・zW（軒の梁の上端、4650）・vE（東の縁の v、m、0.9）
       kB（B案の境の架構）・slope（C案の勾配、°）・kRef（C案の勾配を取る架構）・gable（南北の端の外へ、mm、1000）
+      outline（屋根の輪郭、閉じた平面の曲線、Item。11-29：案B、kabe.py の roofB）。渡すと、面を輪郭より一回り大きく作り
+          （軒先の外へ MARGIN、南北は輪郭の外へ MARGIN の線を足す。gable は使わない）、輪郭で切り抜く。丸い角も屋根の縁になる
       band（棟のガラスの帯の作り方：'0'・'1'・'2'、Item。無ければ帯を作らない）・bandW（帯の幅、面に沿って mm、1600）
       bandK（案1・案2の基準の勾配を取る架構。無ければいちばんゆるい架構）
 出力  roof（屋根の面、Brep）・lines（架構ごとの線）・table（架構ごとの数、CSV の文字）・log
@@ -39,6 +41,7 @@ PITCH = 3000.0
 CX, CY, RW = 194662.93237, -41348.26335, 205017.7
 TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 DEF = dict(zE=8150.0, zW=4650.0, vE=0.9, gable=1000.0)
+MARGIN = 1500.0       # outline で切り抜くとき、面を輪郭より大きく作る量（mm）
 TURN_DEG = 3.0        # B案の境：軒の線の向きが、最初の架構からこれ以上変わったら南西の辺の外
 
 
@@ -227,9 +230,23 @@ def run():
     if ext is not None:
         flat = ext
     log = []
-    # 架構の線（南北の端の外に、gable だけ離れた線を1本ずつ足す）
-    dk = gable / PITCH * (RW / rE)          # 東の縁で gable 離れる k の差
-    kk = [ks[0] - dk] + ks + [ks[-1] + dk]
+    outline = _in('outline')
+    outline = rg.Curve.ProjectToPlane(_curve(outline, 'outline'), rg.Plane.WorldXY) if outline is not None else None
+    if outline is not None and not outline.IsClosed:
+        return None, 'outline（屋根の輪郭）が閉じていない'
+    # 架構の線（南北の端の外に1本ずつ足す）：outline が無ければ端の架構から gable、あれば輪郭の外へ MARGIN
+    if outline is None:
+        dk = gable / PITCH * (RW / rE)          # 東の縁で gable 離れる k の差
+        kk = [ks[0] - dk] + ks + [ks[-1] + dk]
+    else:
+        kq = []
+        for i_ in range(401):
+            q = outline.PointAtNormalizedLength(i_ / 400.0)
+            th_ = math.atan2(q.Y - CY, q.X - CX)
+            th_ += 2 * math.pi * round((TH_S - th_) / (2 * math.pi))
+            kq.append(1.0 + (TH_S - th_) * RW / PITCH)
+        mk = MARGIN / PITCH * (RW / rE)
+        kk = [min(kq) - mk] + ks + [max(kq) + mk]
     fr = []
     turn0 = None
     for k_ in kk:
@@ -267,6 +284,10 @@ def run():
     for f, (a, b) in zip(fr, hs):
         pE = rg.Point3d(f['E'].X, f['E'].Y, a)
         pW = rg.Point3d(f['W'].X, f['W'].Y, b)
+        if outline is not None:
+            # 軒先の外へ MARGIN だけ同じ勾配で延ばす（輪郭と面の縁が重ならないように。軒の高さは軒先の線の所で変わらない）
+            r_ = (f['L'] + MARGIN) / f['L']
+            pW = rg.Point3d(pE.X + (pW.X - pE.X) * r_, pE.Y + (pW.Y - pE.Y) * r_, a + (b - a) * r_)
         row = '%.3f,%.0f,%.0f,%.0f,%.3f,%.2f' % (f['k'], f['L'], a, b, math.degrees(math.atan((a - b) / f['L'])), f['turn'])
         if band:
             bs, bz, bw = band_point(f['L'], a, b, band, bW, sr)
@@ -288,6 +309,24 @@ def run():
     if not lofts or len(lofts) != 1:
         return None, 'Loft ができない（%d）' % (len(lofts) if lofts else 0)
     roof = lofts[0]
+    if outline is not None:
+        # 輪郭で切り抜く：輪郭を鉛直に押し出した面で割り、輪郭の内の一枚を残す
+        lo = outline.DuplicateCurve()
+        lo.Translate(rg.Vector3d(0, 0, -10000))
+        cutter = rg.Surface.CreateExtrusion(lo, rg.Vector3d(0, 0, 40000)).ToBrep()
+        parts = roof.Split(cutter, 0.1)
+        keep = []
+        for pc in parts or []:
+            am = rg.AreaMassProperties.Compute(pc)
+            if am is None:
+                continue
+            c_ = am.Centroid
+            if outline.Contains(rg.Point3d(c_.X, c_.Y, 0), rg.Plane.WorldXY, 0.1) == rg.PointContainment.Inside:
+                keep.append(pc)
+        if len(keep) != 1:
+            return None, '屋根を輪郭で切り抜けない（分かれた %d 枚、内に %d 枚）' % (len(parts) if parts else 0, len(keep))
+        roof = keep[0]
+        log.append('屋根を輪郭（outline）で切り抜いた：面積（斜めの面）%.1f m²' % (rg.AreaMassProperties.Compute(roof).Area / 1e6))
     bandSrf, bandEdge = None, None
     if band:
         bl = rg.Brep.CreateFromLoft(blines, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
@@ -299,7 +338,8 @@ def run():
         drops = [a - p.Z for (a, b), p in zip(hs[1:-1], bpts[1:-1])]
         log.append('帯の下の縁の下がり：%.0f〜%.0f（南北の差 %.0f）' % (min(drops), max(drops), max(drops) - min(drops)))
     zs = [b for a, b in hs[1:-1]]
-    log.append('軒の梁の上端：%.0f〜%.0f（架構 k%g〜k%g）。南北の端の外へ %.0f' % (min(zs), max(zs), ks[0], ks[-1], gable))
+    log.append('軒の梁の上端：%.0f〜%.0f（架構 k%g〜k%g）。%s' % (min(zs), max(zs), ks[0], ks[-1],
+               '南北の端の外へ %.0f' % gable if outline is None else '南北と軒先は輪郭で切る'))
     return dict(roof=roof, lines=lines, table='\n'.join(rows), bandSrf=bandSrf, bandEdge=bandEdge), '\n'.join(log)
 
 

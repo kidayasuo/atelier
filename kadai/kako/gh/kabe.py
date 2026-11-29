@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 14:27'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 14:53'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -20,7 +20,11 @@ VERSION = 'kabe 2026-11-29 14:27'     # 版（直すたびに、そのときの�
       offN・offS（架構の線から北・南の壁の内の面まで、既定 150・150）
       t（壁の厚さ、既定 200。外の面の線 outer を作る）
 出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・
-      westR（西の曲がりを円弧にした west、架構の部品の west に渡せる、開いた線）・log
+      westR（西の曲がりを円弧にした west、架構の部品の west に渡せる、開いた線）・
+      roofB（屋根の輪郭＝案B：壁の内の面を eav だけ外へ、角は壁と同じ中心で丸い。東は屋根の東の縁 v−0.9 の円弧で閉じる。
+             屋根の部品の outline と架構の部品の eave へ、11-29 ユーザー）・
+      eaveA（屋根の面を作るための補助の軒先の線：westR を eav だけ外へ。屋根の部品の eave へ）・log
+      eav（壁の内の面から屋根の縁まで、既定980＝壁200＋軒の出780。妻も同じ、ユーザー 11-29）
 inner を「架構」部品の west につなげば、k8・k18 の西の柱は丸みに合わせて内へ寄る。
 """
 import math
@@ -138,7 +142,64 @@ def _curve(x, name):
     raise ValueError('%s が曲線でない（%s）。入力の型（Type hint）を Curve に' % (name, type(x).__name__))
 
 
-def run(west, ks, R, RN, RS, offS, offN, t, RC=None):
+def _offset_out(crv, d):
+    """閉じた線を外へ d（面積が増える方）"""
+    a0 = rg.AreaMassProperties.Compute(crv).Area
+    for sg in (1, -1):
+        oc = crv.Offset(rg.Plane.WorldXY, sg * d, TOL, rg.CurveOffsetCornerStyle.Sharp)
+        if oc and len(oc) == 1 and oc[0].IsClosed and rg.AreaMassProperties.Compute(oc[0]).Area > a0:
+            return oc[0]
+    return None
+
+
+def roof_outline(inner, west, eav, log):
+    """案B の屋根の輪郭：inner を eav だけ外へ出し、東は屋根の東の縁（v−0.9 の円弧）で閉じる。
+    もう一つ、屋根の面を作る補助の軒先の線：west（角を丸めない）を eav だけ西へ"""
+    big = _offset_out(inner, eav)
+    if big is None:
+        raise ValueError('屋根の輪郭：壁の内の面を外へ出せない')
+    rE = RW + 900.0
+    circ = rg.ArcCurve(rg.Circle(rg.Point3d(CX, CY, 0), rE))
+    xs = rg.Intersect.Intersection.CurveCurve(big, circ, TOL, TOL)
+    if xs is None or xs.Count != 2:
+        raise ValueError('屋根の輪郭：東の縁の円と2か所で交わらない（%d）' % (xs.Count if xs else 0))
+    ta, tb = xs[0].ParameterA, xs[1].ParameterA
+    # 西の側（中心から遠い側）を残す
+    seg1 = big.Trim(ta, tb)
+    seg2 = big.Trim(tb, ta)
+    def far(c_):
+        q = c_.PointAtNormalizedLength(0.5)
+        return math.hypot(q.X - CX, q.Y - CY)
+    wpart = seg1 if far(seg1) > far(seg2) else seg2
+    pa, pb = wpart.PointAtStart, wpart.PointAtEnd
+    a1, a2 = math.atan2(pa.Y - CY, pa.X - CX), math.atan2(pb.Y - CY, pb.X - CX)
+    am = a1 + 0.5 * math.remainder(a2 - a1, 2 * math.pi)
+    arc = rg.ArcCurve(rg.Arc(pb, rg.Point3d(CX + rE * math.cos(am), CY + rE * math.sin(am), 0), pa))
+    j = rg.Curve.JoinCurves([wpart, arc], 0.1)
+    if len(j) != 1 or not j[0].IsClosed:
+        raise ValueError('屋根の輪郭が閉じない')
+    roofB = j[0]
+    if isinstance(roofB, rg.PolyCurve):
+        roofB.RemoveNesting()
+    # 補助の軒先の線：west を西へ eav（中心から遠ざかる方）
+    eaveA = None
+    for sg in (1, -1):
+        oc = west.Offset(rg.Plane.WorldXY, sg * eav, TOL, rg.CurveOffsetCornerStyle.Sharp)
+        if oc and len(oc) == 1:
+            q0 = west.PointAtNormalizedLength(0.5)
+            q1 = oc[0].PointAtNormalizedLength(0.5)
+            if math.hypot(q1.X - CX, q1.Y - CY) > math.hypot(q0.X - CX, q0.Y - CY):
+                eaveA = oc[0]
+                break
+    if eaveA is None:
+        raise ValueError('補助の軒先の線ができない')
+    if isinstance(eaveA, rg.PolyCurve):
+        eaveA.RemoveNesting()
+    log.append('屋根の輪郭（案B）：壁の内の面から %.0f、面積 %.1f m²' % (eav, rg.AreaMassProperties.Compute(roofB).Area / 1e6))
+    return roofB, eaveA
+
+
+def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=980.0):
     log = []
     w = _curve(west, 'west').DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
@@ -224,6 +285,8 @@ def run(west, ks, R, RN, RS, offS, offN, t, RC=None):
     if outer is None:
         log.append('外の面の線ができない（Offset が閉じた一本にならない）')
     res['outer'] = outer
+    # 屋根の輪郭（案B）と、屋根の面を作る補助の軒先の線（11-29）
+    res['roofB'], res['eaveA'] = roof_outline(inner, res['west'], eav, log)
     res['corners'] = [S['E'], S['P'], N['P'], N['E']]
     a = rg.AreaMassProperties.Compute(inner).Area / 1e6
     log.append('内の面：長さ %.0f mm、囲む面積 %.1f m²' % (inner.GetLength(), a))
@@ -255,8 +318,9 @@ if _RHINO and 'west' in globals() and west is not None:
         _R = _num(globals().get('R'), 300.0)
         _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
                          _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0),
-                         _num(globals().get('RC'), None))
+                         _num(globals().get('RC'), None), _num(globals().get('eav'), 980.0))
         inner, outer, corners, westR = _res['inner'], _res['outer'], _res['corners'], _res['west']
+        roofB, eaveA = _res['roofB'], _res['eaveA']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         log = VERSION + '\nエラー：%s' % ex
