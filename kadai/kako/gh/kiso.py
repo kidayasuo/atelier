@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kiso 2026-11-29 16:14'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kiso 2026-11-29 19:25'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「基礎」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL（GL＋300）。
 
@@ -9,16 +9,18 @@ VERSION = 'kiso 2026-11-29 16:14'     # 版（直すたびに、そのときの�
     内の面は壁の内の面から inC（既定400）。上面 z0（磨いて床に現す）、下面は底板の下面
   ・底板：立ち上がりの内の面の内、上面 zTop（既定−600）、厚さ tSlab（既定200）
   ・地中梁：架構の線ごとに幅 bW（既定400）、立ち上がりの内の面の内だけ。上面 zBeam（既定−120＝床の下）
-  ・柱の台：内の柱（東の柱の芯から sIn、既定2200）の下に pad（既定500）角、上面 z0
+  ・柱の台：内の柱（東の柱の芯から sIn、既定2200）の下に pad（既定500）角、上面 z0。南と北の端の架構（k の最小・最大）の
+    柱は外周の立ち上がりの上に載るので作らない（11-29：南の壁の内の面は架構の線から150、立ち上がりはそこから400内まで）
+  ・内の耐力壁の下の地中梁（11-29）：wl（壁の線）に沿って幅 bW、上端 z0（壁の一番下の材をインサートで留める）、下は底板の上面
   ・セルラーガラス（西・北・南）：立ち上がりの外に tG（既定100）、底板の上面から z0 まで。
     底板の下の外周の帯（幅 band、既定1000）は厚さ tG で底板の下
   ・保護の板金（西・北・南）：セルラーガラスの外に厚さ1、GL（−300）から z0 まで（材は銅を検討中、ユーザー 11-29）
 東は本館とのすき間が室内とつながるので断熱しない（ユーザー 11-29）。
 
-入力  inner（Crv、Item、kabe の inner）・k（架構の番号、List）
+入力  inner（Crv、Item、kabe の inner）・k（架構の番号、List）・wl（Crv、List、naiheki の lines。無くてもよい）
       outC・inC・zTop・tSlab・zBeam・bW・pad・sIn・tG・band（いずれも省略で既定）
 出力  out（使わない。Python 3 の部品は一番目の出力を特別に扱うので置く）・
-      upstand（立ち上がり）・slab（底板）・beams（地中梁）・pads（柱の台）・glass（セルラーガラス）・cover（保護の板金）・
+      upstand（立ち上がり）・slab（底板）・beams（地中梁、内の耐力壁の下を含む）・pads（柱の台）・glass（セルラーガラス）・cover（保護の板金）・
       lines（立ち上がりの外の面・内の面の線、z0）・log
 """
 import math
@@ -117,7 +119,7 @@ def _east_strip(c_ref):
     return rg.PolylineCurve(pts)
 
 
-def run(inner, ks, P):
+def run(inner, ks, P, wl=()):
     log = []
     c0 = inner.DuplicateCurve()
     c0.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
@@ -165,9 +167,23 @@ def run(inner, ks, P):
         rc = RW + V_EAST_FACE + 150.0 + P['sIn']      # 内の柱の芯（東の柱の芯から sIn）
         q = P['pad'] / 2.0
         sq = rg.PolylineCurve([P_(rc - q, -q), P_(rc + q, -q), P_(rc + q, q), P_(rc - q, q), P_(rc - q, -q)])
-        if L2.Contains(P_(rc, 0), rg.Plane.WorldXY, TOL) == rg.PointContainment.Inside:
+        if k_ not in (min(ks), max(ks)) and L2.Contains(P_(rc, 0), rg.Plane.WorldXY, TOL) == rg.PointContainment.Inside:
             pads += _solid([sq], P['zTop'], 0.0, '柱の台 k%g' % k_, log)
+    # 内の耐力壁の下の地中梁：上端 z0
+    nw = 0
+    for c in wl or []:
+        a, b = c.PointAtStart, c.PointAtEnd
+        a, b = rg.Point3d(a.X, a.Y, 0), rg.Point3d(b.X, b.Y, 0)
+        t = rg.Vector3d(b - a)
+        t.Unitize()
+        n = rg.Vector3d(-t.Y, t.X, 0) * (P['bW'] / 2.0)
+        e = t * (P['bW'] / 2.0)
+        rect = rg.PolylineCurve([a - e - n, b + e - n, b + e + n, a - e + n, a - e - n])
+        beams += _solid([rect], P['zTop'], 0.0, '内の壁の下の地中梁', log)
+        nw += 1
     res['beams'], res['pads'] = beams, pads
+    if nw:
+        log.append('内の耐力壁の下の地中梁 %d（幅%.0f、上端 FL）' % (nw, P['bW']))
     log.append('立ち上がり %d・底板 %d・地中梁 %d・柱の台 %d・セルラーガラス %d・板金 %d' % (
         len(res['upstand']), len(res['slab']), len(beams), len(pads), len(res['glass']), len(res['cover'])))
     log.append('底板の上面 %.0f・下面 %.0f、地中梁の上端 %.0f、立ち上がりの外 %.0f・内 %.0f（壁の内の面から）' % (
@@ -213,7 +229,12 @@ if _RHINO and globals().get('inner') is not None:
             _v = globals().get(_n)
             _P[_n] = float(getattr(_v, 'Value', _v)) if _v is not None else _d
         _ks = _nums(globals().get('k')) or [float(x) for x in range(8, 19)]
-        _res, _log = run(_curve(inner, 'inner'), _ks, _P)
+        _wl = []
+        for _x in (globals().get('wl') or []):
+            _x = getattr(_x, 'Value', _x)
+            if isinstance(_x, rg.Curve):
+                _wl.append(_x)
+        _res, _log = run(_curve(inner, 'inner'), _ks, _P, _wl)
         upstand, slab, beams, pads = _res['upstand'], _res['slab'], _res['beams'], _res['pads']
         glass, cover, lines = _res['glass'], _res['cover'], _res['lines']
         log = VERSION + '\n' + '\n'.join(_log)
