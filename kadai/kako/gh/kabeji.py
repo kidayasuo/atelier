@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-29 18:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-29 18:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -42,7 +42,7 @@ TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
 R_ECOL = RW + 1200.0        # 東の柱の芯（v−1.2）
 TOL = 0.1
-STEP = 100.0                # 壁に沿って見る間隔（mm）
+STEP = 50.0                 # 壁に沿って見る間隔（mm）。胴縁の端は、架構の部材からこの半分まで近づく
 DEF = dict(eD=100.0, gH=60.0, gP=455.0, sW=60.0, sP=455.0, tPly=12.0, tTop=174.0)
 # 開口の既定（11-29、kettei.md の西の窓の取捨。位置は育ち舎のモデルの窓）
 OPEN_DEF = """
