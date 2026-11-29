@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-11-27 23:50'
+VERSION = 'laser_kako 2026-11-29 20:00'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -32,6 +32,8 @@ PIN_D = 2.0                # 位置合わせのピン（真鍮の丸棒 φ2）�
 KETA = (3.6, 5.2)          # 楕円の桁（実物 180×260 の 1/50）
 GIRDER_CLR = 0.2           # 桁の穴＝桁＋0.2（実物の穴＋10 の 1/50）。試し切りで決める
 TAB = {'maple1': 0.4, 'shina3': 0.5, 'acryl': 0.5}
+POS = ['E', 'I', 'M1', 'M2', 'W']   # 柱の位置の順（東から西へ）
+LABEL = {'E': 1, 'I': 2, 'W': 3, 'M1': 4, 'M2': 5}   # 彫る番号：1東・2内・3西（前のまま）、k8に足した柱は4・5（東から、11-29）
 COL_HOLE = 6.1             # 柱（6.0）を通す四角の穴の、切れたあとの大きさ（試し切りの T1 で決める）
 
 D = json.load(open(os.path.join(HERE, 'data', 'kakou_flat.json')))
@@ -90,7 +92,9 @@ def load():
             (cur['top'] if cn(p) > cur['cn'] else cur['bot']).append(extend(g))
     for k in range(8, 19):
         cs = sorted([c for c in cols if c['k'] == k], key=lambda c: -c['core'].centroid.x)
-        for name, c in zip('EIW', cs):
+        # 東・内・（足した柱 M1・M2：k8 の三等分、11-29）・西
+        names = ['E', 'I'] + ['M%d' % (i + 1) for i in range(len(cs) - 3)] + ['W']
+        for name, c in zip(names, cs):
             c['pos'] = name
     return beams, floors, cols
 
@@ -304,7 +308,7 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
     pins = [Point(MARGIN_SHEET + 2.5, pin_y), Point(sheetW - MARGIN_SHEET - 2.5, pin_y)]
     keep = unary_union([p.buffer(PIN_D / 2 + 1.0) for p in pins])
     # 優先：北西（k15〜k18）→ 北から
-    order = sorted(cols, key=lambda c: (-c['k'], 'EIW'.index(c['pos'])))
+    order = sorted(cols, key=lambda c: (-c['k'], POS.index(c['pos'])))
     if keys is not None:
         order = [c for c in order if (c['k'], c['pos']) in keys]
     fps = []
@@ -360,7 +364,7 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
                 for g in parts_:
                     if g.bounds[1] < -FOOT + 0.5:
                         x0, _, x1, _ = g.intersection(box(-1e6, -5.05, 1e6, -4.95)).bounds
-                        lab = f'{c["k"]}-{"EIW".index(c["pos"]) + 1}'
+                        lab = f'{c["k"]}-{LABEL[c["pos"]]}'
                         lw = len(lab) * 0.55 * 1.1 + (len(lab) - 1) * 0.5
                         s.add(place(tf(unary_union(label(lab, (x0 + x1) / 2 - lw / 2, -6.5, 1.1)), tt)), 'eng')
         if li in (1, 2, 3, 4):
@@ -481,8 +485,12 @@ if __name__ == '__main__':
     done, fail, t2, f2 = column_sheets(cols, beams, floors)
     print('柱 1回目', len(done), 'はみ出し', fail, '詰め木', len(t2), f2)
     if fail:
-        d2, fl2, _, _ = column_sheets(cols, beams, floors, sheetW=190.0, batch_name='2回目', keys=set(fail))
-        print('柱 2回目', len(d2), fl2)
+        # 2回目の板の長さ：190（Mの板1枚から3枚）で足りなければ 285（1枚から2枚）。k8 に柱を2本足した（11-29）
+        for w2 in (190.0, 285.0):
+            d2, fl2, _, _ = column_sheets(cols, beams, floors, sheetW=w2, batch_name='2回目', keys=set(fail))
+            if not fl2:
+                break
+        print('柱 2回目', len(d2), '板', w2, fl2)
     t, f = beam_sheet(beams, floors, cols)
     print('梁', len(t), 'はみ出し', f)
     acryl_keys()
