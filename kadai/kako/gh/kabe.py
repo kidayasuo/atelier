@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 14:01'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 14:02'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -211,7 +211,17 @@ globals().update(locals())
 log = VERSION
 if _RHINO and 'west' in globals() and west is not None:
     try:
-        _ks = [float(x) for x in (k if isinstance(k, (list, tuple)) else [k])] if 'k' in globals() and k else [8.0, 18.0]
+        # k はパネルから一つの文字（改行で並んだ数）で来ることもある（架構の部品の _nums と同じ扱い）
+        _ks = []
+        for _x in (list(k) if ('k' in globals() and k is not None and not isinstance(k, str)) else [globals().get('k')]):
+            if _x is None:
+                continue
+            _x = getattr(_x, 'Value', _x)
+            if isinstance(_x, str):
+                _ks += [float(q) for q in _x.replace(',', ' ').split()]
+            else:
+                _ks.append(float(_x))
+        _ks = _ks or [8.0, 18.0]
         _R = _num(globals().get('R'), 300.0)
         _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
                          _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0),
