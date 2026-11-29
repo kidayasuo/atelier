@@ -290,7 +290,7 @@ def run(roof, inner, ks, P):
             return '縁の材'
         return None
 
-    # ① 壁ぎわの縁の材：縁の材の芯の線を梁の外の面と鋼板の帯で切り、架構のあいだの、鋼板の帯より西のもの
+    # ①壁ぎわの縁の材：縁の材の芯の線を梁の外の面と鋼板の帯で切り、架構のあいだの、鋼板の帯より西のもの
     edge = []
     for pc in _split_plan(inM.DuplicateCurve(), faces + [stripW_c]):
         if pc.GetLength() < 50.0:
@@ -322,7 +322,7 @@ def run(roof, inner, ks, P):
     edge = edge2
     log.append('壁ぎわの縁の材 %d本（%.0f×%.0f、梁の側面から梁の側面へ。母屋の端・天井の合板の縁・壁の合板の上の端を受ける）' % (
         len(edge), P['eW'], P['pH']))
-    # ② 母屋：両端が支え（梁の側面・縁の材）に載るものだけ
+    # ②母屋：両端が支え（梁の側面・縁の材）に載るものだけ
     purl, lines, skipped = [], [], []
     per = [0] * (len(ks) - 1)
     z = bb.Max.Z - dz
@@ -360,7 +360,7 @@ def run(roof, inner, ks, P):
         len(purl), '・'.join('%g-%g:%d' % (ks[i], ks[i + 1], per[i]) for i in range(len(per))), L / 1000.0))
     if skipped:
         log.append('作らなかった母屋 %d（端が支えに載らない）：%s' % (len(skipped), '、'.join(skipped[:12])))
-    # ③ 屋根の面を平面の線で割る：梁の外の面・架構の線・壁の枠の層の外の縁・ガラスの帯の西の縁・鋼板の帯の東と西
+    # ③屋根の面を平面の線で割る：梁の外の面・架構の線・壁の枠の層の外の縁・ガラスの帯の西の縁・鋼板の帯の東と西
     band_c = band.curve('band', ks[0] - 0.5, ks[-1] + 0.5)
     stripE_c = band.curve('stripE', ks[0] - 0.5, ks[-1] + 0.5)
     frame_lines = []
