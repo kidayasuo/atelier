@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-11-29 17:56'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-11-29 17:57'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -242,6 +242,8 @@ def _thicken(pc, n0, c0, z0, t, log, what):
         o = rg.Brep.CreateOffsetBrep(base, sg * abs(t), True, False, TOL)
         sb = o[0] if isinstance(o, tuple) else o
         if sb and len(sb) == 1 and sb[0].IsSolid:
+            if sb[0].SolidOrientation == rg.BrepSolidOrientation.Inward:
+                sb[0].Flip()
             c1 = rg.VolumeMassProperties.Compute(sb[0]).Centroid
             if ((c1 - cb) * n0 > 0) == (t > 0):
                 return sb[0]
@@ -401,17 +403,37 @@ def run(roof, inner, ks, P):
                 b = _thicken(pc, n0, c0, -P['pH'], -P['stripT'], log, '鋼板の帯')
                 if b:
                     strip.append(b)
-    # ガラス：架構の線から架構の線まで一枚（対の梁の上で受ける）。架構の線と帯の西の縁の線だけで割る
-    for pc in roof.Split(cutters(frame_lines + [band_c]), TOL) or []:
-        am = rg.AreaMassProperties.Compute(pc)
-        if am is None:
+    # ガラス：架構の線から架構の線まで一枚（対の梁の上で受ける）。屋根の面を割らずに、架構の線のあいだと東の縁から帯の
+    # 西の縁までで屋根の面の高さを拾って面を作る（11-29：割るやり方は刃を一つ取りこぼし、k8〜9 のガラスが無かった）
+    for i in range(len(ks) - 1):
+        rows = []
+        for a in range(9):
+            k_ = ks[i] + (ks[i + 1] - ks[i]) * a / 8.0
+            th = theta(k_)
+            r0, r1 = RW + V_EAST_OUT + 1.0, band.r(k_, 'band')
+            row = []
+            for b_ in range(5):
+                r_ = r0 + (r1 - r0) * b_ / 4.0
+                x, y = CX + r_ * math.cos(th), CY + r_ * math.sin(th)
+                z_ = roof_z(roof, x, y)
+                if z_ is None:
+                    break
+                row.append(rg.Point3d(x, y, z_))
+            if len(row) < 5:
+                break
+            rows += row
+        if len(rows) < 45:
+            log.append('ガラスの帯 k%g〜k%g：屋根の面の高さが取れない' % (ks[i], ks[i + 1]))
             continue
-        c0 = am.Centroid
-        kc = k_of(c0.X, c0.Y)
-        if ks[0] < kc < ks[-1] and band.side(c0.X, c0.Y, 'band') < 0:
-            b = _thicken(pc, _normal(roof, c0), c0, P['glZ'], P['glT'], log, 'ガラスの帯')
-            if b:
-                glass.append((kc, b))
+        srf = rg.NurbsSurface.CreateFromPoints(rows, 9, 5, 3, 3)
+        pc = srf.ToBrep() if srf else None
+        if pc is None:
+            log.append('ガラスの帯 k%g〜k%g：面ができない' % (ks[i], ks[i + 1]))
+            continue
+        c0 = rg.AreaMassProperties.Compute(pc).Centroid
+        b = _thicken(pc, _normal(roof, c0), c0, P['glZ'], P['glT'], log, 'ガラスの帯')
+        if b:
+            glass.append((k_of(c0.X, c0.Y), b))
     # 合板とガラスは、架構のあいだごとに一枚へ（架構の線と梁の外の面の線でも割れている）
     def join_by_span(lst):
         out = []
