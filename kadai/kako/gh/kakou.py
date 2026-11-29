@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 16:38'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 16:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -36,6 +36,10 @@ Tamedia（Shigeru Ban、Zürich 2013）に倣う：
         やめて「段」にする（11-29、ユーザー）：西の柱が内側にある方の頭から、隣の架構へ架構に直角の（円弧の）桁を出し、
         隣の梁に「節」（桁の穴を包む、柱の無いレンズ形の膨らみ）を作る。節の穴は梁の上端から max(せいの半分, 穴＋木120) 下。
         step に 0 をつなげば、前のとおり斜めの桁でつなぐ
+      wArc（m）・wArcK（'8-15'）・wArcG（'180x260'、桁の幅x高さ）：西の桁を柱から外し、東の柱の芯から wArc の所に、
+        wArcK の架構を同心の円弧の一本の桁で通す（11-29、見比べ）。どの架構でも節で通し、穴の中心は上端から
+        max(穴＋木120, 端のせいの半分)（床梁は max(穴＋木120, 床梁のせいの半分)）で一定。西の柱の頭はキーだけ（ツラ）。
+        wArc をつなぐと step は使わない。2階の床梁の西の列も同じ
 出力           spine（v−0.9・東の柱の芯・内の列の円弧）・rays（架構kの放射の線）：k だけつなげば出る下書き
                plates（対の梁）・cols（柱、芯と両面の層）・floors（2階の床梁）
                ptE・ptI・ptW・ptM（桁が通る点）・axis（桁の向き）・lines（架構の線）・table（CSV の文）・log
@@ -257,11 +261,13 @@ def head_size(P, D):
                 R=HAUNCH_RR * D, Rc=COL_RR * D)
 
 
-def node_size(P, D):
+def node_size(P, D, ga=GIRDER_A, gb=GIRDER_B, dz=None):
     """節（柱の無い所で桁が梁を貫く所、11-29）の大きさ：穴の上と下に木 WOOD_MIN。穴の中心は上端から
-    max(D/2, 穴＋木)（梁の引張りの側の下端近くを欠かない）。下端より下へ出る分は上下に対称なレンズ、ハンチで下端につなぐ"""
-    hb = GIRDER_B + HOLE_CLR + WOOD_MIN
-    return dict(dz=max(D / 2.0, hb), ha=max(P['haR'] * D, GIRDER_A + HOLE_CLR + WOOD_MIN), hb=hb, R=HAUNCH_RR * D)
+    max(D/2, 穴＋木)（梁の引張りの側の下端近くを欠かない）。dz を渡せばその深さ。下端より下へ出る分は上下に対称なレンズ、
+    ハンチで下端につなぐ。ga・gb：桁の半径（円周の桁は細くできる）"""
+    hb = gb + HOLE_CLR + WOOD_MIN
+    return dict(dz=dz if dz is not None else max(D / 2.0, hb), ha=max(P['haR'] * D, ga + HOLE_CLR + WOOD_MIN), hb=hb,
+                R=HAUNCH_RR * D, hole=(ga + HOLE_CLR, gb + HOLE_CLR))
 
 
 def ellipse(c, a, b):
@@ -667,8 +673,9 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
             if fl:
                 pr.append(fl)
     nds = []
-    for i, s in enumerate(nodes or []):
-        h = node_size(P, Dfn(s))
+    for i, nd in enumerate(nodes or []):
+        s, ga, gb, dz = (nd + (GIRDER_A, GIRDER_B, None))[:4] if isinstance(nd, tuple) else (nd, GIRDER_A, GIRDER_B, None)
+        h = node_size(P, Dfn(s), ga, gb, dz)
         G = (s, nGz[i] if nGz is not None else zt(s) - h['dz'])
         nds.append((G, h))
         pr.append(ellipse(G, h['ha'], h['hb']))
@@ -726,7 +733,8 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
     big = 20000.0
     clip = ('poly', [(s_lo - 1, zt(s_lo - 1)), (s_hi + 1, zt(s_hi + 1)),
                      (s_hi + 1, zt(s_hi) - big), (s_lo - 1, zt(s_lo) - big)])
-    holes = [ellipse(G, GIRDER_A + HOLE_CLR, GIRDER_B + HOLE_CLR) for G, h in heads + nds]
+    holes = ([ellipse(G, GIRDER_A + HOLE_CLR, GIRDER_B + HOLE_CLR) for G, h in heads] +
+             [ellipse(G, h['hole'][0], h['hole'][1]) for G, h in nds])
     return dict(prims=pr, clip=clip, holes=holes, heads=heads, nodes=nds, s_lo=s_lo, s_hi=s_hi)
 
 
@@ -1520,15 +1528,15 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
     # 梁の位置：内の面が柱の面から d 内、外へ t
     pos = {'+': (C / 2 - d), '-': -(C / 2 - d + t)}
     hoffE = {0: P['eHead']} if P.get('eHead') else None    # 東の頭を室内側へ（11-29）
-    # 節（11-29）：nodes は [(行, s, 隣の架構の k)]。行 'R'（屋根の梁）か 'F<段>'（2階の床梁）
+    # 節（11-29）：nodes は [(行, s, 出す側の架構の k か 'arc', 桁の半径 a, b, 穴の深さ)]。行 'R'（屋根の梁）か 'F<段>'（2階の床梁）
     nR = [n_ for n_ in (nodes or []) if n_[0] == 'R']
-    B0 = beam_2d(P, tops['0'][:2], sup, Dfn, ext=(s_wall['0'], s_tip['0']), hoff=hoffE, nodes=[n_[1] for n_ in nR])
+    B0 = beam_2d(P, tops['0'][:2], sup, Dfn, ext=(s_wall['0'], s_tip['0']), hoff=hoffE, nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nR])
     plate_g = {}
     for key in ('+', '-'):
         # 頭（桁の中心）は架構の線の上の梁と同じ高さ：桁は対の梁と柱を一直線に通る。上端だけがそれぞれの屋根の面に合う
         # （前は梁ごとに頭の高さが数mm違い、柱の面の層との間に細い切れ端や穴ができた、11-11）
         B = beam_2d(P, tops[key][:2], sup, Dfn, ext=(s_wall[key], s_tip[key]), Gz=[G_[1] for G_, h_ in B0['heads']],
-                    hoff=hoffE, nodes=[n_[1] for n_ in nR], nGz=[G_[1] for G_, h_ in B0['nodes']])
+                    hoff=hoffE, nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nR], nGz=[G_[1] for G_, h_ in B0['nodes']])
         g = region_2d(B['prims'], [[B['clip']]])
         plate_g[key] = g
         out['plates'] += _slabs(F, g, pos[key], t, tol, tag + '梁' + key, log, B0['holes'])
@@ -1549,7 +1557,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
         # midsE の架構（北の妻の耐風梁）のせいは屋根の梁と同じ（端→真ん中の放物線の下端）、ほかの床梁は Df 一定（ユーザー 11-27）
         nF = [n_ for n_ in (nodes or []) if n_[0] == 'F%d' % m_i and sup[j0] < n_[1] < sup[-1]]
         Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfn if midsE else (lambda s: P['Df']), hoff=hoffE if j0 == 0 else None,
-                     nodes=[n_[1] for n_ in nF])
+                     nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
         for (G_, h_), n_ in zip(Bf['nodes'], nF):
             q = F.P(G_[0], G_[1])
             n3[(n_[0], n_[2])] = (q.X, q.Y, q.Z)
@@ -1633,7 +1641,7 @@ def _sec_axes(u):
     return x, y
 
 
-def _arc_piece(name, G, P, out_face):
+def _arc_piece(name, G, P, out_face, size=None):
     """頭（と節）の中心 G を、本館の中心からの同心の円弧の一本の桁でつなぐ。P：架構ごとの p（k の小さい側）。
     端は外の梁の外の面まで"""
     rad = [math.hypot(g[0] - CX, g[1] - CY) for g in G]
@@ -1658,10 +1666,10 @@ def _arc_piece(name, G, P, out_face):
             u = _unit((-math.sin(a) * sg * -1.0, math.cos(a) * sg * -1.0, tz))
             x, y = _sec_axes(u)
             secs.append((o, x, y))
-    return ('arc', name, secs)
+    return ('arc', name, secs, size or (GIRDER_A, GIRDER_B))
 
 
-def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=()):
+def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=(), arc_size=None, noW=False):
     """桁の形（11-27）。frs：架構を k の順に [{'kk', 'p', 'd', 'h':{列: (x,y,z)}}]。
     列ごとに、続く架構の頭を一本でつなぐ：
       ・頭が本館の中心からの同じ半径にある列（東・内）は、同心の円弧の一本の桁（'arc'）。端は外の梁の外の面
@@ -1674,8 +1682,31 @@ def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=()):
     byk = {f['kk']: f for f in frs}
     origins = set()
     pieces = []
+    # 円周の桁（wArc）：('R', 'arc') の節を、続く架構ごとに一本の円弧で
+    arow = {}
     for f in frs:
         for (r0, ka), q in f.get('n', {}).items():
+            if ka == 'arc':
+                arow.setdefault(r0, []).append((f, q))
+    for r0, lst in arow.items():
+        runs_, cur_ = [], []
+        for f, q in lst:
+            if cur_ and abs(f['kk'] - cur_[-1][0]['kk'] - 1.0) > 1e-6:
+                runs_.append(cur_)
+                cur_ = []
+            cur_.append((f, q))
+        if cur_:
+            runs_.append(cur_)
+        for rn in runs_:
+            if len(rn) < 2:
+                continue
+            lab = '屋根' if r0 == 'R' else '床梁'
+            pieces.append(_arc_piece('%sの円周の桁 k%g〜k%g' % (lab, rn[0][0]['kk'], rn[-1][0]['kk']), [q for f, q in rn],
+                                     [(f['p'][0], f['p'][1], 0.0) for f, q in rn], out_face, arc_size))
+    for f in frs:
+        for (r0, ka), q in f.get('n', {}).items():
+            if ka == 'arc':
+                continue
             fa = byk.get(ka)
             if fa is None or (r0 + 'W') not in fa['h']:
                 continue
@@ -1693,7 +1724,7 @@ def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=()):
         runs, cur = [], []
         for f in frs:
             if r in f['h'] and (not cur or (abs(f['kk'] - cur[-1]['kk'] - 1.0) < 1e-6
-                                            and not (r[-1] == 'W' and (cur[-1]['kk'], f['kk']) in breaks))):
+                                            and not (r[-1] == 'W' and (noW or (cur[-1]['kk'], f['kk']) in breaks)))):
                 cur.append(f)
             else:
                 if cur:
@@ -1745,14 +1776,14 @@ def girder_breps(pieces, tol, log):
     """girder_pieces の形を立体に。楕円は GIRDER_A×GIRDER_B（穴は＋HOLE_CLR）"""
     out = []
 
-    def ell(o, x, y):
+    def ell(o, x, y, a=GIRDER_A, b=GIRDER_B):
         pl = rg.Plane(rg.Point3d(*o), rg.Vector3d(*x), rg.Vector3d(*y))
-        return rg.Ellipse(pl, GIRDER_A, GIRDER_B).ToNurbsCurve()
+        return rg.Ellipse(pl, a, b).ToNurbsCurve()
 
     for pc in pieces:
         try:
             if pc[0] == 'arc':
-                cs = [ell(*sc) for sc in pc[2]]
+                cs = [ell(*(tuple(sc) + tuple(pc[3]))) for sc in pc[2]]
                 lo = rg.Brep.CreateFromLoft(cs, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Normal, False)
             else:
                 _, name, ref, u, x, y, (q0, n0), (q1, n1) = pc
@@ -1955,7 +1986,32 @@ def run():
     stp = _in('step')
     stp = STEP_DEG if stp is None else _f(stp)
     breaks, nodes = set(), {}
-    if stp and stp > 0:
+    wa = _in('wArc')
+    wa = _f(wa) * 1000.0 if wa is not None else 0.0
+    arc_size = None
+    if wa > 0:
+        kr = str(_raw(_in('wArcK', '8-15'))).replace('〜', '-').split('-')
+        k0, k1 = float(kr[0]), float(kr[-1])
+        gs = str(_raw(_in('wArcG', '%gx%g' % (2 * GIRDER_A, 2 * GIRDER_B)))).lower().replace('×', 'x').split('x')
+        ga, gb = float(gs[0]) / 2.0, float(gs[1]) / 2.0
+        arc_size = (ga, gb)
+        hbN = gb + HOLE_CLR + WOOD_MIN
+        nn = 0
+        for p_ in plans:
+            if not (k0 - 1e-6 <= p_['kk'] <= k1 + 1e-6):
+                continue
+            if not (p_['sup'][0] < wa < p_['sup'][-1]):
+                log.append('円周の桁：k%g の梁は %.0f まで届かない（西の柱 %.0f）' % (p_['kk'], wa, p_['sup'][-1]))
+                continue
+            if min(abs(wa - s_) for s_ in p_['sup']) < 800.0:
+                log.append('円周の桁：k%g で柱（%s）に近い' % (p_['kk'], '・'.join('%.0f' % s_ for s_ in p_['sup'])))
+            nodes.setdefault(p_['kk'], []).append(('R', wa, 'arc', ga, gb, max(hbN, p_['De'] / 2.0)))
+            nn += 1
+            for m_i, hz in enumerate(p_['mids_i']):
+                nodes[p_['kk']].append(('F%d' % m_i, wa, 'arc', ga, gb, max(hbN, P['Df'] / 2.0)))
+        log.append('円周の桁：東の柱から %.0f、k%g〜k%g（%d 架構）、桁 %.0f×%.0f、穴の中心は上端から %.0f。西の柱の頭はキーだけ' % (
+            wa, k0, k1, nn, 2 * ga, 2 * gb, max(hbN, max(p_['De'] for p_ in plans) / 2.0)))
+    elif stp and stp > 0:
         ps = sorted(plans, key=lambda q: q['kk'])
         for a_, b_ in zip(ps, ps[1:]):
             if abs(b_['kk'] - a_['kk'] - 1.0) > 1e-6:
@@ -2024,7 +2080,7 @@ def run():
     try:
         out_face = P['col'] / 2 - P['key'] + P['t']        # 外の梁の外の面（架構の線から）
         res['girders'] = girder_breps(girder_pieces(sorted(hfr, key=lambda f: f['kk']), out_face, KEY_OUT, not frames_,
-                                                    breaks=breaks), tol, log)
+                                                    breaks=breaks, arc_size=arc_size, noW=wa > 0), tol, log)
     except Exception as ex:
         log.append('桁ができない：%s' % ex)
     for key, name in (('plates', '梁'), ('cols', '柱'), ('floors', '床梁'), ('girders', '桁とキー')):
