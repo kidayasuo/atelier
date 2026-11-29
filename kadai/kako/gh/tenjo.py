@@ -369,12 +369,15 @@ def run(roof, inner, ks, P):
         d = (math.cos(th), math.sin(th))
         frame_lines.append(rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0], CY + RW * 0.95 * d[1], 0),
                                         rg.Point3d(CX + (RW + 60000) * d[0], CY + (RW + 60000) * d[1], 0)))
-    cut3 = []
-    for cu in faces + frame_lines + [inW, band_c, stripE_c, stripW_c]:
-        c_ = cu.DuplicateCurve()
-        c_.Translate(rg.Vector3d(0, 0, bb.Min.Z - 1000))
-        cut3.append(rg.Surface.CreateExtrusion(c_, rg.Vector3d(0, 0, bb.Max.Z - bb.Min.Z + 2000)).ToBrep())
-    parts = roof.Split(cut3, TOL) or []
+    def cutters(cs):
+        out = []
+        for cu in cs:
+            c_ = cu.DuplicateCurve()
+            c_.Translate(rg.Vector3d(0, 0, bb.Min.Z - 1000))
+            out.append(rg.Surface.CreateExtrusion(c_, rg.Vector3d(0, 0, bb.Max.Z - bb.Min.Z + 2000)).ToBrep())
+        return out
+
+    parts = roof.Split(cutters(faces + [inW, stripE_c, stripW_c]), TOL) or []
     ply, glass, strip = [], [], []
     a_ply = 0.0
     for pc in parts:
@@ -398,8 +401,15 @@ def run(roof, inner, ks, P):
                 b = _thicken(pc, n0, c0, -P['pH'], -P['stripT'], log, '鋼板の帯')
                 if b:
                     strip.append(b)
-        elif band.side(c0.X, c0.Y, 'band') < 0:
-            b = _thicken(pc, n0, c0, P['glZ'], P['glT'], log, 'ガラスの帯')
+    # ガラス：架構の線から架構の線まで一枚（対の梁の上で受ける）。架構の線と帯の西の縁の線だけで割る
+    for pc in roof.Split(cutters(frame_lines + [band_c]), TOL) or []:
+        am = rg.AreaMassProperties.Compute(pc)
+        if am is None:
+            continue
+        c0 = am.Centroid
+        kc = k_of(c0.X, c0.Y)
+        if ks[0] < kc < ks[-1] and band.side(c0.X, c0.Y, 'band') < 0:
+            b = _thicken(pc, _normal(roof, c0), c0, P['glZ'], P['glT'], log, 'ガラスの帯')
             if b:
                 glass.append((kc, b))
     # 合板とガラスは、架構のあいだごとに一枚へ（架構の線と梁の外の面の線でも割れている）
