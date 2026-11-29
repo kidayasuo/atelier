@@ -111,9 +111,26 @@ def bend(w, RC, log):
     return j[0]
 
 
+def _curve(x, name):
+    """入力を曲線に。型の指定（Type hint）が Curve でないと、Rhino の物の Guid が来るので、文書から曲線を取り出す（yane.py と同じ）"""
+    x = getattr(x, 'Value', x) if not isinstance(x, rg.Curve) else x
+    if isinstance(x, rg.Curve):
+        return x
+    try:
+        import System
+        import Rhino
+        if isinstance(x, System.Guid):
+            o = Rhino.RhinoDoc.ActiveDoc.Objects.FindId(x)
+            if o is not None and isinstance(o.Geometry, rg.Curve):
+                return o.Geometry
+    except Exception:
+        pass
+    raise ValueError('%s が曲線でない（%s）。入力の型（Type hint）を Curve に' % (name, type(x).__name__))
+
+
 def run(west, ks, R, RN, RS, offS, offN, t, RC=None):
     log = []
-    w = west.DuplicateCurve()
+    w = _curve(west, 'west').DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
     if RC:
         w = bend(w, RC, log)
