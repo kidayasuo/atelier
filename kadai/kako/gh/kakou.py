@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 12:51'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 12:52'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1220,14 +1220,14 @@ def _slabs(F, g, off, thick, tol, tag='', log=None, holes=()):
             sld.Flip()
         tk('_slabs.立体の確かめ')
         # 体積だけ（重心・慣性モーメントは要らない。前は全部を計算していた、11-29）
-        # 精度は確かめに要る分だけ（0.2%で比べるので相対1e-4、11-29）。その形の呼び出しが無い版なら既定の精度で
+        hole_a = sum(math.pi * hp[4] * hp[7] for hp in holes if part.contains(Point(hp[2], hp[3])))
+        v_want = (part.area - hole_a) * abs(thick)
+        # 精度は確かめに要る分だけ（0.2%で比べるので、相対・絶対とも1e-4、11-29）。その形の呼び出しが無い版なら既定の精度で
         try:
-            vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False, 1e-4, 0.0)
+            vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False, 1e-4, 1e-4 * v_want)
         except Exception:
             vm = rg.VolumeMassProperties.Compute(sld, True, False, False, False)
         tk('_slabs.体積')
-        hole_a = sum(math.pi * hp[4] * hp[7] for hp in holes if part.contains(Point(hp[2], hp[3])))
-        v_want = (part.area - hole_a) * abs(thick)
         if vm is None or abs(vm.Volume - v_want) > 0.002 * v_want:
             raise RuntimeError('%s（%d）：体積が合わない（%.0f、形から%.0f）' % (tag, n_, vm.Volume if vm else -1, v_want))
         flat = sum(1 for f in sld.Faces if f.IsPlanar(tol))
