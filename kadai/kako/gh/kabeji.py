@@ -109,7 +109,9 @@ class Wall:
     """壁の内の面の線に沿った長さ s（mm）で、点・外向きの向き・区間の種類を引く"""
 
     def __init__(self, inner):
-        c = rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY)
+        # ProjectToPlane は区間（直線・円弧）を一つの NURBS にまとめてしまう（11-29）。z を 0 へ移すだけにする
+        c = inner.DuplicateCurve()
+        c.Translate(rg.Vector3d(0, 0, -c.PointAtStart.Z))
         if not c.IsClosed:
             raise ValueError('inner（壁の内の面）が閉じていない')
         # 線の始まり（継ぎ目）を、開口の無い北西の斜めの壁の真ん中へ移す（開口が継ぎ目をまたがないように）
