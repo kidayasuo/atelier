@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 16:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 17:04'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -32,14 +32,17 @@ Tamedia（Shigeru Ban、Zürich 2013）に倣う：
   高さ：roof（屋根の面）か zE・zW（梁の上端、東と西の柱の芯で）
   荷重：qD・qS・sp・hang（吊り荷重 "s:kN;…"）。梁のせいは既定で端500・真ん中400（確かめるだけ）。D・Dm で変え、D に 0 で荷重から決める
   意匠：t（梁の幅（1本））・col（柱）・key（凹み、mm）・DmR・same、ほか eave・showCol・mids・midsE・FL・Df・eR・haR・hbR・ext0・ext1・vU・csv
-  桁：step（°、既定15）。西の列で、隣の架構の西の頭とのずれが架構に直角な向きからこの角度を超えるスパンは、斜めの桁を
+  桁：wMode（西の列の桁、既定 'none'、ユーザー 11-29）：'none'＝西の桁は作らない（西の柱の頭はキーだけ、ツラ）・
+        'diag'＝頭から頭へ斜めの桁（11-27）・'step'＝段（下の step）・'arc'＝柱から外した円周の桁（下の wArc）
+      東と内の列（円弧の桁）の高さは、頭の中心を通るなめらかな曲線（11-29、ユーザー：屋根のねじれで北の頭ほど低い）
+      step（°、既定15）。西の列で、隣の架構の西の頭とのずれが架構に直角な向きからこの角度を超えるスパンは、斜めの桁を
         やめて「段」にする（11-29、ユーザー）：西の柱が内側にある方の頭から、隣の架構へ架構に直角の（円弧の）桁を出し、
         隣の梁に「節」（桁の穴を包む、柱の無いレンズ形の膨らみ）を作る。節の穴は梁の上端から max(せいの半分, 穴＋木120) 下。
-        step に 0 をつなげば、前のとおり斜めの桁でつなぐ
+        wMode が 'step' のとき使う
       wArc（m）・wArcK（'8-15'）・wArcG（'180x260'、桁の幅x高さ）：西の桁を柱から外し、東の柱の芯から wArc の所に、
         wArcK の架構を同心の円弧の一本の桁で通す（11-29、見比べ）。どの架構でも節で通し、穴の中心は上端から
         max(穴＋木120, 端のせいの半分)（床梁は max(穴＋木120, 床梁のせいの半分)）で一定。西の柱の頭はキーだけ（ツラ）。
-        wArc をつなぐと step は使わない。2階の床梁の西の列も同じ
+        2階の床梁の西の列も同じ。wMode が 'arc' のとき使う（wArc の既定 9）
 出力           spine（v−0.9・東の柱の芯・内の列の円弧）・rays（架構kの放射の線）：k だけつなげば出る下書き
                plates（対の梁）・cols（柱、芯と両面の層）・floors（2階の床梁）
                ptE・ptI・ptW・ptM（桁が通る点）・axis（桁の向き）・lines（架構の線）・table（CSV の文）・log
@@ -1322,7 +1325,8 @@ def _top_fit(F, roof, off, s_lo, s_hi, tol):
 HANG_DEF = {15: '6.2:8.5', 16: '6.2:8.5', 17: '6.2:5'}
 # 内の柱と西の柱のあいだを等分して柱を足す架構：{k: 分ける数}（ユーザー 11-29：k8 に2本、三等分。南の面のスパンを約3 mに）
 DIV_DEF = {8: 3}
-STEP_DEG = 15.0                   # 段にする斜めの角度（°、11-29）。入力 step に 0 で前のとおり斜めの桁
+W_MODE = 'none'                   # 西の列の桁（11-29、ユーザー：やめる）。入力 wMode で 'diag'・'step'・'arc'
+STEP_DEG = 15.0                   # 段にする斜めの角度（°、11-29）（wMode が 'step' のとき）
 
 
 def parse_div(x):
@@ -1643,29 +1647,55 @@ def _sec_axes(u):
 
 def _arc_piece(name, G, P, out_face, size=None):
     """頭（と節）の中心 G を、本館の中心からの同心の円弧の一本の桁でつなぐ。P：架構ごとの p（k の小さい側）。
-    端は外の梁の外の面まで"""
+    端は外の梁の外の面まで。高さは頭の中心を通るなめらかな曲線（三次のエルミート、傾きは両隣の頭から。11-29）。
+    端の外の梁の外の面までは、端の傾きのまま"""
     rad = [math.hypot(g[0] - CX, g[1] - CY) for g in G]
     R = sum(rad) / len(rad)
     th = [math.atan2(g[1] - CY, g[0] - CX) for g in G]
     for i in range(1, len(th)):         # ±πをまたぐ所（西館は本館の中心の真西のあたり）で角度をつなぐ
         th[i] += 2 * math.pi * round((th[i - 1] - th[i]) / (2 * math.pi))
-    # 端を外の梁の外の面まで：p は k の小さい側（南）。始めの架構は +p へ、終わりは −p へ
+    # 向き：p は k の小さい側（南）。始めの架構は +p へ外の面まで延ばし、終わりは −p へ
     tg0 = (-math.sin(th[0]), math.cos(th[0]))
     sg = 1.0 if (P[0][0] * tg0[0] + P[0][1] * tg0[1]) > 0 else -1.0
-    da = out_face / R
-    ths = [th[0] + sg * da] + th + [th[-1] - sg * da]
-    zs = [G[0][2]] + [g[2] for g in G] + [G[-1][2]]
+    dr = -sg                            # 桁の向きに進むときの角度の増える向き
+    L = [abs(t - th[0]) * R for t in th]
+    zs = [g[2] for g in G]
+    n_ = len(G)
+    if n_ == 1:
+        m = [0.0]
+    else:
+        m = [(zs[1] - zs[0]) / (L[1] - L[0])]
+        m += [(zs[i + 1] - zs[i - 1]) / (L[i + 1] - L[i - 1]) for i in range(1, n_ - 1)]
+        m += [(zs[-1] - zs[-2]) / (L[-1] - L[-2])]
+
+    def zf(x):
+        if x <= L[0]:
+            return zs[0] + m[0] * (x - L[0]), m[0]
+        if x >= L[-1]:
+            return zs[-1] + m[-1] * (x - L[-1]), m[-1]
+        i = max(j for j in range(n_ - 1) if L[j] <= x)
+        h = L[i + 1] - L[i]
+        t = (x - L[i]) / h
+        z = ((2 * t ** 3 - 3 * t ** 2 + 1) * zs[i] + (t ** 3 - 2 * t ** 2 + t) * h * m[i] +
+             (-2 * t ** 3 + 3 * t ** 2) * zs[i + 1] + (t ** 3 - t ** 2) * h * m[i + 1])
+        dz = ((6 * t ** 2 - 6 * t) * zs[i] + (3 * t ** 2 - 4 * t + 1) * h * m[i] +
+              (-6 * t ** 2 + 6 * t) * zs[i + 1] + (3 * t ** 2 - 2 * t) * h * m[i + 1]) / h
+        return z, dz
+
+    brk = [-out_face] + L + [L[-1] + out_face]
+    xs = []
+    for i in range(len(brk) - 1):
+        k_ = max(2, int(math.ceil((brk[i + 1] - brk[i]) / 300.0)))
+        xs += [brk[i] + (brk[i + 1] - brk[i]) * q / k_ for q in range(k_)]
+    xs.append(brk[-1])
     secs = []
-    for i in range(len(ths) - 1):
-        n = max(2, int(math.ceil(abs(ths[i + 1] - ths[i]) * R / 500.0)))
-        for m in range(n if i < len(ths) - 2 else n + 1):
-            a = ths[i] + (ths[i + 1] - ths[i]) * m / n
-            z = zs[i] + (zs[i + 1] - zs[i]) * m / n
-            o = (CX + R * math.cos(a), CY + R * math.sin(a), z)
-            tz = (zs[i + 1] - zs[i]) / (abs(ths[i + 1] - ths[i]) * R)
-            u = _unit((-math.sin(a) * sg * -1.0, math.cos(a) * sg * -1.0, tz))
-            x, y = _sec_axes(u)
-            secs.append((o, x, y))
+    for x in xs:
+        a = th[0] + dr * x / R
+        z, dz = zf(x)
+        o = (CX + R * math.cos(a), CY + R * math.sin(a), z)
+        u = _unit((-math.sin(a) * dr, math.cos(a) * dr, dz))
+        xv, yv = _sec_axes(u)
+        secs.append((o, xv, yv))
     return ('arc', name, secs, size or (GIRDER_A, GIRDER_B))
 
 
@@ -1985,10 +2015,19 @@ def run():
     # 段（11-29）：西の列で、隣の架構の西の柱とのずれが step（°）を超えるスパン
     stp = _in('step')
     stp = STEP_DEG if stp is None else _f(stp)
+    wm = _in('wMode')
+    wm = str(_raw(wm)).strip().lower() if wm is not None else W_MODE
+    if wm not in ('none', 'diag', 'step', 'arc'):
+        log.append("wMode は 'none'・'diag'・'step'・'arc' のどれか（%r）。'none' にする" % wm)
+        wm = 'none'
     breaks, nodes = set(), {}
     wa = _in('wArc')
-    wa = _f(wa) * 1000.0 if wa is not None else 0.0
+    wa = (_f(wa) if wa is not None else 9.0) * 1000.0 if wm == 'arc' else 0.0
     arc_size = None
+    if wm == 'none':
+        log.append('西の桁：作らない（西の柱の頭はキーだけ、ユーザー 11-29）')
+    elif wm == 'diag':
+        log.append('西の桁：頭から頭へ斜め（11-27の形）')
     if wa > 0:
         kr = str(_raw(_in('wArcK', '8-15'))).replace('〜', '-').split('-')
         k0, k1 = float(kr[0]), float(kr[-1])
@@ -2011,7 +2050,7 @@ def run():
                 nodes[p_['kk']].append(('F%d' % m_i, wa, 'arc', ga, gb, max(hbN, P['Df'] / 2.0)))
         log.append('円周の桁：東の柱から %.0f、k%g〜k%g（%d 架構）、桁 %.0f×%.0f、穴の中心は上端から %.0f。西の柱の頭はキーだけ' % (
             wa, k0, k1, nn, 2 * ga, 2 * gb, max(hbN, max(p_['De'] for p_ in plans) / 2.0)))
-    elif stp and stp > 0:
+    elif wm == 'step' and stp and stp > 0:
         ps = sorted(plans, key=lambda q: q['kk'])
         for a_, b_ in zip(ps, ps[1:]):
             if abs(b_['kk'] - a_['kk'] - 1.0) > 1e-6:
@@ -2080,7 +2119,7 @@ def run():
     try:
         out_face = P['col'] / 2 - P['key'] + P['t']        # 外の梁の外の面（架構の線から）
         res['girders'] = girder_breps(girder_pieces(sorted(hfr, key=lambda f: f['kk']), out_face, KEY_OUT, not frames_,
-                                                    breaks=breaks, arc_size=arc_size, noW=wa > 0), tol, log)
+                                                    breaks=breaks, arc_size=arc_size, noW=wm in ('none', 'arc')), tol, log)
     except Exception as ex:
         log.append('桁ができない：%s' % ex)
     for key, name in (('plates', '梁'), ('cols', '柱'), ('floors', '床梁'), ('girders', '桁とキー')):
