@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 15:09'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 15:37'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -21,13 +21,14 @@ VERSION = 'kabe 2026-11-29 15:09'     # 版（直すたびに、そのときの�
       RC（西の曲がり＝スパン15の、北西の斜めの線から西のまっすぐな線へ移る所の半径、内の面で。11-29。
           つなげば、west の最初と最後の直線を、この半径の円弧でつなぎ直す。無ければ west の曲線のまま）
       offN・offS（架構の線から北・南の壁の内の面まで、既定 150・150）
-      t（壁の厚さ、既定 200。外の面の線 outer を作る）
+      t（壁の厚さ、既定 240、ユーザー 11-29：外の面は後退の線のまま内へ厚く。外装が基礎より外に出て、基礎の断熱100が外装の内に収まる）
+      eaveOut（壁の外の面から屋根の縁まで＝軒の出、既定 780。屋根の輪郭は壁の内の面から t＋eaveOut）
 出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・
       westR（西の曲がりを円弧にした west、架構の部品の west に渡せる、開いた線）・
       roofB（屋根の輪郭＝案B：壁の内の面を eav だけ外へ、角は壁と同じ中心で丸い。東は屋根の東の縁 v−0.9 の円弧で閉じる。
              屋根の部品の outline と架構の部品の eave へ、11-29 ユーザー）・
       eaveA（屋根の面を作るための補助の軒先の線：westR を eav だけ外へ。屋根の部品の eave へ）・log
-      eav（壁の内の面から屋根の縁まで、既定980＝壁200＋軒の出780。妻も同じ、ユーザー 11-29）
+      （屋根の縁は壁の内の面から t＋eaveOut。妻も同じ、ユーザー 11-29）
 inner を「架構」部品の west につなげば、k8・k18 の西の柱は丸みに合わせて内へ寄る。
 """
 import math
@@ -245,7 +246,8 @@ def west_from_site(site, ks, setback, t, log):
     return rg.PolylineCurve([pa, V, pb])
 
 
-def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=980.0, site=None, setback=1000.0):
+def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=None, site=None, setback=1000.0, eaveOut=780.0):
+    eav = t + eaveOut if eav is None else eav
     log = []
     if site is not None:
         w = west_from_site(_curve(site, 'site'), ks, setback, t, log)
@@ -337,6 +339,35 @@ def run(west, ks, R, RN, RS, offS, offN, t, RC=None, eav=980.0, site=None, setba
     # 屋根の輪郭（案B）と、屋根の面を作る補助の軒先の線（11-29）
     res['roofB'], res['eaveA'] = roof_outline(inner, res['west'], eav, log)
     res['corners'] = [S['E'], S['P'], N['P'], N['E']]
+    if site is not None and outer is not None:
+        sc = _curve(site, 'site')
+        dmin, qmin = 1e9, None
+        for i_ in range(801):
+            q = outer.PointAtNormalizedLength(i_ / 800.0)
+            if math.hypot(q.X - CX, q.Y - CY) < RW + 900.0 + 1.0:
+                continue                      # 東の壁（本館の側）は数えない
+            ok_, tt = sc.ClosestPoint(q)
+            dd = q.DistanceTo(sc.PointAt(tt))
+            if dd < dmin:
+                dmin, qmin = dd, q
+        log.append('壁の外の面と敷地の境の、いちばん近い距離 %.0f（後退 %.0f 以上のこと）%s' % (
+            dmin, setback, '' if dmin >= setback - 1.0 else '　※足りない'))
+    # 遊戯室の壁芯の面積：スパン11〜17（架構 k11 の線より北、北の妻まで、育ち舎 u30〜51）。壁芯は西・北が内の面＋t/2、東は東の壁150の芯
+    try:
+        ctr = _offset_out(inner, t / 2.0)
+        rC = RW + V_EAST_FACE - 75.0
+        th11 = TH_S - PITCH * (11.0 - 1.0) / (RW + V_U)
+        thN = TH_S - PITCH * (max(ks) + 2.0 - 1.0) / (RW + V_U)
+        def P_(r_, th_):
+            return rg.Point3d(CX + r_ * math.cos(th_), CY + r_ * math.sin(th_), 0)
+        n_ = 24
+        ring = [P_(rC, th11)] + [P_(RW + 60000, th11)] + [P_(RW + 60000, thN)] + [P_(rC, th11 + (thN - th11) * i_ / n_) for i_ in range(n_, -1, -1)]
+        clip = rg.PolylineCurve(ring)
+        reg = rg.Curve.CreateBooleanIntersection(ctr, clip, TOL)
+        if reg and len(reg) == 1:
+            log.append('遊戯室の壁芯の面積（k11 の線より北）%.1f m²（240 以上のこと）' % (rg.AreaMassProperties.Compute(reg[0]).Area / 1e6))
+    except Exception as ex:
+        log.append('遊戯室の面積を測れない：%s' % ex)
     a = rg.AreaMassProperties.Compute(inner).Area / 1e6
     log.append('内の面：長さ %.0f mm、囲む面積 %.1f m²' % (inner.GetLength(), a))
     return res, log
@@ -366,9 +397,9 @@ if _RHINO and ((globals().get('west') is not None) or (globals().get('site') is 
         _ks = _ks or [8.0, 18.0]
         _R = _num(globals().get('R'), 300.0)
         _res, _log = run(globals().get('west'), _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
-                         _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0),
-                         _num(globals().get('RC'), None), _num(globals().get('eav'), 980.0),
-                         globals().get('site'), _num(globals().get('setback'), 1000.0))
+                         _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 240.0),
+                         _num(globals().get('RC'), None), _num(globals().get('eav'), None),
+                         globals().get('site'), _num(globals().get('setback'), 1000.0), _num(globals().get('eaveOut'), 780.0))
         inner, outer, corners, westR = _res['inner'], _res['outer'], _res['corners'], _res['west']
         roofB, eaveA = _res['roofB'], _res['eaveA']
         log = VERSION + '\n' + '\n'.join(_log)
