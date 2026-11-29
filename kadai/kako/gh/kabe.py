@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 07:14'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 14:01'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -8,16 +8,19 @@ VERSION = 'kabe 2026-11-29 07:14'     # 版（直すたびに、そのときの�
   ・西：入力 west（今の内壁の基準線。北西の斜め・スパン15の曲線・西の直線を含む一本の線）
   ・東：東の壁の内の面 v−1.05（本館の背骨の円の中心からの円弧）
   ・北：北の妻の内の面＝いちばん北の架構（k の最大）の柱の北の面（架構の線から北へ offN、既定150、ユーザー 11-29）
-  ・南：南の面の内の面＝いちばん南の架構（k の最小）から南へ offS（既定250＝南の梁の外の面、11-28。決め直し中）
+  ・南：南の面の内の面＝いちばん南の架構（k の最小）の柱の南の面（架構の線から南へ offS、既定150、ユーザー 11-29）
   ・南西・北西の角は円弧で丸める（半径 RS・RN、無ければ R）。東の二つの角（本館とのつなぎ）は直角（ユーザー 11-11）
   ・角の円弧は、角のそばの西の線を直線として作る。円弧の端が西の線から外れたら（R が大きすぎて、西の線の
     曲がった所まで円弧がかかる）、繕わずにエラーにする。
 
 入力  west（Crv、Item）・k（架構の番号、List、例 8〜18）
       R（角の半径、内の面で、既定 300）・RN（北西の角だけ）・RS（南西の角だけ）
-      offN・offS（架構の線から北・南の壁の内の面まで、既定 150・250）
+      RC（西の曲がり＝スパン15の、北西の斜めの線から西のまっすぐな線へ移る所の半径、内の面で。11-29。
+          つなげば、west の最初と最後の直線を、この半径の円弧でつなぎ直す。無ければ west の曲線のまま）
+      offN・offS（架構の線から北・南の壁の内の面まで、既定 150・150）
       t（壁の厚さ、既定 200。外の面の線 outer を作る）
-出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・log
+出力  inner（内の面、閉じた線）・outer（外の面、閉じた線）・corners（角の点：南東・南西の角・北西の角・北東）・
+      westR（西の曲がりを円弧にした west、架構の部品の west に渡せる、開いた線）・log
 inner を「架構」部品の west につなげば、k8・k18 の西の柱は丸みに合わせて内へ寄る。
 """
 import math
@@ -84,16 +87,42 @@ def fillet(P, u1, u2, R):
     return rg.Arc(A, M, B), A, B, math.degrees(a), T
 
 
-def run(west, ks, R, RN, RS, offS, offN, t):
+def bend(w, RC, log):
+    """west の最初と最後の直線（北西の斜め・西のまっすぐ）を、半径 RC の円弧でつなぎ直す（あいだの曲線は捨てる）"""
+    segs = list(w.DuplicateSegments()) if hasattr(w, 'DuplicateSegments') else [w]
+    if len(segs) < 2 or not segs[0].IsLinear() or not segs[-1].IsLinear():
+        raise ValueError('西の曲がり：west の最初と最後が直線でない（%d 本の区切り）' % len(segs))
+    a, b = segs[0], segs[-1]
+    la = rg.Line(a.PointAtStart, a.PointAtEnd)
+    lb = rg.Line(b.PointAtStart, b.PointAtEnd)
+    ok, ta, tb = rg.Intersect.Intersection.LineLine(la, lb)
+    if not ok:
+        raise ValueError('西の曲がり：二本の直線が交わらない')
+    P = la.PointAt(ta)
+    u1 = _u((a.PointAtStart.X - P.X, a.PointAtStart.Y - P.Y))      # 角から北西の斜めの線の先（北）へ
+    u2 = _u((b.PointAtEnd.X - P.X, b.PointAtEnd.Y - P.Y))          # 角から西の線の先（南）へ
+    arc, A, B, ang, T = fillet(P, u1, u2, RC)
+    if T > P.DistanceTo(a.PointAtStart) or T > P.DistanceTo(b.PointAtEnd):
+        raise ValueError('西の曲がり：R%g の円弧が直線より長い' % RC)
+    j = rg.Curve.JoinCurves([rg.LineCurve(a.PointAtStart, A), rg.ArcCurve(arc), rg.LineCurve(B, b.PointAtEnd)], 0.1)
+    if len(j) != 1:
+        raise ValueError('西の曲がり：つながらない')
+    log.append('西の曲がり：曲がる角度 %.1f°、R%g、角から円弧の端まで %.0f' % (180.0 - ang, RC, T))
+    return j[0]
+
+
+def run(west, ks, R, RN, RS, offS, offN, t, RC=None):
     log = []
     w = west.DuplicateCurve()
     w.Transform(rg.Transform.PlanarProjection(rg.Plane.WorldXY))
+    if RC:
+        w = bend(w, RC, log)
+    res = {'west': w}
     # 両端を直線で延ばす：west が角の手前（柱の面など）で切ってあっても、端の梁の外の面と交わるように
     we = w.Extend(rg.CurveEnd.Both, 5000.0, rg.CurveExtensionStyle.Line)
     if we is not None:
         w = we
     kS, kN = min(ks), max(ks)
-    res = {}
     pts = {}
     for side, k, o, Rc in (('南', kS, offS, RS), ('北', kN, -offN, RN)):
         L, d = face_line(k, o)
@@ -185,8 +214,9 @@ if _RHINO and 'west' in globals() and west is not None:
         _ks = [float(x) for x in (k if isinstance(k, (list, tuple)) else [k])] if 'k' in globals() and k else [8.0, 18.0]
         _R = _num(globals().get('R'), 300.0)
         _res, _log = run(west, _ks, _R, _num(globals().get('RN'), _R), _num(globals().get('RS'), _R),
-                         _num(globals().get('offS'), 250.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0))
-        inner, outer, corners = _res['inner'], _res['outer'], _res['corners']
+                         _num(globals().get('offS'), 150.0), _num(globals().get('offN'), 150.0), _num(globals().get('t'), 200.0),
+                         _num(globals().get('RC'), None))
+        inner, outer, corners, westR = _res['inner'], _res['outer'], _res['corners'], _res['west']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         log = VERSION + '\nエラー：%s' % ex
