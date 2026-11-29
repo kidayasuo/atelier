@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 17:04'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-29 17:24'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -68,6 +68,7 @@ DEF = dict(
     hbR=0.68,     # 頭の楕円の半高さ／D
     ext0=240.0,   # 軒への延長のせい（外壁の内面で）
     ext1=120.0,   # 同（先で）
+    fHeadW=1.0,   # 2階の床梁の西の頭を室内側へずらす（1）か、柱の芯のまま（0）。ずらす量は頭の半幅−柱の幅の半分（ユーザー 11-29）
     eHead=140.0,  # 東の柱の頭（と東の桁）を、柱の芯から室内側（西）へずらす量（mm）。頭の東の縁が柱の外の面にそろい、東の壁へ出ない（ユーザー 11-29）
 )
 V_IN = [3.4]                        # 内の柱の列の v（m）
@@ -656,9 +657,10 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
     # 梁の本体は東の頭の中心から（東の頭を室内側へずらしたとき、柱の芯から始めると、本体の上の角が頭の冠より上に
     # 出て、トゲになった、11-29）
     sB = sE + (hoff or {}).get(0, 0.0)
-    n = max(40, int((sW - sB) / 20))     # 下端は細かく取り、Rhino の側でなめらかな曲線に戻す
-    ss = [sB + (sW - sB) * i / n for i in range(n + 1)]
-    pr = [('body', [(sB, zt(sB)), (sW, zt(sW))], [(s, soffit(s)) for s in ss])]
+    sWb = sW + (hoff or {}).get(len(supports) - 1, 0.0)     # 西の頭を室内側へずらしたとき（2階の床梁、11-29）も同じ
+    n = max(40, int((sWb - sB) / 20))     # 下端は細かく取り、Rhino の側でなめらかな曲線に戻す
+    ss = [sB + (sWb - sB) * i / n for i in range(n + 1)]
+    pr = [('body', [(sB, zt(sB)), (sWb, zt(sWb))], [(s, soffit(s)) for s in ss])]
     heads = []
     for j, s in enumerate(supports):
         h = head_size(P, Dfn(s))
@@ -687,7 +689,7 @@ def beam_2d(P, top, supports, Dfn, ext=None, Gz=None, hoff=None, nodes=None, nGz
             if fl:
                 pr.append(fl)
     hW = heads[-1][1]
-    s_hi = sW + hW['ha'] + 10
+    s_hi = heads[-1][0][0] + hW['ha'] + 10
     if ext:
         s_wall, s_tip = ext
         a0, a1 = P['ext0'], P['ext1']
@@ -1560,7 +1562,15 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
         ztop = P['FL'] + hz
         # midsE の架構（北の妻の耐風梁）のせいは屋根の梁と同じ（端→真ん中の放物線の下端）、ほかの床梁は Df 一定（ユーザー 11-27）
         nF = [n_ for n_ in (nodes or []) if n_[0] == 'F%d' % m_i and sup[j0] < n_[1] < sup[-1]]
-        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfn if midsE else (lambda s: P['Df']), hoff=hoffE if j0 == 0 else None,
+        Dfl = Dfn if midsE else (lambda s: P['Df'])
+        hoffF = dict(hoffE) if (j0 == 0 and hoffE) else {}
+        if P.get('fHeadW', 1.0):
+            # 2階の床梁の西の頭は、東と同じく室内側へずらし、頭の西の縁を柱の外の面（壁の内の面）にそろえる
+            # （ユーザー 11-29。頭が壁の下地の層へ食い込まない）
+            sh_ = head_size(P, Dfl(sup[-1]))['ha'] - C / 2.0
+            if sh_ > 0:
+                hoffF[len(sup) - 1 - j0] = -sh_
+        Bf = beam_2d(P, (ztop, 0.0), sup[j0:], Dfl, hoff=hoffF or None,
                      nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
         for (G_, h_), n_ in zip(Bf['nodes'], nF):
             q = F.P(G_[0], G_[1])
