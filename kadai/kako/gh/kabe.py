@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabe 2026-11-29 14:02'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabe 2026-11-29 14:27'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の線」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 の平面の曲線。
 
@@ -205,6 +205,9 @@ def run(west, ks, R, RN, RS, offS, offN, t, RC=None):
     if len(j) != 1 or not j[0].IsClosed:
         raise ValueError('内の面の線が一本の閉じた線にならない（%d 本）' % len(j))
     inner = j[0]
+    # 入れ子の PolyCurve（西の線を切った中身が PolyCurve のまま入る）は、部品の出力に出ない（11-29：inner が空になった）
+    if isinstance(inner, rg.PolyCurve):
+        inner.RemoveNesting()
     if inner.ClosedCurveOrientation(rg.Plane.WorldXY) != rg.CurveOrientation.CounterClockwise:
         inner.Reverse()
     res['inner'] = inner
