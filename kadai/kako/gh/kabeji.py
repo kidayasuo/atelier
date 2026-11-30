@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 12:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 12:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -9,8 +9,8 @@ VERSION = 'kabeji 2026-11-30 12:43'     # 版（直すたびに、そのとき�
 
 層（壁の内の面から外へ、kettei.md）：胴縁・間柱（0〜eD）／構造用合板 t12（eD〜eD＋tPly）／連続の断熱ネオマ66（112〜178）／
 縦の通気胴縁15×45@455（178〜193）／横の胴縁15×45@455（193〜208）／大和張り（208〜238、一つの層で）。
-外の層（断熱から大和張りまで）は東の壁には作らない（東は本館とのすき間に面する、壁150）。大和張りと胴縁は FL より CLAD_BOT
-下まで下げ、基礎の板金の外を覆う。上は屋根の面（梁の上端の面）まで。
+外の層（断熱から大和張りまで）は東の壁には作らない（東は本館とのすき間に面する、壁150）。大和張りは FL より CLAD_BOT
+下まで下げ（胴縁は FL から、11-30）、基礎の板金の外を覆う。上は屋根の面（梁の上端の面）まで。
 断熱と大和張りは全周で一続き（ユーザー 11-30：スパンごとにやり直さない）：東の壁を除く外周を一枚の層で作り、開口と、
 壁を貫く架構の部材（梁の延長など、入力 obst）の形を抜く。
 衝突（11-30）：どの層も、入力 obst の部材と重なる所を抜く（obst には架構の部材と、天井の合板・縁の材をつなぐ）。
@@ -516,7 +516,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             topL.append(z)
             blkL.append(blocked_at(obst, boxes, q.X, q.Y))
         okL = [topL[i] is not None and not in_east(S[i]) for i in range(n_s)]
-        zb = 0.0 if nm_ == 'ins' else CLAD_BOT
+        zb = CLAD_BOT if nm_ == 'clad' else 0.0     # 胴縁は FL から（11-30：FL より下は基礎のセルラーガラスと重なった）
         if nm_ in ('ins', 'clad'):
             cut_o = []
             for sa, sb, z0, z1, nm in opens:
