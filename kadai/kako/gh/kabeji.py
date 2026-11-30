@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-29 19:44'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 12:38'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -11,6 +11,9 @@ VERSION = 'kabeji 2026-11-29 19:44'     # 版（直すたびに、そのとき�
 縦の通気胴縁15×45@455（178〜193）／横の胴縁15×45@455（193〜208）／大和張り（208〜238、一つの層で）。
 外の層（断熱から大和張りまで）は東の壁には作らない（東は本館とのすき間に面する、壁150）。大和張りと胴縁は FL より CLAD_BOT
 下まで下げ、基礎の板金の外を覆う。上は屋根の面（梁の上端の面）まで。
+断熱と大和張りは全周で一続き（ユーザー 11-30：スパンごとにやり直さない）：東の壁を除く外周を一枚の層で作り、開口と、
+壁を貫く架構の部材（梁の延長など、入力 obst）の形を抜く。
+衝突（11-30）：どの層も、入力 obst の部材と重なる所を抜く（obst には架構の部材と、天井の合板・縁の材をつなぐ）。
 
 支えと力の流れ（11-29、ユーザー：材を置くときは力がどこへ流れるかを常に意識する）：
   ・胴縁（gH×eD）：平らで柱の間隔が3 m前後の壁（北・南の妻、西のまっすぐな部分、東の帯の下）。柱の外の面の外を、
@@ -520,18 +523,17 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
                 c = band_solid(W, sa, sb, o0 - 5.0, o1 + 5.0, lambda s, z0=z0, z1=z1: (z0, z1))
                 if c:
                     cut_o.append(c)
-            hisL = [None if not okL[i] else min([topL[i]] + [a for a, b in blkL[i] if b > zb]) for i in range(n_s)]
             i = 0
             while i < n_s:
-                if hisL[i] is None:
+                if not okL[i]:
                     i += 1
                     continue
                 j = i
-                while j + 1 < n_s and hisL[j + 1] is not None and abs(hisL[j + 1] - hisL[j]) < 150.0:
+                while j + 1 < n_s and okL[j + 1]:
                     j += 1
                 s0 = S[i] - (STEP / 2 if i > 0 else 0)
                 s1 = S[j] + (STEP / 2 if j < n_s - 1 else 0)
-                b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (zb, hisL[min(n_s - 1, max(i, min(j, int(round(s / STEP)))))]))
+                b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (zb, topL[min(j, max(i, int(round(s / STEP))))]))
                 if b:
                     hit = [c for c in cut_o if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
                     r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL) if hit else None
@@ -570,6 +572,38 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
                     if b:
                         bat_.append(b)
                 z += P['gP']
+    # ⑤衝突：どの層も、obst の部材と重なる所を抜く（11-30）
+    obB = [(b, bb) for b, bb in zip(obst, boxes)]
+    n_cut, n_fail = [0], []
+
+    def cut_all(lst, what):
+        out = []
+        for b in lst:
+            bb = b.GetBoundingBox(True)
+            bb2 = rg.BoundingBox(bb.Min + rg.Vector3d(1, 1, 1), bb.Max - rg.Vector3d(1, 1, 1))
+            hit = [o for o, ob in obB if rg.BoundingBox.Intersection(bb2, ob).IsValid]
+            if not hit:
+                out.append(b)
+                continue
+            v0 = b.GetVolume()
+            r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL)
+            if r_ is None:
+                out.append(b)                  # 重ならない（触れているだけ）か、抜けない
+                continue
+            r_ = [x for x in r_ if x.IsSolid and abs(x.GetVolume()) > 1.0]
+            v1 = sum(abs(x.GetVolume()) for x in r_)
+            if not r_ or v1 > v0 * 1.001:
+                n_fail.append(what)
+                out.append(b)
+                continue
+            if v1 < v0 - 1.0:
+                n_cut[0] += 1
+            out += r_
+        return out
+    girts, studs, ply = cut_all(girts, '胴縁'), cut_all(studs, '間柱'), cut_all(ply, '合板')
+    ins_, bat_, clad_ = cut_all(ins_, '断熱'), cut_all(bat_, '胴縁（外）'), cut_all(clad_, '大和張り')
+    log.append('衝突：obst の部材と重なる所を抜いた %d（抜けなかった %d%s）' % (
+        n_cut[0], len(n_fail), ('：' + '・'.join(sorted(set(n_fail)))) if n_fail else ''))
     log.append('胴縁 %d・間柱と縦材 %d・合板 %d・断熱 %d・通気胴縁と横の胴縁 %d・大和張り %d' % (
         len(girts), len(studs), len(ply), len(ins_), len(bat_), len(clad_)))
     return dict(girts=girts, studs=studs, ply=ply, ins=ins_, battens=bat_, clad=clad_), log
