@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-11-30 07:02'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-11-30 12:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -420,24 +420,72 @@ def run(roof, inner, ks, P):
             out.append(rg.Surface.CreateExtrusion(c_, rg.Vector3d(0, 0, bb.Max.Z - bb.Min.Z + 2000)).ToBrep())
         return out
 
-    parts = roof.Split(cutters(faces + [inW, stripE_c]), TOL) or []
+    # 天井の合板（11-30）：屋根の面を割らずに、架構のあいだ（梁の外の面から外の面）ごとに、棟の側の少し東から壁の少し外まで
+    # 屋根の面の高さを拾って面を作り、その一枚の面を棟の側の縁の材の東の面と壁の枠の層の外の縁で切る。
+    # （屋根の面を刃で割るやり方は、屋根の面が架構のあいだでも細かく分かれると、合板が閉じた立体にならず遅かった）
     ply, glass = [], []
     a_ply = 0.0
-    for pc in parts:
-        am = rg.AreaMassProperties.Compute(pc)
-        if am is None:
+    cut_c = cutters([inW, stripE_c])
+    for i in range(len(ks) - 1):
+        edges_ = []
+        for k_, o in ((ks[i], -P['bOut']), (ks[i + 1], P['bOut'])):
+            th = theta(k_)
+            d = (math.cos(th), math.sin(th))
+            pp = (-d[1], d[0])
+            edges_.append((d, pp, o))
+        rA = min(band.r(ks[i], 'stripE'), band.r(ks[i + 1], 'stripE')) - 400.0
+        # 西の端：壁の枠の層の外の縁より外まで（両方の縁の線で、遠い方＋500）
+        rB = 0.0
+        for d, pp, o in edges_:
+            ln = rg.LineCurve(rg.Point3d(CX + RW * 0.95 * d[0] + o * pp[0], CY + RW * 0.95 * d[1] + o * pp[1], 0),
+                              rg.Point3d(CX + (RW + 60000) * d[0] + o * pp[0], CY + (RW + 60000) * d[1] + o * pp[1], 0))
+            xs = rg.Intersect.Intersection.CurveCurve(ln, inW, TOL, TOL)
+            for x in xs or []:
+                rB = max(rB, math.hypot(x.PointA.X - CX, x.PointA.Y - CY))
+        if rB <= rA:
+            log.append('天井の合板：k%g〜k%g の西の端が見つからない' % (ks[i], ks[i + 1]))
             continue
-        c0 = am.Centroid
-        kc = k_of(c0.X, c0.Y)
-        if not (ks[0] < kc < ks[-1]):
+        rB += 500.0
+        nu, nv = 7, max(9, int((rB - rA) / 400.0) + 1)
+        pts, ok = [], True
+        for a_ in range(nu):
+            f = a_ / (nu - 1.0)
+            for b_ in range(nv):
+                r_ = rA + (rB - rA) * b_ / (nv - 1.0)
+                (d0, p0, o0), (d1, p1, o1) = edges_
+                x0, y0 = CX + r_ * d0[0] + o0 * p0[0], CY + r_ * d0[1] + o0 * p0[1]
+                x1, y1 = CX + r_ * d1[0] + o1 * p1[0], CY + r_ * d1[1] + o1 * p1[1]
+                x, y = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
+                z = roof_z(roof, x, y)
+                if z is None:
+                    # 屋根の面の外（軒の外の西の端）：同じ列の一つ手前の勾配で延ばす
+                    if b_ >= 2:
+                        q1, q2 = pts[-1], pts[-2]
+                        z = q1.Z + (q1.Z - q2.Z)
+                    else:
+                        ok = False
+                        break
+                pts.append(rg.Point3d(x, y, z))
+            if not ok:
+                break
+        if not ok:
+            log.append('天井の合板：k%g〜k%g の面の高さが取れない' % (ks[i], ks[i + 1]))
             continue
-        n0 = _normal(roof, c0)
-        between = span_of(c0.X, c0.Y, ks, P['bOut']) is not None
-        if band.side(c0.X, c0.Y, 'stripE') > 0 and between and inside(inW, c0.X, c0.Y):
-            b = _thicken(pc, n0, c0, -P['pH'], -P['tPly'], log, '天井の合板')
-            if b:
-                ply.append((kc, b))
-                a_ply += am.Area
+        sf = rg.NurbsSurface.CreateFromPoints(pts, nu, nv, 3, 3)
+        if sf is None:
+            continue
+        pcs = sf.ToBrep().Split(cut_c, TOL) or [sf.ToBrep()]
+        for pc in pcs:
+            am = rg.AreaMassProperties.Compute(pc)
+            if am is None:
+                continue
+            c0 = am.Centroid
+            if band.side(c0.X, c0.Y, 'stripE') > 0 and inside(inW, c0.X, c0.Y):
+                n0 = _normal(roof, c0)
+                b = _thicken(pc, n0, c0, -P['pH'], -P['tPly'], log, '天井の合板')
+                if b:
+                    ply.append((k_of(c0.X, c0.Y), b))
+                    a_ply += am.Area
     # ガラス：架構の線から架構の線まで一枚（対の梁の上で受ける）。屋根の面を割らずに、架構の線のあいだと東の縁から帯の
     # 西の縁までで屋根の面の高さを拾って面を作る（11-29：割るやり方は刃を一つ取りこぼし、k8〜9 のガラスが無かった）
     for i in range(len(ks) - 1):
