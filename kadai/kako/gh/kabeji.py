@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 16:06'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 19:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -148,10 +148,26 @@ class Wall:
         self.ccw = c.ClosedCurveOrientation(rg.Plane.WorldXY) == rg.CurveOrientation.CounterClockwise
         self.segs = []
         s0 = 0.0
-        for sg in self._pieces(c):
+        pcs = list(self._pieces(c))
+        for sg in pcs:
             ln = sg.GetLength()
             self.segs.append((s0, s0 + ln, self._kind(sg)))
             s0 += ln
+        # 角（壁の線が45°より大きく折れる所）。東の壁（大きな円弧）と出会う角では、東でない側（南北の妻）が勝つ：
+        # 妻の層を角の外まで延ばし、東の層は角から始める（ユーザー 11-30：角で材が斜めに結ばれていた）
+        def _east(sg):
+            ok, arc = sg.TryGetArc(1.0)
+            return ok and arc.Radius > 100000.0
+        self.corners = []
+        s0 = 0.0
+        for i_, sg in enumerate(pcs):
+            s0 += sg.GetLength()
+            nx = pcs[(i_ + 1) % len(pcs)]
+            t1, t2 = sg.TangentAtEnd, nx.TangentAtStart
+            if rg.Vector3d.VectorAngle(t1, t2) > math.radians(45.0):
+                win = 'before' if _east(nx) else ('after' if _east(sg) else None)
+                if win:
+                    self.corners.append((s0 % self.L, win))
 
     @staticmethod
     def _pieces(c):
@@ -220,10 +236,27 @@ def _loft(secs):
     return b
 
 
-def band_solid(W, s0, s1, o0, o1, zfn):
-    """壁に沿って s0〜s1、壁の内の面から o0〜o1、高さは zfn(s)→(z0, z1)。断面は鉛直の長方形"""
+def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
+    """壁に沿って s0〜s1、壁の内の面から o0〜o1、高さは zfn(s)→(z0, z1)。断面は鉛直の長方形。
+    角をまたぐときは角で二つに分け、勝つ側（南北の妻）を角の外へ o1 だけまっすぐ延ばす（11-30）。
+    ext0・ext1：始め・終わりをその向きへまっすぐ延ばす長さ"""
     if s1 - s0 < 5.0:
         return None
+    for c_, win in getattr(W, 'corners', []):
+        for sh in (0.0, W.L, -W.L, 2 * W.L):
+            cc = c_ + sh
+            if s0 + 1.0 < cc < s1 - 1.0:
+                a_ = band_solid(W, s0, cc, o0, o1, zfn, ext0, o1 if win == 'before' else 0.0)
+                b_ = band_solid(W, cc, s1, o0, o1, zfn, o1 if win == 'after' else 0.0, ext1)
+                r_ = [x for x in (a_, b_) if x is not None]
+                if len(r_) == 2:
+                    u = rg.Brep.CreateBooleanUnion(r_, TOL)
+                    if u and len(u) == 1:
+                        return u[0]
+                    m = r_[0].DuplicateBrep()       # 和が取れなければ、二つの塊を一つの物に
+                    m.Append(r_[1])
+                    return m
+                return r_[0] if r_ else None
     n_ = max(2, int(math.ceil((s1 - s0) / 200.0)) + 1)
     secs = []
     for i in range(n_):
@@ -235,6 +268,18 @@ def band_solid(W, s0, s1, o0, o1, zfn):
         a, b = p + n * o0, p + n * o1
         secs.append(rg.PolylineCurve([a + rg.Vector3d(0, 0, z0), b + rg.Vector3d(0, 0, z0),
                                       b + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z0)]))
+    for e_, s_, first in ((ext0, s0, True), (ext1, s1, False)):
+        if e_ > 0.0:
+            sec = secs[0] if first else secs[-1]
+            p, T, n = W.frame(s_)
+            T.Unitize()
+            mv = rg.Vector3d(T) * (-e_ if first else e_)
+            sec2 = sec.DuplicateCurve()
+            sec2.Translate(mv)
+            if first:
+                secs.insert(0, sec2)
+            else:
+                secs.append(sec2)
     return _loft(secs)
 
 
