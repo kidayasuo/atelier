@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 12:38'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 12:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -573,15 +573,34 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
                         bat_.append(b)
                 z += P['gP']
     # ⑤衝突：どの層も、obst の部材と重なる所を抜く（11-30）
-    obB = [(b, bb) for b, bb in zip(obst, boxes)]
+    mp_ = rg.MeshingParameters.FastRenderMesh
+
+    def _mesh(b):
+        m = rg.Mesh()
+        for x in rg.Mesh.CreateFromBrep(b, mp_) or []:
+            m.Append(x)
+        return m
+    obB = [(b, bb, _mesh(b)) for b, bb in zip(obst, boxes)]
     n_cut, n_fail = [0], []
+
+    def _inside_any(m, pts):
+        return any(m.IsPointInside(q, 0.5, True) for q in pts)
+
+    def _overlap(mb, ob_m):
+        # 重なり：片方の頂点が他方の中にある（触れているだけは数えない）
+        return _inside_any(ob_m, list(mb.Vertices.ToPoint3dArray())) or \
+            _inside_any(mb, list(ob_m.Vertices.ToPoint3dArray()))
 
     def cut_all(lst, what):
         out = []
         for b in lst:
             bb = b.GetBoundingBox(True)
             bb2 = rg.BoundingBox(bb.Min + rg.Vector3d(1, 1, 1), bb.Max - rg.Vector3d(1, 1, 1))
-            hit = [o for o, ob in obB if rg.BoundingBox.Intersection(bb2, ob).IsValid]
+            cand = [(o, om) for o, ob, om in obB if rg.BoundingBox.Intersection(bb2, ob).IsValid]
+            hit = []
+            if cand:
+                mb = _mesh(b)
+                hit = [o for o, om in cand if _overlap(mb, om)]
             if not hit:
                 out.append(b)
                 continue
