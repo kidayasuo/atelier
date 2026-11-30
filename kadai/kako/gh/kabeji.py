@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 13:48'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 13:58'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -368,6 +368,29 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             return run(inner, roof, obst, sup, ks, opens_txt, P, seam=W.c.PointAtLength(pick))
         log.append('継ぎ目を置ける柱が無い')
 
+    # 下地の方式は柱と柱のあいだ（ベイ）ごとに一つ（ユーザー 11-30）：北と南の妻は直線なので全部胴縁（角の丸みが少し
+    # 掛かっても、胴縁が壁の線に沿う）。それ以外は、ベイに曲線か斜めの区間が少しでもあれば全部間柱、無ければ胴縁
+    bays = []
+    cs_ = sorted(cols)
+    for i_, a_ in enumerate(cs_):
+        b_ = cs_[i_ + 1] if i_ + 1 < len(cs_) else cs_[0] + W.L
+        if b_ - a_ < 1.0:
+            continue
+        m_ = W.c.PointAtLength(((a_ + b_) / 2.0) % W.L)
+        km_ = k_of(m_.X, m_.Y)
+        gable = abs(km_ - kS) < 0.2 or abs(km_ - kN) < 0.2
+        n_ = 40
+        has_stud = any(W.kind((a_ + (b_ - a_) * q_ / n_) % W.L) == 'stud' for q_ in range(1, n_))
+        bays.append((a_, b_, 'girt' if gable or not has_stud else 'stud'))
+
+    def bay_kind(s_):
+        for a_, b_, k_ in bays:
+            if a_ <= s_ <= b_ or a_ <= s_ + W.L <= b_:
+                return k_
+        return W.kind(s_)
+    log.append('下地の方式（ベイごと）：胴縁 %d・間柱 %d' % (sum(1 for x in bays if x[2] == 'girt'),
+                                                       sum(1 for x in bays if x[2] == 'stud')))
+
     def bay(sa, sb):
         lo = [c_ for c_ in cols if c_ <= sa + 1]
         hi = [c_ for c_ in cols if c_ >= sb - 1]
@@ -405,7 +428,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if t_ is None or z1 > t_ - gH:
             return False
         if not any_kind:
-            if W.kind(s) != 'girt':
+            if bay_kind(s) != 'girt':
                 return False
             if in_east(s) and z0 >= E_BAND_TOP:
                 return False        # 東の帯の上は間柱
@@ -442,10 +465,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     gmeta.append((max(s0, ba), min(s1, bb_), zz, zz + gH))
     # ②間柱：間柱の区間に sP ごと、東の帯の上も
     stud_s = []
-    for a, b, k_ in W.segs:
+    for a, b, k_ in bays:
         if k_ == 'stud':
             n_ = max(1, int(round((b - a) / P['sP'])))
-            stud_s += [(a + (b - a) * i / n_, 'all') for i in range(n_ + 1)]
+            stud_s += [((a + (b - a) * i / n_) % W.L, 'all') for i in range(1, n_)]   # 柱の所には置かない
     for a, b in east_s:
         n_ = max(1, int(round((b - a) / P['sP'])))
         stud_s += [(a + (b - a) * i / n_, 'east') for i in range(n_ + 1)]
