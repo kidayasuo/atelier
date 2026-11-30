@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-29 19:29'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-11-30 15:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1378,6 +1378,25 @@ def _line_s(F, crv, s_lo=-5000.0, s_hi=60000.0, off=0.0):
     return sorted(out, key=lambda a: a[0])
 
 
+def _straight_end(F, crv, off, s_max, step=10.0):
+    """架構の線を横へ off ずらした線が、壁の内の面（crv）に沿っているとき、沿うのが終わる s（沿っていなければ None）。
+    南北の端の架構で、柱の外の面の線が妻の壁に重なる所（11-30）"""
+    z0 = crv.PointAtStart.Z
+
+    def dist(s_):
+        q = F.P(s_, z0, off)
+        ok, t_ = crv.ClosestPoint(q)
+        return crv.PointAt(t_).DistanceTo(q) if ok else 1e9
+    if dist(1000.0) > 2.0:
+        return None
+    s_ = 1000.0
+    while s_ < s_max:
+        if dist(s_ + step) > 2.0:
+            return s_
+        s_ += step
+    return None
+
+
 def _hit_s(F, crv, s_min=1000.0, off=0.0):
     """架構の線（横へ off）が曲線と交わる s（s_min より先でいちばん近いもの）と、その所の曲線の向き"""
     for s, tg in _line_s(F, crv, off=off):
@@ -1446,6 +1465,13 @@ def plan_one(i, kk, fr, P, A, log):
         # （外壁が架構に斜めの所で、柱の角が外壁に食い込まないように）
         hs_ = [_hit_s(F, A['west'], 1000.0, o_) for o_ in (-C / 2.0, C / 2.0)]
         sW = min([s_wall] + [h_[0] for h_ in hs_ if h_ is not None]) - C / 2.0
+        # 南北の端の架構（柱の外の面が妻の壁に沿う）：妻のまっすぐな所が終わる所に、柱の西の面をそろえる
+        # （ユーザー 11-30、案A：角の丸みの上に柱が立って、妻の胴縁が曲がり、柱の角が壁の断熱へ突き出ていた）
+        for o_ in (-C / 2.0, C / 2.0):
+            se_ = _straight_end(F, A['west'], o_, s_wall + C)
+            if se_ is not None and se_ - C / 2.0 < sW:
+                log.append('k%g：西の柱を妻のまっすぐな所の終わりへ（%.0f → %.0f）' % (kk, sW, se_ - C / 2.0))
+                sW = se_ - C / 2.0
         s_in = sorted(v * 1000.0 - (V_EAST_FACE + C / 2) for v in A['vin'] if v > 0)
         ss = [0.0] + [s for s in s_in if 500 < s < sW - 500] + [sW]
         # 内の柱と西の柱のあいだを等分して柱を足す（div、11-29）
