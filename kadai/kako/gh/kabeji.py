@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 12:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 13:11'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -373,6 +373,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
         return out
 
     girts, studs, ply = [], [], []
+    smeta = []
     # ①胴縁：胴縁の区間に、一番下から gP ごと。東の帯より上は胴縁にしない
     zmax = max(t_ for t_ in top if t_ is not None)
     levels = []
@@ -399,11 +400,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
         p = W.at(s, 0)
         return math.hypot(p.X - CX, p.Y - CY) < RW + 1100.0
 
+    gmeta = []                              # 胴縁の区間（s0, s1, z0, z1）：端が支えに載るかを後で確かめる（11-30）
     for z in levels:
         for s0, s1 in runs([girt_ok(i, z, z + gH, any_kind=(z == 0.0)) for i in range(n_s)]):
             b = band_solid(W, s0, s1, 0.0, eD, lambda s, z=z: (z, z + gH))
             if b:
                 girts.append(b)
+                gmeta.append((s0, s1, z, z + gH))
     # 頂部の材：天井の合板の下面に沿って
     for s0, s1 in runs([top[i] is not None and not overlaps(blkG[i], top[i] - gH, top[i]) for i in range(n_s)]):
         b = band_solid(W, s0, s1, 0.0, eD, lambda s: (top_at(s) - gH, top_at(s)))
@@ -419,6 +422,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
                 b = band_solid(W, max(s0, ba), min(s1, bb_), 0.0, eD, lambda s, zz=zz: (zz, zz + gH))
                 if b:
                     girts.append(b)
+                    gmeta.append((max(s0, ba), min(s1, bb_), zz, zz + gH))
     # ②間柱：間柱の区間に sP ごと、東の帯の上も
     stud_s = []
     for a, b, k_ in W.segs:
@@ -460,6 +464,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             st = stud_solid(W, s, P['sW'], 0.0, eD, a, b)
             if st:
                 studs.append(st)
+                smeta.append((s - P['sW'] / 2.0, s + P['sW'] / 2.0, a, b))
     for s, z0, z1 in jambs:
         i = int(round(s / STEP)) % n_s
         if overlaps(blkG[i], z0, z1):
@@ -467,6 +472,66 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
         st = stud_solid(W, s, P['sW'], 0.0, eD, z0, z1)
         if st:
             studs.append(st)
+            smeta.append((s - P['sW'] / 2.0, s + P['sW'] / 2.0, z0, z1))
+    # 胴縁の端の支え（11-30、ユーザー：両端が柱などに留まっていない胴縁が散見される）：端が柱・梁などの架構の部材か
+    # 間柱・縦材に載っていなければ、端に縦材を足す（一番下の胴縁の上から頂部の材の下まで、開口と架構の部材で切る）。
+    # 縦材は下は一番下の胴縁、上は頂部の材（または梁の側面）に留まり、胴縁の端を受ける
+    supS = []
+    for b_, bb_ in zip(obst, boxes):
+        if bb_.Min.Z > zmax + 2000:
+            continue
+        ss_ = []
+        for v_ in b_.Vertices:
+            q_ = v_.Location
+            ok_, t_ = W.c.ClosestPoint(rg.Point3d(q_.X, q_.Y, 0))
+            if ok_ and W.c.PointAt(t_).DistanceTo(rg.Point3d(q_.X, q_.Y, 0)) < 700.0:
+                ss_.append(W.s_of(t_))
+        if ss_:
+            ss_.sort()
+            if ss_[-1] - ss_[0] > W.L / 2:
+                ss_ = sorted(x if x > W.L / 2 else x + W.L for x in ss_)
+            supS.append((ss_[0], ss_[-1], bb_.Min.Z, bb_.Max.Z))
+
+    def supported(e, z0, z1):
+        for a, b, za, zb in supS + smeta:
+            if za <= z1 + 5 and zb >= z0 - 5:
+                for sh in (0.0, W.L, -W.L):
+                    if a - 15.0 <= e + sh <= b + 15.0:
+                        return True
+        return False
+    n_add = 0
+    for s0, s1, z0, z1 in gmeta:
+        for e, inward in ((s0, 1.0), (s1, -1.0)):
+            if supported(e, z0, z1):
+                continue
+            sc_ = e + inward * P['sW'] / 2.0
+            i = int(round(sc_ / STEP)) % n_s
+            t_ = top[i]
+            if t_ is None:
+                continue
+            cuts = [(o0, o1) for a, b, o0, o1, nm in opens if a <= sc_ <= b] + blkG[i]
+            segs = [(0.0 if z0 < gH else gH, t_ - gH)]
+            for c0, c1 in sorted(cuts):
+                nxt = []
+                for a, b in segs:
+                    if c1 <= a or c0 >= b:
+                        nxt.append((a, b))
+                    else:
+                        if c0 > a:
+                            nxt.append((a, c0))
+                        if c1 < b:
+                            nxt.append((c1, b))
+                segs = nxt
+            for a, b in segs:
+                if not (a - 5 <= z0 and b + 5 >= z1):
+                    continue                    # 胴縁の高さを含む区間だけ
+                st = stud_solid(W, sc_, P['sW'], 0.0, eD, a, b)
+                if st:
+                    studs.append(st)
+                    smeta.append((sc_ - P['sW'] / 2.0, sc_ + P['sW'] / 2.0, a, b))
+                    n_add += 1
+    n_left = sum(1 for s0, s1, z0, z1 in gmeta for e in (s0, s1) if not supported(e, z0, z1))
+    log.append('胴縁の端の支え：縦材を %d 本足した（まだ支えの無い端 %d）' % (n_add, n_left))
     # ③構造用合板：上は天井の合板の下面、架構の部材が通る所はその下まで。開口は抜く
     def ply_hi(i):
         t_ = top[i]
