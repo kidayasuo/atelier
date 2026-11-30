@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yane 2026-11-29 14:54'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yane 2026-11-30 12:51'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 屋根（Rhino 8 Mac、Grasshopper の Python 3 スクリプト部品）。
 
@@ -26,6 +26,10 @@ VERSION = 'yane 2026-11-29 14:54'     # 版（直すたびに、そのときの�
           （軒先の外へ MARGIN、南北は輪郭の外へ MARGIN の線を足す。gable は使わない）、輪郭で切り抜く。丸い角も屋根の縁になる
       band（棟のガラスの帯の作り方：'0'・'1'・'2'、Item。無ければ帯を作らない）・bandW（帯の幅、面に沿って mm、1600）
       bandK（案1・案2の基準の勾配を取る架構。無ければいちばんゆるい架構）
+      sub（A案で、架構のあいだに足す放射の線の割り、既定 6。1 で前の形＝架構のあいだごとの双一次の面）：
+          足す線も東の縁 zE から軒先の線 zW へ引く（kettei.md 11-18「試す」、11-30 に入れた）。軒先の線が曲がる所
+          （スパン15・丸い角）でも軒が水平になり、面は軒の膨らみへなめらかに持ち上がる。架構の線（梁の上端）は変わらない。
+          出力 lines と table は架構の線だけ
 出力  roof（屋根の面、Brep）・lines（架構ごとの線）・table（架構ごとの数、CSV の文字）・log
       bandSrf（帯の面、Brep）・bandEdge（帯の下の縁＝スリットの線、Curve）
 
@@ -305,7 +309,31 @@ def run():
         else:
             lines.append(rg.LineCurve(pE, pW))
         rows.append(row)
-    lofts = rg.Brep.CreateFromLoft(lines, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+    # A案：架構のあいだに放射の線を足して Loft する（11-30）
+    sub = int(round(_f(_in('sub')))) if _in('sub') is not None else 6
+    llines = list(lines)
+    if plan == 'A' and sub > 1:
+        llines, n_add = [], 0
+        for i_, (f, ln_) in enumerate(zip(fr, lines)):
+            llines.append(ln_)
+            if i_ + 1 >= len(fr):
+                break
+            k0, k1 = f['k'], fr[i_ + 1]['k']
+            for m_ in range(1, sub):
+                kq_ = k0 + (k1 - k0) * m_ / float(sub)
+                E_, hit_ = _eave_hit(flat, theta(kq_), rE)
+                if hit_ is None:
+                    continue
+                L_, W_, ang_ = hit_
+                pE = rg.Point3d(E_.X, E_.Y, zE)
+                pW = rg.Point3d(W_.X, W_.Y, zW)
+                if outline is not None:
+                    r_ = (L_ + MARGIN) / L_
+                    pW = rg.Point3d(pE.X + (pW.X - pE.X) * r_, pE.Y + (pW.Y - pE.Y) * r_, zE + (zW - zE) * r_)
+                llines.append(rg.LineCurve(pE, pW))
+                n_add += 1
+        log.append('A案：架構のあいだに放射の線を %d 本足した（割り %d）。軒先の線の上で軒は水平' % (n_add, sub))
+    lofts = rg.Brep.CreateFromLoft(llines, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
     if not lofts or len(lofts) != 1:
         return None, 'Loft ができない（%d）' % (len(lofts) if lofts else 0)
     roof = lofts[0]
