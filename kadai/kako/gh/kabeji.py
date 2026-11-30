@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 19:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 20:52'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -269,6 +269,9 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
     for i in range(n_):
         s = s0 + (s1 - s0) * i / (n_ - 1.0)
         p, T, n = W.frame(s)
+        # 端の断面の向きは、端の少し内側の向きで（端が角にあると、角の向こうの壁の向きになり、端が斜めに切れた、11-30）
+        if i == 0 or i == n_ - 1:
+            _, T, n = W.frame(s + (0.5 if i == 0 else -0.5))
         z0, z1 = zfn(s)
         if z1 - z0 < 1.0:
             return None
@@ -278,7 +281,7 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
     for e_, s_, first in ((ext0, s0, True), (ext1, s1, False)):
         if e_ > 0.0:
             sec = secs[0] if first else secs[-1]
-            p, T, n = W.frame(s_)
+            p, T, n = W.frame(s_ + (0.5 if first else -0.5))
             T.Unitize()
             mv = rg.Vector3d(T) * (-e_ if first else e_)
             sec2 = sec.DuplicateCurve()
