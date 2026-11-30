@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 16:03'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 16:06'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -349,6 +349,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     cols = []
     for k_ in ks:
         for side in ('W', 'E'):
+            if side == 'W' and k_ in (kS, kN):
+                continue        # 南北の端の西の柱は、架構の線が壁に当たる所ではなく妻の上（表の柱の s、11-30 案A）
             s_ = s_on_radial(k_, side)
             if s_ is not None:
                 cols.append(s_)
