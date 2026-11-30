@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-11-29 20:00'
+VERSION = 'laser_kako 2026-11-30 15:48'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -403,7 +403,7 @@ def spacers(beams, floors, cols):
 
 
 # ---------------------------------------------------------------- 03 梁（しなベニヤ3）
-def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0):
+def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁と台と治具_しなベニヤ3', extras=True):
     """A1 の上の帯（841×use_h）に、屋根の梁22・2階の床梁10・耐風梁2、台、治具。残りは底板のためにあけておく"""
     items = []
     for b in beams:
@@ -425,14 +425,14 @@ def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0):
         prep.append((n, affinity.rotate(g, best[1], origin=(0, 0)), kind))
     # 柱の台（遊戯室の中の内の柱、k11〜k18：10 mm 角、厚さ＝床の板、柱の穴）
     pads = []
-    for k in range(11, 19):
+    for k in (range(11, 19) if extras else []):
         cI = [c for c in cols if c['k'] == k and c['pos'] == 'I'][0]
         pads.append((f'台{k}', box(-5, -5, 5, 5).difference(box(-COL_HOLE / 2, -COL_HOLE / 2, COL_HOLE / 2, COL_HOLE / 2)), 'pad'))
     jigs = []
-    for i in range(4):     # コの字のブロック（溝 6.0＋遊び0.1、深さ 10）
+    for i in range(4 if extras else 0):     # コの字のブロック（溝 6.0＋遊び0.1、深さ 10）
         u = box(0, 0, 20, 16).difference(box(7, 6, 7 + 6.1, 16.1))
         jigs.append((f'コ{i + 1}', u, 'jig'))
-    for i in range(2):     # 長い当て（GL の線）
+    for i in range(2 if extras else 0):     # 長い当て（GL の線）
         jigs.append((f'当て{i + 1}', box(0, 0, 300, 10), 'jig'))
     allp = prep + pads + jigs
     def fp(n, g, kind):
@@ -442,7 +442,7 @@ def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0):
             o = unary_union([o, box(b[0], b[3] - 0.5, b[0] + 9, b[3] + 2.2)])
         return o
     t, fail = raster_nest([(n, fp(n, g, kind)) for n, g, kind in allp], W, use_h, res=0.5, rots=(0, 180))
-    s = Sheet('03_梁と台と治具_しなベニヤ3', round(W), round(H),
+    s = Sheet(name, round(W), round(H),
               f'しなベニヤ3 A1（841×594）の上の帯 約{use_h:g} mm を使う（残りは底板のためにあけておく）。'
               f'屋根の梁22・2階の床梁10・耐風梁2・柱の台8（遊戯室の中の内の柱、k11〜k18）・コの字のブロック4・長い当て2。'
               f'梁の番号はとなりの残りに彫る（梁の面には彫らない。外したら見えない面に鉛筆で）', 'shina3')
@@ -478,8 +478,28 @@ def acryl_keys(n_keys=6):
     s.save()
 
 
+RECUT = {'beam': (8, 18), 'col': {(8, 'M1'), (8, 'M2'), (8, 'W'), (18, 'W')}}   # 11-30：k8・k18の西の柱を東へ（案A）
+
+
+def recut(beams, floors, cols):
+    """切り直しの部品だけの板（python3 laser_kako.py --recut）"""
+    bs = [b for b in beams if b['k'] in RECUT['beam']]
+    fs = [f for f in floors if f['k'] in RECUT['beam']]
+    t, f = beam_sheet(bs, fs, cols, W=841.0, H=594.0, use_h=240.0, name='07_切り直し_梁_k8_k18_しなベニヤ3', extras=False)
+    print('切り直しの梁と床梁', sorted(t), 'はみ出し', f)
+    for w2 in (190.0, 285.0, 585.0):
+        d2, fl2, _, _ = column_sheets(cols, beams, floors, sheetW=w2, batch_name='切り直し_k8_k18', keys=RECUT['col'])
+        if not fl2:
+            break
+    print('切り直しの柱', [(c['k'], c['pos']) for c in d2], '板', w2, fl2)
+
+
 if __name__ == '__main__':
+    import sys
     beams, floors, cols = load()
+    if '--recut' in sys.argv:
+        recut(beams, floors, cols)
+        sys.exit(0)
     print(VERSION, '梁', len(beams), '床梁・耐風梁', len(floors), '柱', len(cols))
     test_sheets()
     done, fail, t2, f2 = column_sheets(cols, beams, floors)
