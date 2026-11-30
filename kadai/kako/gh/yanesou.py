@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yanesou 2026-11-30 12:52'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yanesou 2026-11-30 15:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「屋根の層」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
 屋根の面（梁の上端の面、yane の roof）の上の層を、建物の全体に作る（kettei.md 4節の層、ユーザー 11-16・11-17・11-29）。
-  梁の上端を0として：連続の断熱 tIns（0〜50、壁の外の面の線の内だけ、軒の出には入れない）／通気垂木 rW×rH @rP
-  （50〜95、勾配の向き、架構の線に沿う向き）／野地板 tNoji（95〜119）／屋根材とPV tRoof（119〜159）
+  梁の上端を0として（ユーザー 11-30：構造用合板は母屋の上に張る。施工のため、上から釘打ち）：
+  構造用合板 tPly（0〜24、天井の部品 tenjo が作る）／気密シート／断熱 tIns（24〜124、ネオマ100、壁の外の面の線の内だけ、
+  軒の出には入れない）／透湿防水シート／通気垂木 rW×rH @rP（124〜169、勾配の向き、架構の線に沿う向き）／
+  野地板 tNoji（169〜193）／屋根材とPV tRoof（193〜233）
   光の筋：架構の線の上の対の梁のあいだ（幅 gap、180）は、屋根の層を切って乳白のガラス（野地板の高さ）
   棟の側：スリットの西の縁（棟の側の縁の材の東の面）より西だけ。帯のガラスとスリットは天井の部品。
   ただし南北の軒の出（端の架構より外）には帯もスリットも無いので、屋根の東の縁まで葺く（ユーザー 11-30）
@@ -30,7 +32,7 @@ TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
 V_EAST_OUT = 900.0
 TOL = 0.1
-DEF = dict(tIns=50.0, rW=60.0, rH=45.0, rP=455.0, tNoji=24.0, tRoof=40.0, gap=180.0, bandW=1600.0, slit=300.0, eW=100.0)
+DEF = dict(tPly=24.0, tIns=100.0, rW=60.0, rH=45.0, rP=455.0, tNoji=24.0, tRoof=40.0, gap=180.0, bandW=1600.0, slit=300.0, eW=100.0)
 
 
 def theta(k):
@@ -233,7 +235,7 @@ def run(roof, outer, outline, ks, P):
         return sf.ToBrep() if sf else None
 
     res = dict(ins=[], rafters=[], noji=[], roofing=[], hikari=[])
-    z1 = P['tIns'] + P['rH']
+    z1 = P['tPly'] + P['tIns'] + P['rH']
     edges = [kmin + 0.02] + ks + [kmax - 0.02]
     spans = []
     for a_, b_ in zip(edges, edges[1:]):
@@ -247,7 +249,7 @@ def run(roof, outer, outline, ks, P):
             c0 = rg.AreaMassProperties.Compute(pc).Centroid
             n0 = _normal(roof, c0)
             if what == 'ins':
-                b = _thicken(pc, n0, c0, 0.0, P['tIns'], log, '断熱')
+                b = _thicken(pc, n0, c0, P['tPly'], P['tIns'], log, '断熱')
                 if b:
                     res['ins'].append(b)
             else:
@@ -281,7 +283,7 @@ def run(roof, outer, outline, ks, P):
         th = theta(k_)
         a = rg.Point3d(CX + sg[0] * math.cos(th), CY + sg[0] * math.sin(th), 0)
         b = rg.Point3d(CX + sg[1] * math.cos(th), CY + sg[1] * math.sin(th), 0)
-        rf = rafter(roof, a, b, P['rW'], P['rH'], P['tIns'])
+        rf = rafter(roof, a, b, P['rW'], P['rH'], P['tPly'] + P['tIns'])
         if rf:
             res['rafters'].append(rf)
     log.append('屋根の層：断熱 %d・通気垂木 %d・野地板 %d・屋根材 %d・光の筋のガラス %d' % (

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'bake 2026-11-29 19:45'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'bake 2026-11-30 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「焼き付け」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。
 
@@ -50,7 +50,7 @@ MAP = [
     ('naiheki', 'studs', '内の耐力壁::間柱', '杉'), ('naiheki', 'plates', '内の耐力壁::上下の材', '杉'),
     ('naiheki', 'ply', '内の耐力壁::構造用合板', '合板'),
     ('tenjo', 'purlins', '屋根::母屋', '杉'), ('tenjo', 'edge', '屋根::縁の材', '杉'),
-    ('tenjo', 'ply', '屋根::天井の構造用合板', '合板'), ('tenjo', 'glass', '屋根::棟のガラスの帯', 'ガラス'),
+    ('tenjo', 'ply', '屋根::屋根の構造用合板', '合板'), ('tenjo', 'glass', '屋根::棟のガラスの帯', 'ガラス'),
     ('yanesou', 'ins', '屋根::断熱', '断熱'), ('yanesou', 'rafters', '屋根::通気垂木', '杉'),
     ('yanesou', 'noji', '屋根::野地板', '合板'), ('yanesou', 'roofing', '屋根::屋根材とPV', '屋根材'),
     ('yanesou', 'hikari', '屋根::光の筋のガラス', '乳白ガラス'),
