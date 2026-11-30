@@ -702,8 +702,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     j += 1
                 s0 = S[i0] + i * STEP - STEP / 2
                 s1 = S[i0] + j * STEP + STEP / 2
+                xe = P['eD'] + P['tPly']     # 東の壁の下地と合板の外の面まで延ばして、東の壁の小口を覆う（妻が勝つ、11-30）
                 b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (
-                    zb, topL[(i0 + min(j, max(i, int(round((s - S[i0]) / STEP))))) % n_s]))
+                    zb, topL[(i0 + min(j, max(i, int(round((s - S[i0]) / STEP))))) % n_s]), xe, xe)
                 if b:
                     hit = [c for c in cut_o if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
                     r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL) if hit else None
