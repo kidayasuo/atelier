@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 13:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 13:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -580,11 +580,25 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             hit = [c for c in cutters if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
             if hit:
                 r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL)
-                if r_:
-                    ply += list(r_)
-                else:
-                    log.append('合板：開口を抜けない（%.1f〜%.1f m）' % (s0 / 1000, s1 / 1000))
-                    ply.append(b)
+                if not r_:
+                    # 一度に抜けないときは、一つずつ抜く（11-30：継ぎ目を移したら長い一枚になり、まとめては抜けなかった）
+                    r_, miss = [b], 0
+                    for c_ in hit:
+                        nxt = []
+                        for x_ in r_:
+                            if not rg.BoundingBox.Intersection(x_.GetBoundingBox(True), c_.GetBoundingBox(True)).IsValid:
+                                nxt.append(x_)
+                                continue
+                            d_ = rg.Brep.CreateBooleanDifference([x_], [c_], TOL)
+                            if d_ is None:
+                                nxt.append(x_)
+                                miss += 1
+                            else:
+                                nxt += list(d_)
+                        r_ = nxt
+                    if miss:
+                        log.append('合板：開口を %d 抜けない（%.1f〜%.1f m）' % (miss, s0 / 1000, s1 / 1000))
+                ply += list(r_)
             else:
                 ply.append(b)
         i = j + 1
