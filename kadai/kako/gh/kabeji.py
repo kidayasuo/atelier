@@ -523,17 +523,20 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
                 c = band_solid(W, sa, sb, o0 - 5.0, o1 + 5.0, lambda s, z0=z0, z1=z1: (z0, z1))
                 if c:
                     cut_o.append(c)
+            # 壁の線の始まり（北西の斜めの壁の中ほど）で切れないよう、作らない所（東の壁）から一周たどる
+            i0 = next((m for m in range(n_s) if not okL[m]), 0)
             i = 0
             while i < n_s:
-                if not okL[i]:
+                if not okL[(i0 + i) % n_s]:
                     i += 1
                     continue
                 j = i
-                while j + 1 < n_s and okL[j + 1]:
+                while j + 1 < n_s and okL[(i0 + j + 1) % n_s]:
                     j += 1
-                s0 = S[i] - (STEP / 2 if i > 0 else 0)
-                s1 = S[j] + (STEP / 2 if j < n_s - 1 else 0)
-                b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (zb, topL[min(j, max(i, int(round(s / STEP))))]))
+                s0 = S[i0] + i * STEP - STEP / 2
+                s1 = S[i0] + j * STEP + STEP / 2
+                b = band_solid(W, s0, s1, o0, o1, lambda s, i=i, j=j: (
+                    zb, topL[(i0 + min(j, max(i, int(round((s - S[i0]) / STEP))))) % n_s]))
                 if b:
                     hit = [c for c in cut_o if rg.BoundingBox.Intersection(b.GetBoundingBox(True), c.GetBoundingBox(True)).IsValid]
                     r_ = rg.Brep.CreateBooleanDifference([b], hit, TOL) if hit else None
