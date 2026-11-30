@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 13:37'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 13:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -57,6 +57,7 @@ OPEN_DEF = """
 W 8.59 8.96 1000 2000 キッチン
 W 9.04 9.96 1000 2000 キッチン
 W 10.15 10.35 1000 2000 便所
+W 10.50 10.77 0 2090 調理の職員の出入口（育ち舎 u28.5〜29.3、sodachiya/kettei/nishikan.md）
 W 11.2 11.8 1800 2500 スパン11の明かり取り
 W 8.59 8.96 3650 4050 2階の横長の窓
 W 9.04 9.96 3650 4050 2階の横長の窓
@@ -124,14 +125,19 @@ def parse_table(txt):
 class Wall:
     """壁の内の面の線に沿った長さ s（mm）で、点・外向きの向き・区間の種類を引く"""
 
-    def __init__(self, inner):
+    def __init__(self, inner, seam=None):
         # ProjectToPlane は区間（直線・円弧）を一つの NURBS にまとめてしまう（11-29）。z を 0 へ移すだけにする
         c = inner.DuplicateCurve()
         c.Translate(rg.Vector3d(0, 0, -c.PointAtStart.Z))
         if not c.IsClosed:
             raise ValueError('inner（壁の内の面）が閉じていない')
-        # 線の始まり（継ぎ目）を、開口の無い北西の斜めの壁の真ん中へ移す（開口が継ぎ目をまたがないように）
-        for sg in self._pieces(c):
+        # 線の始まり（継ぎ目）を、開口の無い北西の斜めの壁の真ん中へ移す（開口が継ぎ目をまたがないように）。
+        # seam（点）を渡されたら、そこへ（11-30：北西の斜めの壁にも搬入の大戸があった。run が開口の無い柱の所を選ぶ）
+        if seam is not None:
+            ok, t_ = c.ClosestPoint(seam)
+            c = c.DuplicateCurve()
+            c.ChangeClosedCurveSeam(t_)
+        for sg in ([] if seam is not None else self._pieces(c)):
             if sg.IsLinear(1.0) and self._kind(sg) == 'stud':
                 ok, t_ = c.ClosestPoint(sg.PointAtNormalizedLength(0.5))
                 c = c.DuplicateCurve()
@@ -269,9 +275,9 @@ def overlaps(iv, z0, z1):
     return any(a < z1 - 0.5 and b > z0 + 0.5 for a, b in iv)
 
 
-def run(inner, roof, obst, sup, ks, opens_txt, P):
+def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     log = []
-    W = Wall(inner)
+    W = Wall(inner, seam)
     ks = sorted(ks)
     kS, kN = ks[0], ks[-1]
     eD, gH = P['eD'], P['gH']
@@ -315,7 +321,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             return None
         return W.s_of(t_)
 
-    opens = []
+    opens, wraps = [], []
     for l in str(opens_txt).strip().splitlines():
         c = l.split()
         if len(c) < 5 or c[0] not in ('W', 'E', 'N', 'S'):
@@ -330,6 +336,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             continue
         sa, sb = min(sa, sb), max(sa, sb)
         if sb - sa > W.L / 2:
+            wraps.append((sb, sa + W.L))
             log.append('開口「%s」：壁の線の始まりをまたぐ（作らない）' % l.strip())
             continue
         opens.append((sa, sb, z0, z1, ' '.join(c[5:]) or c[0]))
@@ -351,6 +358,16 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             if v is not None:
                 cols.append(v)
     cols = sorted(set(round(c_, 0) for c_ in cols))
+    # 継ぎ目をまたぐ開口があれば、開口に掛からない柱の所（どの高さにも開口の無い所）へ継ぎ目を移して作り直す（11-30）
+    if wraps and seam is None:
+        iv = [(a, b) for a, b, z0, z1, nm in opens] + wraps
+        def free(s_):
+            return all(not (a - 300 <= s_ + sh <= b + 300) for a, b in iv for sh in (0.0, W.L))
+        cand = [c_ for c_ in cols if free(c_)]
+        if cand:
+            pick = max(cand, key=lambda c_: (W.kind(c_) == 'girt', -abs(c_ - W.L / 2)))
+            return run(inner, roof, obst, sup, ks, opens_txt, P, seam=W.c.PointAtLength(pick))
+        log.append('継ぎ目を置ける柱が無い')
 
     def bay(sa, sb):
         lo = [c_ for c_ in cols if c_ <= sa + 1]
