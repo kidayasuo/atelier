@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yanesou 2026-11-30 15:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yanesou 2026-11-30 19:54'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「屋根の層」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -197,11 +197,15 @@ def run(roof, outer, outline, ks, P):
     r0 = RW + V_EAST_OUT + 1500.0
     dg = g2 * RW / (PITCH * r0)
 
-    def seg_on(k_, west_c):
+    def seg_on(k_, west_c, full=None):
         """放射の線 k の、棟の側から west_c（閉じた線）の西の縁までの区間 (a, b)。南北の端では west_c の内の区間"""
         th = theta(k_)
         c, s_ = math.cos(th), math.sin(th)
-        rE = band.r(k_, 'stripE') if ks[0] <= k_ <= ks[-1] else 0.0   # 南北の軒の出は東の縁まで（11-30）
+        # 南北の軒の出は東の縁まで（11-30）。どちらにするかは面ごとに呼ぶ側が決める（端の光の筋のガラスが、行ごとに
+        # 決めていたため棟の側で斜めに切れていた、11-30）
+        if full is None:
+            full = not (ks[0] <= k_ <= ks[-1])
+        rE = 0.0 if full else band.r(k_, 'stripE')
         ln = rg.LineCurve(rg.Point3d(CX + (RW - 5000) * c, CY + (RW - 5000) * s_, 0),
                           rg.Point3d(CX + (RW + 60000) * c, CY + (RW + 60000) * s_, 0))
         xs = rg.Intersect.Intersection.CurveCurve(ln, west_c, TOL, TOL)
@@ -214,11 +218,12 @@ def run(roof, outer, outline, ks, P):
         return lo, hi
 
     def grid_srf(k0, k1, west_c):
+        full = k1 <= ks[0] + 1e-9 or k0 >= ks[-1] - 1e-9     # 端の架構より外の面（南北の軒の出）だけ東の縁まで
         nu = max(3, int((k1 - k0) * 8) + 1)
         rows = []
         for a_ in range(nu):
             k_ = k0 + (k1 - k0) * a_ / (nu - 1.0)
-            sg = seg_on(k_, west_c)
+            sg = seg_on(k_, west_c, full)
             if sg is None:
                 return None
             th = theta(k_)
