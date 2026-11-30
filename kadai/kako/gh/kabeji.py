@@ -588,8 +588,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
 
     def _overlap(mb, ob_m):
         # 重なり：片方の頂点が他方の中にある（触れているだけは数えない）
-        return _inside_any(ob_m, list(mb.Vertices.ToPoint3dArray())) or \
-            _inside_any(mb, list(ob_m.Vertices.ToPoint3dArray()))
+        # 貫くだけ（梁の延長が薄い層を通る）も拾うため、面どうしの交わりも見る（触れているだけなら、抜いても体積が減らない）
+        if _inside_any(ob_m, list(mb.Vertices.ToPoint3dArray())) or _inside_any(mb, list(ob_m.Vertices.ToPoint3dArray())):
+            return True
+        x = rg.Intersect.Intersection.MeshMeshFast(mb, ob_m)
+        return bool(x) and len(x) > 0
 
     def cut_all(lst, what):
         out = []
