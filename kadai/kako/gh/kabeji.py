@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-11-30 19:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-11-30 19:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -242,6 +242,13 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
     ext0・ext1：始め・終わりをその向きへまっすぐ延ばす長さ"""
     if s1 - s0 < 5.0:
         return None
+    for c_, win in getattr(W, 'corners', []):      # 端が角の近く（STEP 以内）なら、端を角へそろえる
+        for sh in (0.0, W.L, -W.L, 2 * W.L):
+            cc = c_ + sh
+            if abs(cc - s0) < STEP:
+                s0 = cc
+            if abs(cc - s1) < STEP:
+                s1 = cc
     for c_, win in getattr(W, 'corners', []):
         for sh in (0.0, W.L, -W.L, 2 * W.L):
             cc = c_ + sh
