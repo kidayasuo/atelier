@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 23:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 00:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -475,21 +475,27 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     m_.append((z0_, z1_))
             return m_
         return occ(s_)
+    def topped(s_):
+        t_ = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
+        o_ = occ(s_)
+        return not (t_ is not None and o_ and t_ - o_[-1][1] > 200.0)
+
+    def unslot(s_):
+        """上に横の材が無い（光の筋の中）なら、梁の下へずらした位置。ずらせなければ None"""
+        if topped(s_):
+            return s_
+        for d_ in (60.0, -60.0, 120.0, -120.0, 180.0, -180.0, 240.0, -240.0):
+            if topped(s_ + d_):
+                return s_ + d_
+        return None
     moved = []
     for i_, (s_, w_, kind) in enumerate(list(verts)):
         if kind == '受け材':
             continue
-        top_ = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
-        oc_ = occ(s_)
-        if top_ is not None and oc_ and top_ - oc_[-1][1] > 200.0:
-            # 上に横の材が無い＝光の筋の中。梁の下へずらす
-            for d_ in (60.0, -60.0, 120.0, -120.0, 180.0, -180.0, 240.0, -240.0):
-                oc2 = occ(s_ + d_)
-                t2 = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_ + d_, eD / 2.0)))
-                if oc2 and t2 is not None and t2 - oc2[-1][1] <= 200.0:
-                    verts[i_] = ((s_ + d_) % W.L, w_, kind)
-                    moved.append('%s s%.0f→%.0f' % (kind, s_, s_ + d_))
-                    break
+        s2 = unslot(s_)
+        if s2 is not None and abs(s2 - s_) > 0.5:
+            verts[i_] = (s2 % W.L, w_, kind)
+            moved.append('%s s%.0f→%.0f' % (kind, s_, s2))
     if moved:
         log.append('光の筋から梁の下へずらした縦の材 %d：%s' % (len(moved), '・'.join(moved[:6])))
         # ずらした先で近すぎる間柱を除く（足し直しはしない：光の筋の所は合板が梁から梁へ渡る）
@@ -500,6 +506,19 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 continue
             keep.append(v)
         verts = keep
+        # ずらして広くなった所（内のり395超）に、梁の下に来る間柱を足す
+        vs2 = sorted(verts, key=lambda v: v[0])
+        add = []
+        for i__, v in enumerate(vs2):
+            w2 = vs2[(i__ + 1) % len(vs2)]
+            clear = ((w2[0] - v[0]) % W.L) - (v[1] + w2[1]) / 2.0
+            if 395.0 < clear < 3000.0 and not (v[2] == '受け材' and w2[2] == '受け材'):
+                m_ = unslot(v[0] + v[1] / 2.0 + clear / 2.0)
+                if m_ is not None:
+                    add.append((m_ % W.L, sW, '間柱'))
+        if add:
+            log.append('ずらして広くなった所に足した間柱 %d' % len(add))
+        verts = verts + add
     for s_, w_, kind in verts:
         built.append((s_ % W.L, w_, kind, []))
         oc = occ_v(s_, w_, kind)
@@ -560,8 +579,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 continue
             if k0 == '受け材' and k1 == '受け材':
                 continue                    # 角の柱の二つの面
-            if any(z0_ <= zc <= z1_ for z0_, z1_ in occ((s0 + s1) / 2.0)):
-                continue                    # その高さは横の材（窓台など）で埋まっている
+            if any(z0_ <= zc <= z1_ for d_ in (0.0, -170.0, 170.0) for z0_, z1_ in occ((s0 + s1) / 2.0 + d_)):
+                continue                    # その高さは横の材（窓台、柱の所の対の梁・床梁など）で埋まっている
             if clear > 400.0:
                 wide.append('z%.0f s%.0f〜%.0f（%s〜%s）：内のり %.0f' % (zc, s0, s1, k0, k1, clear))
             if clear < 100.0:
