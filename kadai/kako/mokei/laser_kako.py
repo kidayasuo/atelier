@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-11-30 15:48'
+VERSION = 'laser_kako 2026-12-01 16:05'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -184,25 +184,81 @@ def ellipse(cx, cy, w, h, n=72):
     return Polygon([(cx + w / 2 * math.cos(2 * math.pi * i / n), cy + h / 2 * math.sin(2 * math.pi * i / n)) for i in range(n)])
 
 
-SEG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc',
-       '8': 'abcdefg', '9': 'abcdfg', '-': 'g', '.': 'p', 'E': 'afged', 'A': 'efabcg', 'B': 'fedcg', 'C': 'afed', 'D': 'bcdeg', 'W': 'fedcbh', 'I': 'bc', 'S': 'afgcd', 'N': 'efabc'}
+def _arc(cx, cy, r, a0, a1, rx=None, n=None):
+    """円弧の点（度、a0→a1）。rx を与えると横の半径だけ変える"""
+    rx = r if rx is None else rx
+    n = n or max(6, int(abs(a1 - a0) / 12))
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+# 一筆の線の文字（高さ 1、幅 0.6 の枠）。ユーザー 12-01：読みやすい文字に（前は 7 セグメント）
+GLYPH = {
+    '0': [_arc(0.3, 0.5, 0.5, 0, 360, rx=0.28)],
+    '1': [[(0.12, 0.78), (0.32, 1.0), (0.32, 0.0)], [(0.12, 0.0), (0.52, 0.0)]],
+    '2': [_arc(0.3, 0.72, 0.26, 160, -40, rx=0.26) + [(0.04, 0.0), (0.58, 0.0)]],
+    '3': [_arc(0.29, 0.76, 0.24, 150, -90, rx=0.24) + _arc(0.29, 0.27, 0.27, 90, -150, rx=0.28)[1:]],
+    '4': [[(0.44, 0.0), (0.44, 1.0), (0.02, 0.32), (0.6, 0.32)]],
+    '5': [[(0.55, 1.0), (0.1, 1.0), (0.06, 0.56)] + _arc(0.3, 0.32, 0.31, 140, -150, rx=0.28)],
+    '6': [_arc(0.62, 0.38, 0.62, 118, 182, rx=0.58) + _arc(0.3, 0.3, 0.3, 180, 540, rx=0.27)],
+    '7': [[(0.03, 1.0), (0.58, 1.0), (0.2, 0.0)]],
+    '8': [_arc(0.3, 0.76, 0.24, -90, 270, rx=0.23), _arc(0.3, 0.27, 0.27, 90, 450, rx=0.28)],
+    '9': [[(0.6 - x, 1.0 - y) for x, y in _arc(0.62, 0.38, 0.62, 118, 182, rx=0.58) + _arc(0.3, 0.3, 0.3, 180, 540, rx=0.27)]],
+    '-': [[(0.1, 0.45), (0.5, 0.45)]],
+    '.': [[(0.27, 0.0), (0.33, 0.0), (0.33, 0.08), (0.27, 0.08), (0.27, 0.0)]],
+    'S': [_arc(0.3, 0.76, 0.24, 20, 270, rx=0.26) + _arc(0.3, 0.27, 0.25, 90, -160, rx=0.28)[1:]],
+    'N': [[(0.05, 0.0), (0.05, 1.0), (0.55, 0.0), (0.55, 1.0)]],
+    'E': [[(0.55, 1.0), (0.06, 1.0), (0.06, 0.0), (0.55, 0.0)], [(0.06, 0.52), (0.46, 0.52)]],
+    'W': [[(0.0, 1.0), (0.15, 0.0), (0.3, 0.72), (0.45, 0.0), (0.6, 1.0)]],
+    'I': [[(0.3, 0.0), (0.3, 1.0)], [(0.15, 1.0), (0.45, 1.0)], [(0.15, 0.0), (0.45, 0.0)]],
+    'F': [[(0.55, 1.0), (0.06, 1.0), (0.06, 0.0)], [(0.06, 0.52), (0.45, 0.52)]],
+    'k': [[(0.06, 1.0), (0.06, 0.0)], [(0.5, 0.64), (0.06, 0.24)], [(0.2, 0.37), (0.55, 0.0)]],
+    'A': [[(0.0, 0.0), (0.3, 1.0), (0.6, 0.0)], [(0.1, 0.34), (0.5, 0.34)]],
+    'B': [[(0.06, 0.52)] + _arc(0.3, 0.76, 0.24, 270, 450, rx=0.22)[::-1][::-1] + [(0.06, 1.0), (0.06, 0.0)] + _arc(0.3, 0.26, 0.26, -90, 90, rx=0.26) + [(0.06, 0.52)]],
+    'C': [_arc(0.33, 0.5, 0.5, 50, 310, rx=0.3)],
+    'D': [[(0.06, 0.0), (0.06, 1.0), (0.2, 1.0)] + _arc(0.2, 0.5, 0.5, 90, -90, rx=0.38) + [(0.06, 0.0)]],
+}
+GLYPH['B'] = [[(0.06, 0.0), (0.06, 1.0), (0.28, 1.0)] + _arc(0.28, 0.76, 0.24, 90, -90, rx=0.24)[1:] + [(0.06, 0.52), (0.3, 0.52)] + _arc(0.3, 0.26, 0.26, 90, -90, rx=0.27)[1:] + [(0.06, 0.0)]]
+GLYPH_W, GLYPH_SP = 0.6, 0.28      # 文字の幅と字間（高さを 1 として）
+
+
+def label_width(txt, h):
+    return len(txt) * h * (GLYPH_W + GLYPH_SP) - h * GLYPH_SP
 
 
 def label(txt, x, y, h=1.6):
-    """彫る文字（線の 7 セグメント）"""
-    w = h * 0.55
-    P = {'a': ((0, h), (w, h)), 'b': ((w, h), (w, h / 2)), 'c': ((w, h / 2), (w, 0)), 'd': ((0, 0), (w, 0)),
-         'e': ((0, 0), (0, h / 2)), 'f': ((0, h / 2), (0, h)), 'g': ((0, h / 2), (w, h / 2)),
-         'h': ((0, 0), (w / 2, h / 2)), 'p': ((w / 2, 0), (w / 2, 0.15))}
+    """彫る文字（一筆の線、左下が (x, y)、高さ h）"""
     out = []
     for i, ch in enumerate(txt):
-        ox = x + i * (w + 0.5)
-        for s in SEG.get(ch, ''):
-            if s == 'h':
-                out.append(LineString([(ox, 0 + y), (ox + w / 2, y + h / 2), (ox + w, y)]))
-            else:
-                out.append(LineString([(ox + p[0], y + p[1]) for p in P[s]]))
+        ox = x + i * h * (GLYPH_W + GLYPH_SP)
+        for st in GLYPH.get(ch, []):
+            out.append(LineString([(ox + px * h, y + py * h) for px, py in st]))
     return out
+
+
+def fit_label(txt, region, hs=(3.0, 2.7, 2.4, 2.1, 1.8, 1.6, 1.4), inset=0.5):
+    """region（部品の中の隠れる所）に収まる、いちばん大きい文字。(線, 高さ) か None"""
+    room = region.buffer(-inset)
+    if room.is_empty:
+        return None
+    cx, cy = room.centroid.x, room.centroid.y
+    x0, y0, x1, y1 = room.bounds
+    for h in hs:
+        w = label_width(txt, h)
+        for ang in (0, 90, -90):
+            best = None
+            for fx in np.linspace(0, 1, 25):
+                for fy in np.linspace(0, 1, 25):
+                    px, py = x0 + fx * (x1 - x0), y0 + fy * (y1 - y0)
+                    rect = affinity.rotate(box(px - w / 2, py - h / 2, px + w / 2, py + h / 2), ang, origin=(px, py))
+                    if room.contains(rect):
+                        d = math.hypot(px - cx, py - cy)
+                        if best is None or d < best[0]:
+                            best = (d, px, py)
+            if best:
+                _, px, py = best
+                ls = label(txt, px - w / 2, py - h / 2, h)
+                return [affinity.rotate(l, ang, origin=(px, py)) for l in ls], h
+    return None
 
 
 def raster_nest(items, W, H, res=0.25, gap=GAP, margin=MARGIN_SHEET, rots=(90, 270), keepout=None):
@@ -403,16 +459,34 @@ def spacers(beams, floors, cols):
 
 
 # ---------------------------------------------------------------- 03 梁（しなベニヤ3）
-def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁と台と治具_しなベニヤ3', extras=True):
+def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁と台と治具_しなベニヤ3', extras=True, y_off=0.0, note=None):
     """A1 の上の帯（841×use_h）に、屋根の梁22・2階の床梁10・耐風梁2、台、治具。残りは底板のためにあけておく"""
     items = []
     for b in beams:
-        items.append((f'{b["k"]}{b["side"]}', b['g'], 'roof'))
+        items.append((f'{b["k"]}{b["side"]}', b['g'], 'roof', b['k']))
     for f in floors:
-        items.append((f'{f["k"]}{f["side"]}{"F" if f["kind"] == "2階の床梁" else "W"}', f['g'], 'floor'))
+        items.append((f'{f["k"]}{f["side"]}{"F" if f["kind"] == "2階の床梁" else "W"}', f['g'], 'floor', f['k']))
+    # 番号は部品そのものに、柱の凹みに入って隠れる所（梁∩柱）に彫る（ユーザー 12-01：切り離すと分からなくなる）
+    labs = {}
+    for n, g, kind, k in items:
+        lab = n.replace('F', '-2').replace('W', '-3') if kind == 'floor' else n
+        best = None
+        for c in cols:
+            if c['k'] != k:
+                continue
+            reg = g.intersection(c['core'])
+            if reg.is_empty or reg.area < 20:
+                continue
+            for r in getattr(reg, 'geoms', [reg]):
+                f = fit_label(lab, r)
+                if f and (best is None or f[1] > best[1]):
+                    best = f
+        if best is None:
+            print('番号が入らない', n)
+        labs[n] = unary_union(best[0]) if best else None
     # 梁は上端の直線が水平になるように回してから詰める
     prep = []
-    for n, g, kind in items:
+    for n, g, kind, k in items:
         ext = np.array(g.exterior.coords)
         top = ext[ext[:, 1] > g.bounds[3] - 0.5]
         hull = g.convex_hull
@@ -423,6 +497,8 @@ def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁�
             if best is None or hh < best[0]:
                 best = (hh, a)
         prep.append((n, affinity.rotate(g, best[1], origin=(0, 0)), kind))
+        if labs.get(n) is not None:
+            labs[n] = affinity.rotate(labs[n], best[1], origin=(0, 0))
     # 柱の台（遊戯室の中の内の柱、k11〜k18：10 mm 角、厚さ＝床の板、柱の穴）
     pads = []
     for k in (range(11, 19) if extras else []):
@@ -437,32 +513,26 @@ def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁�
     allp = prep + pads + jigs
     def fp(n, g, kind):
         o = outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2)
-        if kind in ('roof', 'floor'):        # 番号を彫る残りの場所（部品の左上の外、8×2）
-            b = o.bounds
-            o = unary_union([o, box(b[0], b[3] - 0.5, b[0] + 9, b[3] + 2.2)])
         return o
     t, fail = raster_nest([(n, fp(n, g, kind)) for n, g, kind in allp], W, use_h, res=0.5, rots=(0, 180))
     s = Sheet(name, round(W), round(H),
               f'しなベニヤ3 A1（841×594）の上の帯 約{use_h:g} mm を使う（残りは底板のためにあけておく）。'
               f'屋根の梁22・2階の床梁10・耐風梁2・柱の台8（遊戯室の中の内の柱、k11〜k18）・コの字のブロック4・長い当て2。'
-              f'梁の番号はとなりの残りに彫る（梁の面には彫らない。外したら見えない面に鉛筆で）', 'shina3')
+              f'梁の番号は部品の、柱の凹みに入って隠れる所に彫る（ユーザー 12-01）。彫った面を柱の側に向けて組む', 'shina3')
     s.add(box(0, 0, W, H), 'ref')
-    s.add(box(0, H - use_h, W, H), 'ref')
+    if y_off:
+        s.add(box(0, H - 290.0, W, H - 235.0), 'ref')     # 11-30 の板の、03 と 06 のあいだの残りの帯
+        s.note += '。12-01：11-30に03・06を切ったA1の残りの帯（上から235〜290）に置いた。その板を同じ原点（左上の角）で台に戻して切る'
+    else:
+        s.add(box(0, H - use_h, W, H), 'ref')
     for n, g, kind in allp:
         if n not in t:
             continue
         gg = tf(outline(g) if g.interiors else Polygon(g.exterior.coords).buffer(KERF / 2, join_style=2), t[n])
-        gg = affinity.translate(gg, 0, H - use_h)
+        gg = affinity.translate(gg, 0, H - use_h + y_off)
         s.add(gg, 'cut', tabs=(kind in ('pad', 'jig')) or gg.bounds[2] - gg.bounds[0] < 250)
-        if kind in ('roof', 'floor'):
-            b = gg.bounds
-            lab = n.replace('F', '-2').replace('W', '-3') if kind == 'floor' else n
-            r = t[n][0]
-            # 番号は、部品を回す前の左上の外（fp で場所をあけた所）。回した向きに合わせて置き直す
-            o0 = outline(g) if g.interiors else Polygon(g.exterior.coords)
-            b0 = o0.bounds
-            lab_g = unary_union(label(lab, b0[0] + 0.6, b0[3] + 0.6, 1.1))
-            s.add(affinity.translate(tf(lab_g, t[n]), 0, H - use_h), 'eng')
+        if kind in ('roof', 'floor') and labs.get(n) is not None:
+            s.add(affinity.translate(tf(labs[n], t[n]), 0, H - use_h + y_off), 'eng')
     s.save()
     return t, fail
 
@@ -485,7 +555,8 @@ def recut(beams, floors, cols):
     """切り直しの部品だけの板（python3 laser_kako.py --recut）"""
     bs = [b for b in beams if b['k'] in RECUT['beam']]
     fs = [f for f in floors if f['k'] in RECUT['beam']]
-    t, f = beam_sheet(bs, fs, cols, W=841.0, H=594.0, use_h=240.0, name='07_切り直し_梁_k8_k18_しなベニヤ3', extras=False)
+    # 12-01：11-30 に 03・06 を切った A1 の、03 と 06 のあいだの残りの帯（上から 235〜290）に置く。同じ原点で板を戻して切る
+    t, f = beam_sheet(bs, fs, cols, W=841.0, H=594.0, use_h=240.0, name='07_切り直し_梁_k8_k18_しなベニヤ3', extras=False, y_off=-45.0)
     print('切り直しの梁と床梁', sorted(t), 'はみ出し', f)
     for w2 in (190.0, 285.0, 585.0):
         d2, fl2, _, _ = column_sheets(cols, beams, floors, sheetW=w2, batch_name='切り直し_k8_k18', keys=RECUT['col'])

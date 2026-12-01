@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-11-30 09:15'
+VERSION = 'laser_kiso 2026-12-01 16:05'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -94,6 +94,10 @@ for l in rays[1:-1]:        # k8・k18 の地中梁は南北の外周の帯の�
     el, u = ext_line(l)
     beams.append(el.buffer(BEAM_W / 2, cap_style=2).intersection(outer_f))
 beam_u = unary_union(beams)
+
+# 大引受け（12-01、../kettei.md：外周の立ち上がりの内、幅120、上端 FL−148＝模型 −3）。L1〜L3 で外周の帯に付ける。床の板の外周の縁の支え
+UKE = json.load(open(os.path.join(HERE, 'data', 'uke.json')))
+uke_u = unary_union([Polygon([world_to_model(*p) for p in u['p']]).buffer(0) for u in UKE['uke']])
 pads = [col_sq(c, PAD) for c in cols if c['interior']]
 holes = unary_union([col_sq(c, COL_HOLE) for c in cols])
 
@@ -153,7 +157,7 @@ def layer_pieces(i):
     with_hole = z1 > COL_BOT + 0.01
     vent = interior_beam and i >= 1 and i < NL - 2   # 夜の風の口（底板の上の層と、床の板のすぐ下の層は残す）
     bm = beam_u.difference(vent_u) if vent else beam_u
-    ring = perim
+    ring = perim if top else clean(unary_union([perim, uke_u]))
     if top:
         g_beams = unary_union(pads)
         parts_beams = poly_parts(g_beams)
@@ -287,7 +291,7 @@ def save_all():
                 s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
                 c = gg.representative_point()
                 lab = n.replace('L', '').replace('床', '0-').replace('駒', '').replace('東', 'E').replace('西', 'W')
-                s.add(unary_union(lk.label(lab, c.x - len(lab) * 0.6, c.y - 0.7, 1.4)), 'eng')
+                s.add(unary_union(lk.label(lab, c.x - lk.label_width(lab, 1.8) / 2, c.y - 0.9, 1.8)), 'eng')
         s.save()
     # 06：底板（しなベニヤ3、A1 の下の部分）＋立ち上がりの線を彫る
     base = outer_f
