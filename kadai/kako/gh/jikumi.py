@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 22:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 23:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -257,14 +257,23 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     sW, sP, colW = P['sW'], P['sP'], P['colW']
     sup_br = [b for b in obst if b.GetBoundingBox(True).Min.Z > 1000.0]      # 梁・床梁・桁・天井の合板・縁の材（柱は除く）
     members = list(dodai) + list(dosa) + list(dosa2) + list(obi) + list(noki)
+    _bb = {}
+
+    def bbox(b):
+        k_ = id(b)
+        if k_ not in _bb:
+            _bb[k_] = b.GetBoundingBox(False)       # 外接の箱は一度だけ（毎回取ると遅くて止まった、12-01）
+        return _bb[k_]
 
     def occ(s_, extra=()):
         """壁の層の真ん中（奥行き eD/2）で、s の所の横の材の高さの区間（下から）"""
         q_ = W.at(s_, eD / 2.0)
         ln_ = rg.LineCurve(rg.Point3d(q_.X, q_.Y, -1000), rg.Point3d(q_.X, q_.Y, 20000))
-        cand = [b for b in members + list(extra) + sup_br
-                if b.GetBoundingBox(True).Min.X - 1 <= q_.X <= b.GetBoundingBox(True).Max.X + 1
-                and b.GetBoundingBox(True).Min.Y - 1 <= q_.Y <= b.GetBoundingBox(True).Max.Y + 1]
+        cand = []
+        for b in members + list(extra) + sup_br:
+            bb_ = bbox(b)
+            if bb_.Min.X - 1 <= q_.X <= bb_.Max.X + 1 and bb_.Min.Y - 1 <= q_.Y <= bb_.Max.Y + 1:
+                cand.append(b)
         zs = set()
         for b in cand:
             ok_, cs_, ps_ = rg.Intersect.Intersection.CurveBrep(ln_, b, TOL)
