@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-12-01 17:05'
+VERSION = 'laser_kako 2026-12-02 08:40'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -359,7 +359,7 @@ def test_sheets():
 LAYERS6 = ['1_外の層_下（裏返す）', '2_芯', '3_芯', '4_芯', '5_芯', '6_外の層_上']
 
 
-def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1回目', keys=None, spacer_keys=None):
+def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1回目', keys=None, spacer_keys=None, order_file=None, strips=False):
     """6枚の板（1枚目は裏返して一番下）。どの板も同じ位置に部品とピン穴。1台のレーザーの台に6枚を並べて一度に切る"""
     pin_y = sheetH / 2
     pins = [Point(COL_MARGIN + 2.0, pin_y), Point(sheetW - COL_MARGIN - 2.0, pin_y)]
@@ -368,17 +368,24 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
     order = sorted(cols, key=lambda c: (-c['k'], POS.index(c['pos'])))
     if keys is not None:
         order = [c for c in order if (c['k'], c['pos']) in keys]
+    xfirst = True
+    if order_file:
+        # 並べる順を、探して見つけた物に固定する（12-02：東の柱の頭が四角になり、ふつうの順では 6枚に 28〜29本しか入らない）
+        od = json.load(open(os.path.join(HERE, order_file)))
+        rank = {tuple(k): i for i, k in enumerate(od['order'])}
+        order = sorted(order, key=lambda c: rank.get((c['k'], c['pos']), 999))
+        xfirst = od['xfirst']
     fps = []
     extra = spacers(beams, floors, cols)       # 芯の4枚だけに入る詰め木（4 mm の積層になる）
     for c in order:
         fp = unary_union([c['core']] + c['top'] + c['bot']).buffer(KERF / 2)
         fps.append(((c['k'], c['pos']), fp))
     # 12-01（ユーザー）：メープルは M 6枚＋追加 2枚（195 に 3つ切り×2）しか無い。板の端まで使う（縁 1.5、あき 0.8）、左から詰める
-    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=COL_MARGIN, xfirst=True)
+    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=COL_MARGIN, xfirst=xfirst)
     # 詰め木は、柱を置いた残りに（1回目に入らない分は 2回目に）
     if spacer_keys is not None:
         extra = [(n, g) for n, g in extra if n in spacer_keys]
-    if keys is None or spacer_keys is not None:
+    if keys is None or order_file or spacer_keys is not None:
         occ = unary_union([tf(fp, t[k]).buffer(COL_GAP / 2) for k, fp in fps if k in t] + [keep])
         t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=COL_MARGIN)
     else:
@@ -387,13 +394,19 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
     # 6枚を台の上に縦に、すき間なくくっつけて並べる（12-01、ユーザー：前は板と板のあいだ 10 mm で、枠が板からはみ出た）。
     # 1枚ずつのファイル（02_柱_<回>_<n>枚目_…）も書く。どちらも板の左下の角が原点
     bedW = sheetW
-    bedH = 6 * sheetH
+    bedH = 6 * sheetH      # strips のときは M の板 1枚（95）を 6本の帯に分ける
     note = (f'メープル1 mm の板（95×{sheetW:g}）。上から{"・".join(LAYERS6)}。'
             f'柱{len(done)}本（{", ".join(f"k{k}{p}" for k, p in sorted(t))}）＋詰め木{len(t2)}個。'
             f'1枚目（外の層の下）は、切ったあと長い辺を軸に裏返して一番下に重ねる（彫った柱脚の線が外を向く）。'
             f'ピン φ{PIN_D} で6枚を重ねる')
-    big = Sheet(f'02_柱_{batch_name}_メープル1_6枚', round(bedW), round(bedH),
-              '6枚を縦にすき間なくくっつけて台に並べ、黒の枠に合わせる。' + note, 'maple1')
+    if strips:
+        big = Sheet(f'02_柱_{batch_name}_メープルM1枚_6本の帯', round(bedW), round(bedH),
+                    f'M の板（95×585）を1枚、黒の枠に合わせて置く。長い向きに 6本の帯（幅 {sheetH:.2f}）に切り分け、上の帯から 1〜6枚目。' + note, 'maple1')
+        for i in range(1, 6):
+            big.add(LineString([(-0.5, i * sheetH), (sheetW + 0.5, i * sheetH)]), 'cut')
+    else:
+        big = Sheet(f'02_柱_{batch_name}_メープル1_6枚', round(bedW), round(bedH),
+                    '6枚を縦にすき間なくくっつけて台に並べ、黒の枠に合わせる。' + note, 'maple1')
     singles = [Sheet(f'02_柱_{batch_name}_{lname}', round(sheetW), round(sheetH),
                      f'1枚だけ。板の左下の角を原点に置く。{li + 1}枚目：{lname}。' + note, 'maple1') for li, lname in enumerate(LAYERS6)]
     for li, lname in enumerate(LAYERS6):
@@ -437,9 +450,12 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
             for n, g in extra:
                 if n in t2:
                     s.add(place(tf(outline(g), t2[n])), 'cut', tabs=True)
-    for sg in singles:
-        sg.save()
-    if sheetW * 3 <= 585.0:
+    if not strips:
+        for sg in singles:
+            sg.save()
+    if strips:
+        big.save()
+    elif sheetW * 3 <= 585.0:
         # 12-01（ユーザー）：短い板は手で切らず、M の板（95×585）をそのまま台に並べ、レーザーで 3つに切り分ける。
         # 1枚目の M に 1〜3枚目、2枚目の M に 4〜6枚目。区切りの線（赤）は 195 と 390
         cell = 585.0 / 3
@@ -607,14 +623,15 @@ if __name__ == '__main__':
         sys.exit(0)
     print(VERSION, '梁', len(beams), '床梁・耐風梁', len(floors), '柱', len(cols))
     test_sheets()
-    done, fail, t2, f2 = column_sheets(cols, beams, floors)
+    # 12-02（ユーザー）：12-01 に 2回目（k8I・k8W・k9I と、古い形の k8E・k9E）を切った。東の柱の頭が四角になったので k8E・k9E は切り直す。
+    # 1回目＝M 6枚に、残りの 30本（並べる順は data/order_1kaime.json）。3回目＝買い足した M の 1枚を 6本の帯にして k8E・k9E（と、入らなかった物）
+    done_2 = {(8, 'I'), (8, 'W'), (9, 'I')}
+    k3 = {(8, 'E'), (9, 'E')}
+    k1 = {(c['k'], c['pos']) for c in cols} - done_2 - k3
+    done, fail, t2, f2 = column_sheets(cols, beams, floors, keys=k1, order_file='data/order_1kaime.json')
     print('柱 1回目', len(done), 'はみ出し', fail, '詰め木', len(t2), f2)
-    if fail:
-        # 2回目：追加の M 2枚を 3つに切る（585÷3＝195、鋸の分を引いて 193）。12-01、ユーザー：追加注文は 2枚
-        w2 = 193.0
-        d2, fl2, t22, f22 = column_sheets(cols, beams, floors, sheetW=w2, batch_name='2回目', keys=set(fail), spacer_keys=set(f2))
-        print('詰め木 2回目', len(t22), f22)
-        print('柱 2回目', len(d2), '板', w2, fl2)
+    d3, fl3, t32, f32 = column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0 / 6, batch_name='3回目', keys=k3 | set(fail), spacer_keys=set(f2), strips=True)
+    print('柱 3回目', len(d3), fl3, '詰め木', len(t32), f32)
     t, f = beam_sheet(beams, floors, cols)
     print('梁', len(t), 'はみ出し', f)
     acryl_keys()
