@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 21:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 22:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -20,7 +20,15 @@ VERSION = 'jikumi 2026-12-01 21:10'     # 版（直すたびに、そのとき�
      東の壁の横の材は全部、壁の層で柱の外を通し、柱の面にボルトで留める。11-30 の「柱のあいだに鋼板挿入」は東の帯ではやめる）
   5. 東の軒桁（noki）：100×150、上端は屋根の面。東の壁の層の中を途切れずに通し、四角にした東の柱の頭の面にボルトで留める
      （ユーザー 12-01）。西の軒桁は壁ぎわの縁の材（屋根の部品 tenjo）が兼ねる
-  （このあと：間柱@455・開口の縦材とまぐさ・窓台）
+  6. 開口のまぐさ（head）と窓台（sill）：開口の上と下に、上下の材がすでに接していなければ足す。開口の両脇の縦材（60）に
+     載るよう、開口の幅＋両側60。高さは開口の幅 1200 以下で105、それより広ければ240（胴差と同じ）。上（下）の材まで
+     300 以内なら、その隙間を埋める高さに（かい木を兼ねる）。決まり：南の妻の窓台は240、1階の窓のまぐさは60（ユーザー 12-01）。
+     開口の下端が下の材から 60 以内なら窓台は作らない（床に座った子ども用の低い窓は土台の上）。
+     西の低い窓の帯（椅子の窓のあるスパンと北の妻の東のスパン）は、椅子の窓の上 z750 に柱から柱の横材（240）を通す（ユーザー 11-29・11-30）
+  7. 柱の面の受け材（ukezai）：柱の外の面の幅 300 に、上下の横の材のあいだを埋める（合板の縦の端と継ぎ目を受ける）
+  8. 間柱（studs、sW×eD＝60×100）：柱と柱のあいだに、受け材の縁から @455 の格子。最後の残りが 150 未満なら、最後の
+     間柱を残りの真ん中へ寄せる。開口の両脇には縦材（60）。どの縦の材も、下と上がどちらも横の材（土台・胴差・窓台・
+     まぐさ・軒桁・縁の材・梁）に接する区間だけを作る（両端が支えに載らない区間は作らず log に出す）
 
 壁の線・開口の表・角の納め・部材の通る所の見方は、前の部品 kabeji.py の道具を使う（同じフォルダから読む）。
 
@@ -33,7 +41,8 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0,
+           sW=60.0, sP=455.0, colW=300.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -244,7 +253,210 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         zt_ = KB['roof_z'](roof, q_.X, q_.Y)
         return (zt_ - P['nkH'], zt_) if zt_ is not None else (0.0, 0.0)
     noki = member('東の軒桁', east_only, 7800.0, 8200.0, zfn=_nk)
-    return dict(dodai=dodai, dosa=dosa, dosa2=dosa2, obi=obi, noki=noki), log
+    # ---------------------------------------------------------------- 6〜8. 開口の上下・受け材・間柱
+    sW, sP, colW = P['sW'], P['sP'], P['colW']
+    sup_br = [b for b in obst if b.GetBoundingBox(True).Min.Z > 1000.0]      # 梁・床梁・桁・天井の合板・縁の材（柱は除く）
+    members = list(dodai) + list(dosa) + list(dosa2) + list(obi) + list(noki)
+
+    def occ(s_, extra=()):
+        """壁の層の真ん中（奥行き eD/2）で、s の所の横の材の高さの区間（下から）"""
+        q_ = W.at(s_, eD / 2.0)
+        ln_ = rg.LineCurve(rg.Point3d(q_.X, q_.Y, -1000), rg.Point3d(q_.X, q_.Y, 20000))
+        cand = [b for b in members + list(extra) + sup_br
+                if b.GetBoundingBox(True).Min.X - 1 <= q_.X <= b.GetBoundingBox(True).Max.X + 1
+                and b.GetBoundingBox(True).Min.Y - 1 <= q_.Y <= b.GetBoundingBox(True).Max.Y + 1]
+        zs = set()
+        for b in cand:
+            ok_, cs_, ps_ = rg.Intersect.Intersection.CurveBrep(ln_, b, TOL)
+            for p_ in (ps_ or []):
+                zs.add(round(p_.Z, 1))
+            for c_ in (cs_ or []):
+                zs.add(round(c_.PointAtStart.Z, 1))
+                zs.add(round(c_.PointAtEnd.Z, 1))
+        zs = sorted(zs)
+        out = []
+        for a_, b_ in zip(zs[:-1], zs[1:]):
+            if b_ - a_ < 0.5:
+                continue
+            m_ = rg.Point3d(q_.X, q_.Y, (a_ + b_) / 2.0)
+            if any(b.IsPointInside(m_, TOL, False) for b in cand):
+                if out and abs(out[-1][1] - a_) < 0.6:
+                    out[-1] = (out[-1][0], b_)
+                else:
+                    out.append((a_, b_))
+        return out
+
+    def open_at(s_):
+        return [(o0, o1, nm) for a, b, o0, o1, nm in opens if a - 0.5 <= s_ <= b + 0.5]
+
+    # 柱の位置（壁に沿った s）：西・東は架構の線が壁に当たる所（南北の端の西の柱を除く）、南北の妻は表の柱
+    kS, kN = ks[0], ks[-1]
+    cols_s = []
+    for k_ in ks:
+        for side in ('W', 'E'):
+            if side == 'W' and k_ in (kS, kN):
+                continue
+            v_ = s_on_radial(k_, side)
+            if v_ is not None:
+                cols_s.append(v_)
+    for k_ in (kS, kN):
+        for v0 in sup.get(k_, []):
+            v_ = s_on_face(k_, v0)
+            if v_ is not None:
+                cols_s.append(v_)
+    cols_s = sorted(set(round(c_, 0) for c_ in cols_s))
+
+    def near_col(s_, pad=0.0):
+        return any(abs(s_ - c_) < colW / 2.0 + pad or abs(s_ + W.L - c_) < colW / 2.0 + pad or abs(s_ - W.L - c_) < colW / 2.0 + pad
+                   for c_ in cols_s)
+
+    # 6a. 西の低い窓の帯の上の横材（z750〜990）：椅子の窓のある柱のあいだ
+    band = []
+    chair = [(a, b) for a, b, o0, o1, nm in opens if abs(o0 - 350.0) < 1 and abs(o1 - 750.0) < 1]
+    bays = []
+    for i_, c0 in enumerate(cols_s):
+        c1 = cols_s[i_ + 1] if i_ + 1 < len(cols_s) else cols_s[0] + W.L
+        if any(c0 <= a and b <= c1 for a, b in chair):
+            if bays and abs(bays[-1][1] - c0) < 1.0:
+                bays[-1] = (bays[-1][0], c1)
+            else:
+                bays.append((c0, c1))
+    for c0, c1 in bays:
+        b_ = KB['band_solid'](W, c0, c1, 0.0, eD, lambda s_: (750.0, 990.0))
+        if b_:
+            band += list(b_.GetConnectedComponents() or []) or [b_]
+    members += band
+    log.append('西の低い窓の帯の上の横材 %d（z750〜990、柱から柱）' % len(band))
+
+    # 6b. 開口のまぐさと窓台
+    heads, sills, hs_log = [], [], []
+    for a, b, o0, o1, nm in sorted(opens):
+        w_ = b - a
+        mid = (a + b) / 2.0
+        oc = occ(mid, heads + sills)
+        above = [z0_ for z0_, z1_ in oc if z0_ >= o1 - 1.0]
+        below = [z1_ for z0_, z1_ in oc if z1_ <= o0 + 1.0]
+        za = min(above) if above else None
+        zb = max(below) if below else None
+        # まぐさ
+        if za is None or za - o1 > 1.0:
+            hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (105.0 if w_ <= 1200.0 else 240.0)
+            if za is not None and za - o1 <= 300.0:
+                hH = za - o1
+            hb = KB['band_solid'](W, a - sW, b + sW, 0.0, eD, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
+            if hb:
+                heads.append(hb)
+                hs_log.append('%s：まぐさ %d×%d（%.2f m）' % (nm[:10], eD, hH, (w_ + 2 * sW) / 1000.0))
+        # 窓台
+        if o0 > 1.0 and (zb is None or o0 - zb > 60.0):
+            sH = 240.0 if ('南の窓' in nm or '2階の南の窓' in nm) else (105.0 if w_ <= 1200.0 else 240.0)
+            if zb is not None and o0 - zb <= 300.0:
+                sH = o0 - zb
+            sb = KB['band_solid'](W, a - sW, b + sW, 0.0, eD, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
+            if sb:
+                sills.append(sb)
+                hs_log.append('%s：窓台 %d×%d（%.2f m）' % (nm[:10], eD, sH, (w_ + 2 * sW) / 1000.0))
+    members += heads + sills
+    log.append('まぐさ %d・窓台 %d' % (len(heads), len(sills)))
+
+    # 7・8. 縦の材の位置：柱の面（受け材）・開口の両脇（縦材）・柱のあいだの格子（間柱）
+    verts = []          # (s, 幅, 種類)
+    for c_ in cols_s:
+        verts.append((c_, colW, '受け材'))
+    for a, b, o0, o1, nm in opens:
+        for s_ in (a - sW / 2.0, b + sW / 2.0):
+            if not near_col(s_, sW / 2.0):
+                verts.append((s_, sW, '縦材'))
+    cs_ = sorted(cols_s)
+    for i_, c0 in enumerate(cs_):
+        c1 = cs_[i_ + 1] if i_ + 1 < len(cs_) else cs_[0] + W.L
+        x0, x1 = c0 + colW / 2.0, c1 - colW / 2.0          # 受け材の縁から縁
+        if x1 - x0 < 1.0:
+            continue
+        xs_ = []
+        x = x0 + sP
+        while x < x1 - 1.0:
+            xs_.append(x)
+            x += sP
+        if xs_ and x1 - xs_[-1] < 150.0:
+            xs_[-1] = (xs_[-2] + x1) / 2.0 if len(xs_) >= 2 else (x0 + x1) / 2.0
+        for x in xs_:
+            # 縦材のすぐそば（150 未満）には間柱を置かない（縦材が代わる）
+            if any(abs((x % W.L) - (v[0] % W.L)) < 150.0 for v in verts if v[2] == '縦材'):
+                continue
+            verts.append((x % W.L, sW, '間柱'))
+
+    ukezai, studs, bad = [], [], []
+    built = []          # (s, 幅, 種類, [(z0, z1)])
+    for s_, w_, kind in verts:
+        built.append((s_ % W.L, w_, kind, []))
+        oc = occ(s_)
+        ops = open_at(s_) if kind != '縦材' else []
+        top = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
+        # 横の材のあいだ（空き）
+        gaps = []
+        prev = None
+        for z0_, z1_ in oc:
+            if prev is not None and z0_ - prev > 1.0:
+                gaps.append((prev, z0_))
+            prev = z1_ if prev is None else max(prev, z1_)
+        if top is not None and prev is not None and top - prev > 200.0:
+            bad.append('%s s%.0f：上の空き %.0f〜%.0f に横の材が無い' % (kind, s_, prev, top))
+        for g0, g1 in gaps:
+            # 開口と重なる空きは、開口の外の部分だけ（開口の上下はまぐさ・窓台で閉じているはず）
+            pieces = [(g0, g1)]
+            for o0, o1, nm in ops:
+                nxt = []
+                for p0, p1 in pieces:
+                    if o1 <= p0 or o0 >= p1:
+                        nxt.append((p0, p1))
+                        continue
+                    if o0 > p0:
+                        nxt.append((p0, o0))
+                    if o1 < p1:
+                        nxt.append((o1, p1))
+                pieces = nxt
+            for p0, p1 in pieces:
+                if p1 - p0 < 20.0:
+                    continue
+                # 両端が横の材に接しているか（開口の縁で止まる所は、窓台・まぐさが無い＝支え無し）
+                lo_ok = any(abs(z1_ - p0) < 1.5 for z0_, z1_ in oc)
+                hi_ok = any(abs(z0_ - p1) < 1.5 for z0_, z1_ in oc)
+                if not (lo_ok and hi_ok):
+                    bad.append('%s s%.0f：%.0f〜%.0f の%sが支えに接しない' % (kind, s_, p0, p1, '下' if not lo_ok else '上'))
+                    continue
+                sb = KB['stud_solid'](W, s_, w_, 0.0, eD, p0, p1)
+                if sb:
+                    (ukezai if kind == '受け材' else studs).append(sb)
+                    built[-1][3].append((p0, p1))
+    log.append('受け材 %d・間柱と縦材 %d' % (len(ukezai), len(studs)))
+    for l_ in bad[:30]:
+        log.append('  支え無し：' + l_)
+    if len(bad) > 30:
+        log.append('  ほか %d' % (len(bad) - 30))
+    for l_ in hs_log:
+        log.append('  ' + l_)
+    # 間隔の確かめ：高さごとに、その高さを通る縦の材の内のりの空き（開口を挟む所は除く）。目安：芯で 455 以下＝内のり 395 以下
+    wide, narrow = [], []
+    for zc in (300.0, 1200.0, 2600.0, 3600.0, 4300.0, 5300.0, 6600.0, 7600.0):
+        rows = sorted((s_, w_, kind) for s_, w_, kind, zz in built if any(z0_ <= zc <= z1_ for z0_, z1_ in zz))
+        for (s0, w0, k0), (s1, w1, k1) in zip(rows[:-1], rows[1:]):
+            clear = (s1 - w1 / 2.0) - (s0 + w0 / 2.0)
+            if clear > 3000.0:
+                continue                    # その高さに壁の無い所（大きな開口・帯など）
+            if any(a < (s0 + s1) / 2.0 < b and o0 <= zc <= o1 for a, b, o0, o1, nm in opens):
+                continue
+            if clear > 400.0:
+                wide.append('z%.0f s%.0f〜%.0f（%s〜%s）：内のり %.0f' % (zc, s0, s1, k0, k1, clear))
+            if clear < 100.0:
+                narrow.append('z%.0f s%.0f〜%.0f（%s〜%s）：内のり %.0f' % (zc, s0, s1, k0, k1, clear))
+    log.append('間隔：内のり400を超える所 %d・100未満の所 %d' % (len(wide), len(narrow)))
+    for l_ in wide[:20]:
+        log.append('  広い：' + l_)
+    for l_ in narrow[:20]:
+        log.append('  狭い：' + l_)
+    return dict(dodai=dodai, dosa=dosa, dosa2=dosa2, obi=obi, noki=noki, band=band, heads=heads, sills=sills,
+                ukezai=ukezai, studs=studs), log
 
 
 def _breps(v):
@@ -260,6 +472,7 @@ def _breps(v):
 
 log = VERSION + '\n入力 inner・roof・table が見えない'
 dodai, dosa, dosa2, obi, noki = [], [], [], [], []
+band, heads, sills, ukezai, studs = [], [], [], [], []
 if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
     try:
         _KB = _kabeji()
@@ -269,6 +482,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
         _res, _log = run(globals()['inner'], globals()['roof'], _breps(globals().get('obst')),
                          _KB['parse_table'](str(globals()['table'])), _ks, _op, _P)
         dodai, dosa, dosa2, obi, noki = _res['dodai'], _res['dosa'], _res['dosa2'], _res['obi'], _res['noki']
+        band, heads, sills, ukezai, studs = _res['band'], _res['heads'], _res['sills'], _res['ukezai'], _res['studs']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback

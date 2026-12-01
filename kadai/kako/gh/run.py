@@ -36,7 +36,7 @@ NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane
 
 
 # 新しい部品の焼き付け先（bake.py の MAP に足すもの）
-MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('jikumi', 'dosa', '外壁::胴差', '杉'), ('jikumi', 'dosa2', '外壁::2本目の胴差', '杉'), ('jikumi', 'obi', '外壁::東の帯のまぐさ', '杉'), ('jikumi', 'noki', '外壁::東の軒桁', '杉'), ('yuka', 'uke', '基礎::大引受け', 'コンクリート')]
+MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('jikumi', 'dosa', '外壁::胴差', '杉'), ('jikumi', 'dosa2', '外壁::2本目の胴差', '杉'), ('jikumi', 'obi', '外壁::東の帯のまぐさ', '杉'), ('jikumi', 'noki', '外壁::東の軒桁', '杉'), ('jikumi', 'band', '外壁::低い窓の帯の横材', '杉'), ('jikumi', 'heads', '外壁::まぐさ', '杉'), ('jikumi', 'sills', '外壁::窓台', '杉'), ('jikumi', 'ukezai', '外壁::柱の面の受け材', '杉'), ('jikumi', 'studs', '外壁::間柱と縦材', '杉'), ('yuka', 'uke', '基礎::大引受け', 'コンクリート')]
 
 
 def _flat(*vals):
