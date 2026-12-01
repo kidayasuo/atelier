@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 14:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 15:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -13,7 +13,10 @@ VERSION = 'jikumi 2026-12-01 14:50'     # 版（直すたびに、そのとき�
      南西と北西の角を含む）。南北の妻のまっすぐな壁には作らない（2階の床梁と耐風梁の外の梁がこの役）。
      開口（東の大きな開口など）の所で切る。架構の部材（2階の床梁の頭が壁の層へ58出る所、角の柱の角）とは、切らずに
      部材の形を欠き込む（12-01）。北西の大戸は胴差の下に入るよう高さ2.93（ユーザー 12-01）
-  （このあと：2本目の胴差 4750・間柱@455・開口の縦材とまぐさ・窓台。軒桁は壁ぎわの縁の材が兼ねる）
+  3. 2本目の胴差（dosa2）：上端 ds2Top（4750）、断面は胴差と同じ（ユーザー 12-01）。南・東・北の三面：南北の妻の
+     まっすぐな壁（西の柱の西の面から東の角まで）と東の壁。東では高窓の帯の窓台を兼ねる。西の壁は軒が低く回らない。
+     南の2階の窓の上端は 4510（胴差の下、ユーザー 12-01）
+  （このあと：間柱@455・開口の縦材とまぐさ・窓台。軒桁は壁ぎわの縁の材が兼ねる）
 
 壁の線・開口の表・角の納め・部材の通る所の見方は、前の部品 kabeji.py の道具を使う（同じフォルダから読む）。
 
@@ -26,7 +29,7 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4750.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -162,54 +165,61 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
 
     def in_gable(s_):
         return any(a - 1.0 <= s_ <= b + 1.0 for a, b in gable)
-    z1 = P['dsTop']
-    z0 = z1 - P['dsH']
-
-    def in_open(s_):
-        return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
     TOL = KB['TOL']
-    dosa, why = [], {'開口': 0}
-    ok = []
-    for i in range(n_s):
-        g_ = in_gable(S[i])
-        op_ = in_open(S[i])
-        if not g_ and op_:
-            why['開口'] += 1
-        ok.append(not g_ and not op_)
-    rd = runs(ok)
-    if len(rd) > 1 and ok[0] and ok[-1]:
-        rd[0] = (rd[-1][0], rd[0][1] + W.L)      # 壁の線の始まり（継ぎ目）をまたいで一続きに
-        rd.pop()
-    rd = [r_ for r_ in rd if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
-    n_notch = 0
-    for s0, s1 in rd:
-        b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
-        if not b:
-            log.append('胴差：s %.0f〜%.0f が作れない' % (s0, s1))
-            continue
-        # 架構の部材と重なる所を欠き込む
-        bb = b.GetBoundingBox(True)
-        for o_, ob_ in zip(obst, boxes):
-            if not rg.BoundingBox.Intersection(bb, ob_).IsValid:
+    R_E = KB['RW'] + 1100.0
+
+    def in_east(s_):
+        p_ = W.at(s_, 0.0)
+        return math.hypot(p_.X - KB['CX'], p_.Y - KB['CY']) < R_E
+
+    def member(name, where, z0, z1):
+        """壁の層に沿う横の材：where(s) の所で、開口に当たらない所。部材とは欠き込む。返す：立体の列"""
+        def in_open(s_):
+            return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
+        out, n_op = [], 0
+        ok = []
+        for i in range(n_s):
+            w_ = where(S[i])
+            op_ = in_open(S[i])
+            if w_ and op_:
+                n_op += 1
+            ok.append(w_ and not op_)
+        rd = runs(ok)
+        if len(rd) > 1 and ok[0] and ok[-1]:
+            rd[0] = (rd[-1][0], rd[0][1] + W.L)      # 壁の線の始まり（継ぎ目）をまたいで一続きに
+            rd.pop()
+        rd = [r_ for r_ in rd if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
+        n_notch = 0
+        for s0, s1 in rd:
+            b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
+            if not b:
+                log.append('%s：s %.0f〜%.0f が作れない' % (name, s0, s1))
                 continue
-            x_ = rg.Brep.CreateBooleanIntersection(b, o_, TOL)
-            if not x_ or not any(q.IsSolid for q in x_):
-                continue
-            d_ = rg.Brep.CreateBooleanDifference(b, o_, TOL)
-            if d_ and len(d_) == 1:
-                b = d_[0]
-                n_notch += 1
-            else:
-                log.append('胴差：部材との重なりを欠き込めない（s %.0f〜%.0f）' % (s0, s1))
-        if not b.IsValid:
-            b.Repair(TOL)          # 欠き込みのあとの継ぎ目のずれ（0.015 mm）で不正な立体になり、焼き付けで落ちた（12-01）
-        if not b.IsValid:
-            log.append('胴差：s %.0f〜%.0f が不正な立体（直せない）' % (s0, s1))
-        dosa.append(b)
-    log.append('胴差 %d 本（%d×%d、上端 %d）、長さの計 %.1f m。妻のまっすぐな壁 %d 区間を除く。開口で切った所 %.1f m。部材の欠き込み %d' % (
-        len(dosa), eD, P['dsH'], z1, sum(b - a for a, b in rd) / 1000.0, len(gable),
-        why['開口'] * STEP / 1000.0, n_notch))
-    return dict(dodai=dodai, dosa=dosa), log
+            bb = b.GetBoundingBox(True)          # 架構の部材と重なる所を欠き込む
+            for o_, ob_ in zip(obst, boxes):
+                if not rg.BoundingBox.Intersection(bb, ob_).IsValid:
+                    continue
+                x_ = rg.Brep.CreateBooleanIntersection(b, o_, TOL)
+                if not x_ or not any(q.IsSolid for q in x_):
+                    continue
+                d_ = rg.Brep.CreateBooleanDifference(b, o_, TOL)
+                if d_ and len(d_) == 1:
+                    b = d_[0]
+                    n_notch += 1
+                else:
+                    log.append('%s：部材との重なりを欠き込めない（s %.0f〜%.0f）' % (name, s0, s1))
+            if not b.IsValid:
+                b.Repair(TOL)      # 欠き込みのあとの継ぎ目のずれで不正な立体になり、焼き付けで落ちた（12-01）
+            if not b.IsValid:
+                log.append('%s：s %.0f〜%.0f が不正な立体（直せない）' % (name, s0, s1))
+            out.append(b)
+        log.append('%s %d 本（%d×%d、上端 %d）、長さの計 %.1f m。開口で切った所 %.1f m。部材の欠き込み %d' % (
+            name, len(out), eD, z1 - z0, z1, sum(b - a for a, b in rd) / 1000.0, n_op * STEP / 1000.0, n_notch))
+        return out
+    dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'])
+    # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
+    dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
+    return dict(dodai=dodai, dosa=dosa, dosa2=dosa2), log
 
 
 def _breps(v):
@@ -224,7 +234,7 @@ def _breps(v):
 
 
 log = VERSION + '\n入力 inner・roof・table が見えない'
-dodai, dosa = [], []
+dodai, dosa, dosa2 = [], [], []
 if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
     try:
         _KB = _kabeji()
@@ -233,7 +243,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
         _op = globals().get('openings') or _KB['OPEN_DEF']
         _res, _log = run(globals()['inner'], globals()['roof'], _breps(globals().get('obst')),
                          _KB['parse_table'](str(globals()['table'])), _ks, _op, _P)
-        dodai, dosa = _res['dodai'], _res['dosa']
+        dodai, dosa, dosa2 = _res['dodai'], _res['dosa'], _res['dosa2']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback
