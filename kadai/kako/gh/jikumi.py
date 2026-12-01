@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 12:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 12:12'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -39,7 +39,7 @@ def _kabeji():
     return g
 
 
-def openings(KB, W, ks, txt, log):
+def place_openings(KB, W, ks, txt, log):
     """開口の表を壁の上の (s0, s1, z0, z1, 名前) に。継ぎ目をまたぐものは wraps に。kabeji.run の中と同じ置き方"""
     theta, rg_ = KB['theta'], rg
     CX, CY, RW, R_ECOL, TOL = KB['CX'], KB['CY'], KB['RW'], KB['R_ECOL'], KB['TOL']
@@ -91,7 +91,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     ks = sorted(ks)
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
-    opens, wraps, s_on_radial, s_on_face = openings(KB, W, ks, opens_txt, log)
+    opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
     if wraps and seam is None:
         # 継ぎ目をまたぐ開口があれば、どの開口にも掛からない所へ継ぎ目を移して作り直す
         iv = [(a, b) for a, b, z0, z1, nm in opens] + [(a, b) for a, b, z0, z1, nm in wraps]
