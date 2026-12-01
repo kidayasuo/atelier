@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 15:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 15:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -189,12 +189,25 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             rd[0] = (rd[-1][0], rd[0][1] + W.L)      # 壁の線の始まり（継ぎ目）をまたいで一続きに
             rd.pop()
         rd = [r_ for r_ in rd if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
-        n_notch = 0
+        cnt[0] = 0
         for s0, s1 in rd:
-            b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
-            if not b:
+            b0 = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
+            if not b0:
                 log.append('%s：s %.0f〜%.0f が作れない' % (name, s0, s1))
                 continue
+            # 角（北東・南東、妻が勝つ）をまたぐと、和が取れずに塊が二つ以上の一つの物になる。欠き込みの差が一つの塊しか
+            # 返さず、東と北の分が落ちていた（12-01）。塊ごとに分ける
+            lumps = list(b0.GetConnectedComponents() or []) or [b0]
+            for b in lumps:
+                out.append(notch(b, s0, s1))
+        log.append('%s %d 本（%d×%d、上端 %d）、長さの計 %.1f m。開口で切った所 %.1f m。部材の欠き込み %d' % (
+            name, len(out), eD, z1 - z0, z1, sum(b - a for a, b in rd) / 1000.0, n_op * STEP / 1000.0, cnt[0]))
+        return out
+
+    cnt = [0]
+
+    def notch(b, s0, s1, name='横の材'):
+        if True:
             bb = b.GetBoundingBox(True)          # 架構の部材と重なる所を欠き込む
             for o_, ob_ in zip(obst, boxes):
                 if not rg.BoundingBox.Intersection(bb, ob_).IsValid:
@@ -205,17 +218,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 d_ = rg.Brep.CreateBooleanDifference(b, o_, TOL)
                 if d_ and len(d_) == 1:
                     b = d_[0]
-                    n_notch += 1
+                    cnt[0] += 1
                 else:
                     log.append('%s：部材との重なりを欠き込めない（s %.0f〜%.0f）' % (name, s0, s1))
             if not b.IsValid:
                 b.Repair(TOL)      # 欠き込みのあとの継ぎ目のずれで不正な立体になり、焼き付けで落ちた（12-01）
             if not b.IsValid:
                 log.append('%s：s %.0f〜%.0f が不正な立体（直せない）' % (name, s0, s1))
-            out.append(b)
-        log.append('%s %d 本（%d×%d、上端 %d）、長さの計 %.1f m。開口で切った所 %.1f m。部材の欠き込み %d' % (
-            name, len(out), eD, z1 - z0, z1, sum(b - a for a, b in rd) / 1000.0, n_op * STEP / 1000.0, n_notch))
-        return out
+            return b
     dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'])
     # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
     dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
