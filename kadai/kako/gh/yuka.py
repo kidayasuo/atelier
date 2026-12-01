@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yuka 2026-12-01 13:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yuka 2026-12-01 13:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「床」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -242,7 +242,11 @@ def run(inner, L2, pad_breps, wl, P_):
         chosen = []
         g_ = math.ceil((lo_ - P_['oShift']) / P_['oP']) * P_['oP']
         while g_ <= hi_ + P_['oShift']:
-            near = [c for c in cand if abs(c[0] - g_) <= P_['oShift']]
+            pg = pieces_at(k_, g_) if lo_ - 1.0 <= g_ <= hi_ + 1.0 else None
+            if pg:
+                near = [(g_, pg)]               # 格子の所にそのまま置ける
+            else:
+                near = [c for c in cand if abs(c[0] - g_) <= P_['oShift']]
             if near:
                 c_ = min(near, key=lambda c: abs(c[0] - g_))
                 if not chosen or c_[0] - chosen[-1][0] >= P_['oEdge']:
