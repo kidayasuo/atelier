@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 23:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 23:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -337,69 +337,137 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     members += band
     log.append('西の低い窓の帯の上の横材 %d（z750〜990、柱から柱）' % len(band))
 
-    # 6b. 開口のまぐさと窓台
+    # 6b. 開口の両脇の縦材（先に決める）：隣の開口と近ければ一本にまとめ、受け材の近く（内のり150未満）なら受け材に接して置く
+    def col_edge(s_):
+        """s の近くの柱の受け材の縁（左の縁、右の縁）。無ければ None"""
+        for c_ in cols_s:
+            for sh in (0.0, W.L, -W.L):
+                if abs(s_ - (c_ + sh)) < colW / 2.0 + sW + 150.0:
+                    return (c_ + sh - colW / 2.0, c_ + sh + colW / 2.0)
+        return None
+    jl = []
+    for a, b, o0, o1, nm in opens:
+        jl += [a - sW / 2.0, b + sW / 2.0]
+    jl.sort()
+    jambs = []
+    for x in jl:
+        if jambs and x - jambs[-1] < sW + 60.0:
+            jambs[-1] = (jambs[-1] + x) / 2.0          # 隣の開口と共有
+        else:
+            jambs.append(x)
+    j2 = []
+    for x in jambs:
+        ce = col_edge(x)
+        if ce is not None:
+            if ce[0] - sW / 2.0 - 1.0 <= x <= ce[1] + sW / 2.0 + 1.0:
+                continue                                # 受け材と重なる：受け材が縦材を兼ねる
+            x = ce[0] - sW / 2.0 if x < ce[0] else ce[1] + sW / 2.0   # 受け材に接して
+        j2.append(x)
+    jambs = sorted(set(round(x, 1) for x in j2))
+
+    def jamb_span(a, b):
+        """開口 a〜b のまぐさ・窓台の長さ：両脇の縦材（か受け材）の外の縁まで"""
+        lo = [x for x in jambs if x <= a + 1.0]
+        hi = [x for x in jambs if x >= b - 1.0]
+        L_ = (max(lo) - sW / 2.0) if lo and a - max(lo) < 400.0 else a - sW
+        R_ = (min(hi) + sW / 2.0) if hi and min(hi) - b < 400.0 else b + sW
+        ce = col_edge(a)
+        if ce is not None and ce[1] <= a + 1.0 and a - ce[1] < 400.0:
+            L_ = min(L_, ce[1] - 1.0)
+        ce = col_edge(b)
+        if ce is not None and ce[0] >= b - 1.0 and ce[0] - b < 400.0:
+            R_ = max(R_, ce[0] + 1.0)
+        return L_, R_
+
+    # 6c. 開口のまぐさと窓台
     heads, sills, hs_log = [], [], []
     for a, b, o0, o1, nm in sorted(opens):
         w_ = b - a
         mid = (a + b) / 2.0
+        L_, R_ = jamb_span(a, b)
         oc = occ(mid, heads + sills)
         above = [z0_ for z0_, z1_ in oc if z0_ >= o1 - 1.0]
         below = [z1_ for z0_, z1_ in oc if z1_ <= o0 + 1.0]
         za = min(above) if above else None
         zb = max(below) if below else None
-        # まぐさ
         if za is None or za - o1 > 1.0:
             hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (105.0 if w_ <= 1200.0 else 240.0)
             if za is not None and za - o1 <= 300.0:
                 hH = za - o1
-            hb = KB['band_solid'](W, a - sW, b + sW, 0.0, eD, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
+            hb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
             if hb:
                 heads.append(hb)
-                hs_log.append('%s：まぐさ %d×%d（%.2f m）' % (nm[:10], eD, hH, (w_ + 2 * sW) / 1000.0))
-        # 窓台
+                hs_log.append('%s：まぐさ %d×%d（%.2f m）' % (nm[:10], eD, hH, (R_ - L_) / 1000.0))
         if o0 > 1.0 and (zb is None or o0 - zb > 60.0):
             sH = 240.0 if ('南の窓' in nm or '2階の南の窓' in nm) else (105.0 if w_ <= 1200.0 else 240.0)
             if zb is not None and o0 - zb <= 300.0:
                 sH = o0 - zb
-            sb = KB['band_solid'](W, a - sW, b + sW, 0.0, eD, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
+            sb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
             if sb:
                 sills.append(sb)
-                hs_log.append('%s：窓台 %d×%d（%.2f m）' % (nm[:10], eD, sH, (w_ + 2 * sW) / 1000.0))
+                hs_log.append('%s：窓台 %d×%d（%.2f m）' % (nm[:10], eD, sH, (R_ - L_) / 1000.0))
     members += heads + sills
-    log.append('まぐさ %d・窓台 %d' % (len(heads), len(sills)))
+    log.append('まぐさ %d・窓台 %d・開口の縦材 %d' % (len(heads), len(sills), len(jambs)))
 
-    # 7・8. 縦の材の位置：柱の面（受け材）・開口の両脇（縦材）・柱のあいだの格子（間柱）
-    verts = []          # (s, 幅, 種類)
-    for c_ in cols_s:
-        verts.append((c_, colW, '受け材'))
-    for a, b, o0, o1, nm in opens:
-        for s_ in (a - sW / 2.0, b + sW / 2.0):
-            if not near_col(s_, sW / 2.0):
-                verts.append((s_, sW, '縦材'))
+    # 7・8. 縦の材の位置：柱の面（受け材）・開口の両脇（縦材）・柱のあいだの格子（間柱、柱の芯から @455）
+    verts = [(c_, colW, '受け材') for c_ in cols_s] + [(x % W.L, sW, '縦材') for x in jambs]
     cs_ = sorted(cols_s)
     for i_, c0 in enumerate(cs_):
         c1 = cs_[i_ + 1] if i_ + 1 < len(cs_) else cs_[0] + W.L
-        x0, x1 = c0 + colW / 2.0, c1 - colW / 2.0          # 受け材の縁から縁
-        if x1 - x0 < 1.0:
+        e0, e1 = c0 + colW / 2.0, c1 - colW / 2.0              # 受け材の縁から縁
+        if e1 - e0 < 1.0:
             continue
         xs_ = []
-        x = x0 + sP
-        while x < x1 - 1.0:
+        x = c0 + sP                                           # 合板910の継ぎ目が柱の芯と455の倍数に来る
+        while x + sW / 2.0 < e1 - 100.0:
             xs_.append(x)
             x += sP
-        if xs_ and x1 - xs_[-1] < 150.0:
-            xs_[-1] = (xs_[-2] + x1) / 2.0 if len(xs_) >= 2 else (x0 + x1) / 2.0
+        last = xs_[-1] + sW / 2.0 if xs_ else e0
+        if e1 - last > 395.0:                                 # 最後の残りが広ければ真ん中に一本
+            xs_.append((last + e1) / 2.0)
         for x in xs_:
-            # 縦材のすぐそば（150 未満）には間柱を置かない（縦材が代わる）
-            if any(abs((x % W.L) - (v[0] % W.L)) < 150.0 for v in verts if v[2] == '縦材'):
-                continue
+            if any(abs(((x - j) + W.L / 2.0) % W.L - W.L / 2.0) < 200.0 for j in jambs):
+                continue                                      # 縦材のすぐそば（芯で200未満）は縦材が代わる
             verts.append((x % W.L, sW, '間柱'))
 
     ukezai, studs, bad = [], [], []
     built = []          # (s, 幅, 種類, [(z0, z1)])
+    def occ_v(s_, w_, kind):
+        if kind == '受け材':
+            # 柱の芯の上は光の筋（対の梁のあいだ）なので、梁の芯（芯から±170）でも見て、上の材を取る
+            u = {}
+            for d_ in (0.0, -170.0, 170.0):
+                for z0_, z1_ in occ(s_ + d_):
+                    u[(round(z0_), round(z1_))] = (z0_, z1_)
+            iv = sorted(u.values())
+            m_ = []
+            for z0_, z1_ in iv:
+                if m_ and z0_ <= m_[-1][1] + 0.6:
+                    m_[-1] = (m_[-1][0], max(m_[-1][1], z1_))
+                else:
+                    m_.append((z0_, z1_))
+            return m_
+        return occ(s_)
+    moved = []
+    for i_, (s_, w_, kind) in enumerate(list(verts)):
+        if kind == '受け材':
+            continue
+        top_ = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
+        oc_ = occ(s_)
+        if top_ is not None and oc_ and top_ - oc_[-1][1] > 200.0:
+            # 上に横の材が無い＝光の筋の中。梁の下へずらす
+            for d_ in (60.0, -60.0, 120.0, -120.0, 180.0, -180.0, 240.0, -240.0):
+                oc2 = occ(s_ + d_)
+                t2 = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_ + d_, eD / 2.0)))
+                if oc2 and t2 is not None and t2 - oc2[-1][1] <= 200.0:
+                    verts[i_] = ((s_ + d_) % W.L, w_, kind)
+                    moved.append('%s s%.0f→%.0f' % (kind, s_, s_ + d_))
+                    break
+    if moved:
+        log.append('光の筋から梁の下へずらした縦の材 %d：%s' % (len(moved), '・'.join(moved[:6])))
     for s_, w_, kind in verts:
         built.append((s_ % W.L, w_, kind, []))
-        oc = occ(s_)
+        oc = occ_v(s_, w_, kind)
         ops = open_at(s_) if kind != '縦材' else []
         top = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
         # 横の材のあいだ（空き）
@@ -455,6 +523,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 continue                    # その高さに壁の無い所（大きな開口・帯など）
             if any(a < (s0 + s1) / 2.0 < b and o0 <= zc <= o1 for a, b, o0, o1, nm in opens):
                 continue
+            if k0 == '受け材' and k1 == '受け材':
+                continue                    # 角の柱の二つの面
+            if any(z0_ <= zc <= z1_ for z0_, z1_ in occ((s0 + s1) / 2.0)):
+                continue                    # その高さは横の材（窓台など）で埋まっている
             if clear > 400.0:
                 wide.append('z%.0f s%.0f〜%.0f（%s〜%s）：内のり %.0f' % (zc, s0, s1, k0, k1, clear))
             if clear < 100.0:
