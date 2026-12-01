@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+#! python 3
+VERSION = 'run 2026-12-01 11:45'     # 版（直すたびに、そのときの時刻に）
+"""
+部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
+
+この gh/ の部品（kabe・yane・kakou・tenjo・naiheki・yanesou・kabeji・kiso・yuka）を、前の Grasshopper の
+キャンバスと同じつなぎ方で順に走らせ、出力を bake.py の MAP のレイヤーに焼き付ける。
+上流（屋根の面など）を直したら、下流も一緒に作り直す。焼き付けるレイヤーの物は先に消す。保存はしない。
+
+Rhino の中で（Claude は RhinoのMCP接続の run_python で）：
+    exec(open('<この gh/>/run.py', encoding='utf-8').read())
+    print(bake_parts(['kakou', 'tenjo']))        # 焼き付ける部品の名前。上流は自動で走る
+    r = build(['yane'])                          # 焼き付けずに出力だけ欲しいとき：r['yane']['roof'] など
+
+部品の入力の値（前のキャンバスのスライダーとパネルの値）は下の INPUT。実験で変える値ではないので、ここで直す。
+"""
+import io
+import os
+import Rhino
+import Rhino.Geometry as rg
+
+HERE = '/Users/kida/Developer/atelier/kadai/kako/gh'
+K = '\n'.join(str(k) for k in range(8, 19))      # 架構 k8〜k18
+SITE_LAYER = '基準線::z=0::敷地の境'              # kabe の site（敷地の境の曲線）
+INPUT = dict(
+    kabe=dict(R=2000.0, RC=5000.0),             # 角の半径（壁の内の面）・西の曲がり（ユーザー 11-29）
+    yane=dict(plan='A'),
+    kakou=dict(eHead=140.0),                     # 東の頭のずらし（ユーザー 11-29）
+)
+# 部品ごとの上流（前のキャンバスのつなぎ方）
+NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],
+            naiheki=['yane', 'kakou'], yanesou=['kabe', 'yane'],
+            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe', 'naiheki'], yuka=['kabe', 'kiso', 'naiheki'])
+
+
+def _flat(*vals):
+    out = []
+    for v in vals:
+        if v is None:
+            continue
+        if isinstance(v, (list, tuple)):
+            out += _flat(*v)
+        else:
+            out.append(v)
+    return out
+
+
+def _site():
+    doc = Rhino.RhinoDoc.ActiveDoc
+    li = doc.Layers.FindByFullPath(SITE_LAYER, -1)
+    if li < 0:
+        raise ValueError('レイヤー %s が無い' % SITE_LAYER)
+    cs = [o.Geometry for o in doc.Objects.FindByLayer(doc.Layers[li]) or [] if isinstance(o.Geometry, rg.Curve)]
+    if len(cs) != 1:
+        raise ValueError('%s に曲線が %d 本（1本のはず）' % (SITE_LAYER, len(cs)))
+    return cs[0]
+
+
+def part(name, **inp):
+    """部品 name.py を、inp を入力にして走らせ、走ったあとの名前の表（出力を含む）を返す"""
+    g = {'__name__': '__part__'}
+    g.update(INPUT.get(name, {}))
+    g.update(inp)
+    src = io.open(os.path.join(HERE, name + '.py'), encoding='utf-8').read()
+    exec(compile(src, name + '.py', 'exec'), g)
+    return g
+
+
+def _inputs(name, r):
+    kb = r.get('kabe', {})
+    if name == 'kabe':
+        return dict(site=_site(), k=K)
+    if name == 'yane':
+        return dict(k=K, eave=kb['eaveA'], outline=kb['roofB'])
+    if name == 'kakou':
+        return dict(k=K, west=kb['inner'], roof=r['yane']['roof'], eave=kb['roofB'])
+    if name == 'tenjo':
+        return dict(roof=r['yane']['roof'], inner=kb['inner'], k=K)
+    ka = r.get('kakou', {})
+    obst = _flat(ka.get('plates'), ka.get('floors'), ka.get('girders'), ka.get('cols'))
+    if name == 'naiheki':
+        return dict(roof=r['yane']['roof'], obst=obst)
+    if name == 'yanesou':
+        return dict(roof=r['yane']['roof'], outer=kb['outer'], outline=kb['roofB'], k=K)
+    if name == 'kabeji':
+        te = r['tenjo']
+        return dict(inner=kb['inner'], roof=r['yane']['roof'], obst=obst + _flat(te.get('ply'), te.get('edge')),
+                    table=ka.get('table'), k=K)
+    if name == 'kiso':
+        return dict(inner=kb['inner'], k=K, wl=r['naiheki'].get('lines'))
+    if name == 'yuka':
+        ki = r['kiso']
+        return dict(inner=kb['inner'], lines=ki.get('lines'), pads=ki.get('pads'), wl=r['naiheki'].get('lines'))
+    raise ValueError('部品の名前が分からない：%s' % name)
+
+
+def build(names):
+    """names とその上流を順に走らせる。返す：{部品の名前: 名前の表}。部品の log の1行目（版）と問題も見る"""
+    order = []
+
+    def add(n):
+        for u in NEED[n]:
+            add(u)
+        if n not in order:
+            order.append(n)
+    for n in names:
+        add(n)
+    r = {}
+    for n in order:
+        g = part(n, **_inputs(n, r))
+        r[n] = g
+        lg = str(g.get('log', ''))
+        if 'エラー' in lg or '見えない' in lg or 'できない' in lg:
+            raise RuntimeError('%s が止まった：\n%s' % (n, lg))
+    return r
+
+
+def bake_parts(names, root='claude::モデル'):
+    """names の部品の出力を、bake.py の MAP のレイヤーに焼き付ける（前の物は消す）。返す：log の行"""
+    b = {'__name__': '__bake__'}
+    exec(compile(io.open(os.path.join(HERE, 'bake.py'), encoding='utf-8').read(), 'bake.py', 'exec'), b)
+    r = build(names)
+    doc = Rhino.RhinoDoc.ActiveDoc
+    log = [VERSION] + [str(r[n].get('log', '')).split('\n')[0] for n in r]
+    for comp, out, lay, mat in b['MAP']:
+        if comp not in names:
+            continue
+        li = b['layer_index'](doc, root + '::' + lay)
+        L = doc.Layers[li]
+        L.RenderMaterialIndex = b['material_index'](doc, mat)
+        L.Color = __import__('System').Drawing.Color.FromArgb(*b['MAT'][mat][0])
+        doc.Layers.Modify(L, li, True)
+        for o in doc.Objects.FindByLayer(L) or []:
+            doc.Objects.Delete(o, True)
+        at = Rhino.DocObjects.ObjectAttributes()
+        at.LayerIndex = li
+        n = 0
+        for v in _flat(r[comp].get(out)):
+            v = getattr(v, 'Value', v)
+            if isinstance(v, rg.Brep):
+                doc.Objects.AddBrep(v, at)
+                n += 1
+            elif isinstance(v, rg.Extrusion):
+                doc.Objects.AddExtrusion(v, at)
+                n += 1
+        log.append('%s：%d（%s）' % (lay, n, mat))
+    doc.Views.Redraw()
+    return log
