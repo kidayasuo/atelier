@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yuka 2026-12-01 13:25'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yuka 2026-12-01 13:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「床」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
 1階の床（kettei.md、ユーザー 11-29：大引と床束）：
   ・大引 oW×oH：架構の線に直角（南北）に、架構のあいだを地中梁から地中梁へ渡す（ユーザー 12-01：直角に。前は架構の線に
     平行で、荷重が全部床束へ下りていた）。間隔は oP（910）以下。機械的な割りにせず、両端が確実に支えに載る所だけに置く
-    （ユーザー 12-01）：両端が支えに載る所のうち、いちばん東といちばん西に置き、そのあいだを910以内で等しく割って、
-    割りの所にいちばん近い置ける所へ（前は東から「910以内でいちばん遠い所」を順に取り、西の端で2本が隣り合った）。
+    （ユーザー 12-01）：全スパンで910の格子（東の柱の芯 s＝0 から）にそろえ、端の1〜2本だけで調整する（ユーザー 12-01：
+    合板910×1820の継ぎ目が大引に載り、隣のスパンの大引と地中梁の上で突き合わせになる）。格子の所に置けなければ
+    （柱の台・浅い角度）、いちばん近い置ける所へ（oShift 以内）。東と西の端は、格子の最後の大引から置ける端まで
+    oEdge（300）を超えて残れば、置ける端に1本足す（隣とは oEdge 以上あくので隣り合わない）。
     長さ oMin（600）未満の大引は置かない（架構の線と斜めの壁のあいだの切れ端）
     支え＝地中梁（架構の線の上）か、外周の立ち上がりの内に足す大引受け（下）。柱の台に当たる所・壁に浅い角度で
     当たる所・立ち上がりにめり込む所（大引の幅の両側の線で見る）は置かない
@@ -45,7 +47,7 @@ TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
 R_ECOL = RW + 1200.0
 TOL = 0.1
-DEF = dict(oW=105.0, oH=105.0, oP=910.0, oMin=600.0, tW=60.0, tMin=1500.0, ukeW=120.0, ukeGap=2500.0, ukeExt=200.0, zTop=-600.0, zBeam=-148.0,
+DEF = dict(oW=105.0, oH=105.0, oP=910.0, oMin=600.0, oShift=400.0, oEdge=300.0, tW=60.0, tMin=1500.0, ukeW=120.0, ukeGap=2500.0, ukeExt=200.0, zTop=-600.0, zBeam=-148.0,
            jW=105.0, jH=150.0, jP=910.0, zF=3170.0, sE2=1300.0, bOut=250.0)
 K_FLOOR = (8.0, 12.0)
 T_PLY1, T_FIN1 = 28.0, 15.0     # 1階の合板 t28（ユーザー 12-01：着地や走ったときの安心感）
@@ -235,26 +237,29 @@ def run(inner, L2, pad_breps, wl, P_):
             s_ += step
         if not cand:
             continue
-        # いちばん東といちばん西に置き、あいだを oP 以内で等しく割る。割りの所にいちばん近い置ける所を取る
-        s0_, s1_ = cand[0][0], cand[-1][0]
-        chosen = None
-        n_ = max(1, int(math.ceil((s1_ - s0_) / P_['oP'] - 1e-9)))
-        for n2 in range(n_, n_ + 8):
-            pick = [cand[0]]
-            for j in range(1, n2):
-                tgt = s0_ + (s1_ - s0_) * j / float(n2)
-                c_ = min(cand, key=lambda c: abs(c[0] - tgt))
-                if c_[0] > pick[-1][0] + 1e-6:
-                    pick.append(c_)
-            if cand[-1][0] > pick[-1][0] + 1e-6:
-                pick.append(cand[-1])
-            gaps = [pick[i + 1][0] - pick[i][0] for i in range(len(pick) - 1)]
-            if not gaps or max(gaps) <= P_['oP'] + 1e-6:
-                chosen = pick
-                break
-        if chosen is None:
-            chosen = pick
-            log.append('大引：k%d〜%d で 910 以内に割れない（いちばん広い %.0f）' % (k_, k_ + 1, max(gaps)))
+        # 910 の格子（s＝0 から）にそろえる。置けない格子の所は、いちばん近い置ける所へ（oShift 以内）
+        lo_, hi_ = cand[0][0], cand[-1][0]
+        chosen = []
+        g_ = math.ceil((lo_ - P_['oShift']) / P_['oP']) * P_['oP']
+        while g_ <= hi_ + P_['oShift']:
+            near = [c for c in cand if abs(c[0] - g_) <= P_['oShift']]
+            if near:
+                c_ = min(near, key=lambda c: abs(c[0] - g_))
+                if not chosen or c_[0] - chosen[-1][0] >= P_['oEdge']:
+                    chosen.append(c_)
+                    if abs(c_[0] - g_) > 1.0:
+                        log.append('大引：k%d〜%d の格子 s%.0f は置けず、s%.0f へ' % (k_, k_ + 1, g_, c_[0]))
+            g_ += P_['oP']
+        if not chosen:
+            chosen = [cand[0]]
+        # 端の調整：置ける端まで oEdge を超えて残れば、端に1本足す
+        if chosen[0][0] - lo_ > P_['oEdge']:
+            chosen.insert(0, cand[0])
+        if hi_ - chosen[-1][0] > P_['oEdge']:
+            chosen.append(cand[-1])
+        gaps = [chosen[i + 1][0] - chosen[i][0] for i in range(len(chosen) - 1)]
+        if gaps and max(gaps) > P_['oP'] + 1.0:
+            log.append('大引：k%d〜%d で間隔が %.0f（910 を超える）' % (k_, k_ + 1, max(gaps)))
         for s_, pcs in chosen:
             a, b = P(k_, s_), P(k_ + 1, s_)
             for t0, t1, e0, e1 in pcs:
