@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-01 12:05'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-01 12:40'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -31,7 +31,8 @@ INPUT = dict(
 # 部品ごとの上流（前のキャンバスのつなぎ方）
 NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],
             naiheki=['yane', 'kakou'], yanesou=['kabe', 'yane'],
-            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe', 'naiheki'], yuka=['kabe', 'kiso', 'naiheki'])
+            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe'], yuka=['kabe', 'kiso'])
+# 内の耐力壁（naiheki、階段の箱）はやめた（ユーザー 12-01：階段室は耐力にしない、11-30のエスキス）。基礎と床はその壁の線を使わない
 
 
 # 新しい部品の焼き付け先（bake.py の MAP に足すもの）
@@ -92,10 +93,10 @@ def _inputs(name, r):
         return dict(inner=kb['inner'], roof=r['yane']['roof'], obst=obst + _flat(te.get('ply'), te.get('edge')),
                     table=ka.get('table'), k=K)
     if name == 'kiso':
-        return dict(inner=kb['inner'], k=K, wl=r['naiheki'].get('lines'))
+        return dict(inner=kb['inner'], k=K, wl=None)
     if name == 'yuka':
         ki = r['kiso']
-        return dict(inner=kb['inner'], lines=ki.get('lines'), pads=ki.get('pads'), wl=r['naiheki'].get('lines'))
+        return dict(inner=kb['inner'], lines=ki.get('lines'), pads=ki.get('pads'), wl=None)
     raise ValueError('部品の名前が分からない：%s' % name)
 
 

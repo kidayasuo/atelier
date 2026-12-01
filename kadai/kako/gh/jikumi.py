@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 12:12'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -22,7 +22,7 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=60.0)      # 土台の奥行き（壁の下地の層）・高さ（11-29 の「一番下の胴縁」と同じ、仮）
+DEF = dict(eD=100.0, dH=105.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
