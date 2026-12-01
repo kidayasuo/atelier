@@ -21,13 +21,14 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-12-01 16:05'
+VERSION = 'laser_kako 2026-12-01 16:45'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
 FOOT = 450 * S             # 柱を FL から下へ延ばす長さ（立ち上がり：底板の上面 GL−150 → FL＝GL+300）
 GAP = 1.2                  # 部品どうしのあき（切る線と切る線のあいだ）
 MARGIN_SHEET = 4.0         # 板の縁からのあき
+COL_MARGIN, COL_GAP = 1.5, 0.8   # 柱のメープルの板：縁からのあきと部品のあき（12-01、ユーザー：端まで使う。メープルが足りない）
 PIN_D = 2.0                # 位置合わせのピン（真鍮の丸棒 φ2）。穴は描くとき 0.2 小さく
 KETA = (3.6, 5.2)          # 楕円の桁（実物 180×260 の 1/50）
 GIRDER_CLR = 0.2           # 桁の穴＝桁＋0.2（実物の穴＋10 の 1/50）。試し切りで決める
@@ -261,7 +262,7 @@ def fit_label(txt, region, hs=(3.0, 2.7, 2.4, 2.1, 1.8, 1.6, 1.4), inset=0.5):
     return None
 
 
-def raster_nest(items, W, H, res=0.25, gap=GAP, margin=MARGIN_SHEET, rots=(90, 270), keepout=None):
+def raster_nest(items, W, H, res=0.25, gap=GAP, margin=MARGIN_SHEET, rots=(90, 270), keepout=None, xfirst=False):
     """FFT の畳み込みで、下から詰める（items は優先の順。各々 (key, geom)）"""
     from numpy.fft import rfft2, irfft2
     from matplotlib.path import Path
@@ -298,9 +299,9 @@ def raster_nest(items, W, H, res=0.25, gap=GAP, margin=MARGIN_SHEET, rots=(90, 2
             idx = np.argwhere(valid)
             if len(idx) == 0:
                 continue
-            k = np.lexsort((idx[:, 1], idx[:, 0]))[0]
+            k = (np.lexsort((idx[:, 0], idx[:, 1])) if xfirst else np.lexsort((idx[:, 1], idx[:, 0])))[0]
             i, j = idx[k]
-            if best is None or (i, j) < best[0]:
+            if best is None or ((j, i) < (best[0][1], best[0][0]) if xfirst else (i, j) < best[0]):
                 best = ((i, j), r, mask, x0, y0)
         if best is None:
             fail.append(key)
@@ -358,11 +359,11 @@ def test_sheets():
 LAYERS6 = ['1_外の層_下（裏返す）', '2_芯', '3_芯', '4_芯', '5_芯', '6_外の層_上']
 
 
-def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1回目', keys=None):
+def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1回目', keys=None, spacer_keys=None):
     """6枚の板（1枚目は裏返して一番下）。どの板も同じ位置に部品とピン穴。1台のレーザーの台に6枚を並べて一度に切る"""
     pin_y = sheetH / 2
-    pins = [Point(MARGIN_SHEET + 2.5, pin_y), Point(sheetW - MARGIN_SHEET - 2.5, pin_y)]
-    keep = unary_union([p.buffer(PIN_D / 2 + 1.0) for p in pins])
+    pins = [Point(COL_MARGIN + 2.0, pin_y), Point(sheetW - COL_MARGIN - 2.0, pin_y)]
+    keep = unary_union([p.buffer(PIN_D / 2 + 0.8) for p in pins])
     # 優先：北西（k15〜k18）→ 北から
     order = sorted(cols, key=lambda c: (-c['k'], POS.index(c['pos'])))
     if keys is not None:
@@ -372,11 +373,14 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
     for c in order:
         fp = unary_union([c['core']] + c['top'] + c['bot']).buffer(KERF / 2)
         fps.append(((c['k'], c['pos']), fp))
-    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep)
-    # 詰め木は、柱を置いた残りに
-    if keys is None or batch_name == '1回目':
-        occ = unary_union([tf(fp, t[k]).buffer(GAP / 2) for k, fp in fps if k in t] + [keep])
-        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90))
+    # 12-01（ユーザー）：メープルは M 6枚＋追加 2枚（195 に 3つ切り×2）しか無い。板の端まで使う（縁 1.5、あき 0.8）、左から詰める
+    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=COL_MARGIN, xfirst=True)
+    # 詰め木は、柱を置いた残りに（1回目に入らない分は 2回目に）
+    if spacer_keys is not None:
+        extra = [(n, g) for n, g in extra if n in spacer_keys]
+    if keys is None or spacer_keys is not None:
+        occ = unary_union([tf(fp, t[k]).buffer(COL_GAP / 2) for k, fp in fps if k in t] + [keep])
+        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=COL_MARGIN)
     else:
         t2, fail2 = {}, []
     done = [c for c in order if (c['k'], c['pos']) in t]
@@ -578,11 +582,10 @@ if __name__ == '__main__':
     done, fail, t2, f2 = column_sheets(cols, beams, floors)
     print('柱 1回目', len(done), 'はみ出し', fail, '詰め木', len(t2), f2)
     if fail:
-        # 2回目の板の長さ：190（Mの板1枚から3枚）で足りなければ 285（1枚から2枚）。k8 に柱を2本足した（11-29）
-        for w2 in (190.0, 285.0):
-            d2, fl2, _, _ = column_sheets(cols, beams, floors, sheetW=w2, batch_name='2回目', keys=set(fail))
-            if not fl2:
-                break
+        # 2回目：追加の M 2枚を 3つに切る（585÷3＝195、鋸の分を引いて 193）。12-01、ユーザー：追加注文は 2枚
+        w2 = 193.0
+        d2, fl2, t22, f22 = column_sheets(cols, beams, floors, sheetW=w2, batch_name='2回目', keys=set(fail), spacer_keys=set(f2))
+        print('詰め木 2回目', len(t22), f22)
         print('柱 2回目', len(d2), '板', w2, fl2)
     t, f = beam_sheet(beams, floors, cols)
     print('梁', len(t), 'はみ出し', f)
