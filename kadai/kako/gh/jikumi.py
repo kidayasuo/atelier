@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 23:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 23:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -359,9 +359,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     for x in jambs:
         ce = col_edge(x)
         if ce is not None:
-            if ce[0] - sW / 2.0 - 1.0 <= x <= ce[1] + sW / 2.0 + 1.0:
-                continue                                # 受け材と重なる：受け材が縦材を兼ねる
-            x = ce[0] - sW / 2.0 if x < ce[0] else ce[1] + sW / 2.0   # 受け材に接して
+            clear = (ce[0] - (x + sW / 2.0)) if x < ce[0] else ((x - sW / 2.0) - ce[1])
+            if clear < 150.0:
+                continue                                # 受け材の近く：受け材が縦材を兼ね、まぐさ・窓台は受け材まで延ばす
         j2.append(x)
     jambs = sorted(set(round(x, 1) for x in j2))
 
@@ -426,9 +426,36 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if e1 - last > 395.0:                                 # 最後の残りが広ければ真ん中に一本
             xs_.append((last + e1) / 2.0)
         for x in xs_:
-            if any(abs(((x - j) + W.L / 2.0) % W.L - W.L / 2.0) < 200.0 for j in jambs):
-                continue                                      # 縦材のすぐそば（芯で200未満）は縦材が代わる
             verts.append((x % W.L, sW, '間柱'))
+
+    def tidy(vs):
+        """間柱を整える：ほかの縦の材と内のり100未満なら除き、内のり395を超える所には真ん中に足す"""
+        def dist(a_, b_):
+            return ((b_ - a_) % W.L)
+        for _ in range(4):
+            vs = sorted(vs, key=lambda v: v[0])
+            keep = []
+            for v in vs:
+                if v[2] == '間柱' and any(o is not v and o[2] != '間柱' and
+                                         min(dist(v[0], o[0]), dist(o[0], v[0])) - (v[1] + o[1]) / 2.0 < 100.0 for o in vs):
+                    continue
+                if v[2] == '間柱' and keep and keep[-1][2] == '間柱' and dist(keep[-1][0], v[0]) - sW < 100.0:
+                    continue
+                keep.append(v)
+            vs = keep
+            add = []
+            for i__, v in enumerate(vs):
+                w2 = vs[(i__ + 1) % len(vs)]
+                clear = dist(v[0], w2[0]) - (v[1] + w2[1]) / 2.0
+                if clear > 395.0 and clear < 3000.0 and not (v[2] == '受け材' and w2[2] == '受け材'):
+                    n_ = int(clear // 395.0)
+                    for m_ in range(1, n_ + 1):
+                        add.append(((v[0] + v[1] / 2.0 + clear * m_ / (n_ + 1)) % W.L, sW, '間柱'))
+            if not add:
+                break
+            vs = vs + add
+        return vs
+    verts = tidy(verts)
 
     ukezai, studs, bad = [], [], []
     built = []          # (s, 幅, 種類, [(z0, z1)])
@@ -465,6 +492,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     break
     if moved:
         log.append('光の筋から梁の下へずらした縦の材 %d：%s' % (len(moved), '・'.join(moved[:6])))
+        # ずらした先で近すぎる間柱を除く（足し直しはしない：光の筋の所は合板が梁から梁へ渡る）
+        vs2 = sorted(verts, key=lambda v: v[0])
+        keep = []
+        for v in vs2:
+            if v[2] == '間柱' and keep and ((v[0] - keep[-1][0]) % W.L) - (v[1] + keep[-1][1]) / 2.0 < 100.0:
+                continue
+            keep.append(v)
+        verts = keep
     for s_, w_, kind in verts:
         built.append((s_ % W.L, w_, kind, []))
         oc = occ_v(s_, w_, kind)
