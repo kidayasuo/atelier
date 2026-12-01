@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 14:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 14:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -25,7 +25,7 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -166,18 +166,30 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
 
     def in_open(s_):
         return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
+    def hit(i, za, zb):
+        """S[i] の所で、壁の層（奥行き eD）の za〜zb に架構の部材が入っているか。点が立体の内にあるかで見る
+        （鉛直の線と立体の交わりを二つずつ組む blocked_at は、面に触れるだけの所で組がずれ、無い所を切っていた、12-01）"""
+        for off in (10.0, eD / 2.0, eD - 10.0):
+            q = W.at(S[i], off)
+            for zz in (za + 10.0, (za + zb) / 2.0, zb - 10.0):
+                pt = rg.Point3d(q.X, q.Y, zz)
+                for b_, bb_ in zip(obst, boxes):
+                    if bb_.Contains(pt) and b_.IsPointInside(pt, TOL, False):
+                        return True
+        return False
+    TOL = KB['TOL']
     dosa, why = [], {'開口': 0, '部材': 0}
     ok = []
     for i in range(n_s):
         g_ = in_gable(S[i])
         op_ = in_open(S[i])
-        bl_ = KB['overlaps'](blk[i], z0, z1)
+        bl_ = (not g_ and not op_ and KB['overlaps'](blk[i], z0, z1) and hit(i, z0, z1))
         if not g_ and op_:
             why['開口'] += 1
         if not g_ and not op_ and bl_:
             why['部材'] += 1
         ok.append(not g_ and not op_ and not bl_)
-    rd = runs(ok)
+    rd = [r_ for r_ in runs(ok) if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
     for s0, s1 in rd:
         b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
         if b:
