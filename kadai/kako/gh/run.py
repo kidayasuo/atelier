@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-01 12:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-01 14:50'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -140,15 +140,21 @@ def bake_parts(names, root='claude::モデル'):
             doc.Objects.Delete(o, True)
         at = Rhino.DocObjects.ObjectAttributes()
         at.LayerIndex = li
-        n = 0
+        n = bad = 0
+        import System
         for v in _flat(r[comp].get(out)):
             v = getattr(v, 'Value', v)
+            g_ = System.Guid.Empty
             if isinstance(v, rg.Brep):
-                doc.Objects.AddBrep(v, at)
-                n += 1
+                g_ = doc.Objects.AddBrep(v, at)
             elif isinstance(v, rg.Extrusion):
-                doc.Objects.AddExtrusion(v, at)
+                g_ = doc.Objects.AddExtrusion(v, at)
+            else:
+                continue
+            if g_ == System.Guid.Empty:
+                bad += 1                       # 不正な立体は Rhino が受け取らない（数えていたのに置かれていなかった、12-01）
+            else:
                 n += 1
-        log.append('%s：%d（%s）' % (lay, n, mat))
+        log.append('%s：%d（%s）%s' % (lay, n, mat, '　置けなかった %d' % bad if bad else ''))
     doc.Views.Redraw()
     return log
