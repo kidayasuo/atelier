@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yane 2026-11-30 12:51'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yane 2026-12-01 09:12'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 屋根（Rhino 8 Mac、Grasshopper の Python 3 スクリプト部品）。
 
@@ -28,8 +28,11 @@ VERSION = 'yane 2026-11-30 12:51'     # 版（直すたびに、そのときの�
       bandK（案1・案2の基準の勾配を取る架構。無ければいちばんゆるい架構）
       sub（A案で、架構のあいだに足す放射の線の割り、既定 6。1 で前の形＝架構のあいだごとの双一次の面）：
           足す線も東の縁 zE から軒先の線 zW へ引く（kettei.md 11-18「試す」、11-30 に入れた）。軒先の線が曲がる所
-          （スパン15・丸い角）でも軒が水平になり、面は軒の膨らみへなめらかに持ち上がる。架構の線（梁の上端）は変わらない。
+          （スパン15）でも軒が水平になり、面は軒の膨らみへなめらかに持ち上がる。架構の線（梁の上端）は変わらない。
           出力 lines と table は架構の線だけ
+      南北の端の架構より外（妻の軒の出・丸い角）は、端の架構の勾配のまま延ばす（12-01、ユーザー：軒の面は屋根の面の
+          自然な延長に。前は外の線も軒先の線の延長まで引いていたので、北西では軒先の線が東の縁に近づき、k18の外で
+          勾配が26.8°→38.9°に急になって反り上がって見えた）
 出力  roof（屋根の面、Brep）・lines（架構ごとの線）・table（架構ごとの数、CSV の文字）・log
       bandSrf（帯の面、Brep）・bandEdge（帯の下の縁＝スリットの線、Curve）
 
@@ -266,6 +269,20 @@ def run():
         f['turn'] = d
     hs, note = plan_heights(plan, fr, zE, zW, kRef, kB, slope)
     log.append(note)
+    # 南北の端の架構より外は、端の架構の勾配のまま（12-01）。長さは端の架構の長さ＋MARGIN（輪郭より大きく）
+    real_ = [(f, h) for f, h in zip(fr, hs) if not f.get('ext')]
+    endS = (real_[0][0]['L'], (real_[0][1][0] - real_[0][1][1]) / real_[0][0]['L'])
+    endN = (real_[-1][0]['L'], (real_[-1][1][0] - real_[-1][1][1]) / real_[-1][0]['L'])
+
+    def _out_line(kq, a_):
+        """端の架構より外の放射の線（東の縁 a_ から端の架構の勾配で）。外でなければ None"""
+        if outline is None or ks[0] <= kq <= ks[-1]:
+            return None
+        Le, ie = endS if kq < ks[0] else endN
+        th_ = theta(kq)
+        E_ = rg.Point3d(CX + rE * math.cos(th_), CY + rE * math.sin(th_), a_)
+        Lr = Le + MARGIN
+        return rg.LineCurve(E_, rg.Point3d(E_.X + Lr * math.cos(th_), E_.Y + Lr * math.sin(th_), a_ - ie * Lr)), ie
     band = _in('band')
     band = str(_raw(band)).strip() if band is not None else None
     if band is not None and band not in ('0', '1', '2'):
@@ -292,6 +309,10 @@ def run():
             # 軒先の外へ MARGIN だけ同じ勾配で延ばす（輪郭と面の縁が重ならないように。軒の高さは軒先の線の所で変わらない）
             r_ = (f['L'] + MARGIN) / f['L']
             pW = rg.Point3d(pE.X + (pW.X - pE.X) * r_, pE.Y + (pW.Y - pE.Y) * r_, a + (b - a) * r_)
+        ol_ = _out_line(f['k'], a)
+        if ol_ is not None:
+            pW = ol_[0].PointAtEnd
+            b = a - ol_[1] * f['L']          # table には軒先の線の所の高さ（端の架構の勾配で）
         row = '%.3f,%.0f,%.0f,%.0f,%.3f,%.2f' % (f['k'], f['L'], a, b, math.degrees(math.atan((a - b) / f['L'])), f['turn'])
         if band:
             bs, bz, bw = band_point(f['L'], a, b, band, bW, sr)
@@ -321,6 +342,11 @@ def run():
             k0, k1 = f['k'], fr[i_ + 1]['k']
             for m_ in range(1, sub):
                 kq_ = k0 + (k1 - k0) * m_ / float(sub)
+                ol_ = _out_line(kq_, zE)
+                if ol_ is not None:
+                    llines.append(ol_[0])
+                    n_add += 1
+                    continue
                 E_, hit_ = _eave_hit(flat, theta(kq_), rE)
                 if hit_ is None:
                     continue
