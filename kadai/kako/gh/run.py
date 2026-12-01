@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-01 11:45'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-01 12:05'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -31,7 +31,11 @@ INPUT = dict(
 # 部品ごとの上流（前のキャンバスのつなぎ方）
 NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],
             naiheki=['yane', 'kakou'], yanesou=['kabe', 'yane'],
-            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe', 'naiheki'], yuka=['kabe', 'kiso', 'naiheki'])
+            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe', 'naiheki'], yuka=['kabe', 'kiso', 'naiheki'])
+
+
+# 新しい部品の焼き付け先（bake.py の MAP に足すもの）
+MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉')]
 
 
 def _flat(*vals):
@@ -59,7 +63,7 @@ def _site():
 
 def part(name, **inp):
     """部品 name.py を、inp を入力にして走らせ、走ったあとの名前の表（出力を含む）を返す"""
-    g = {'__name__': '__part__'}
+    g = {'__name__': '__part__', 'HERE': HERE}
     g.update(INPUT.get(name, {}))
     g.update(inp)
     src = io.open(os.path.join(HERE, name + '.py'), encoding='utf-8').read()
@@ -83,7 +87,7 @@ def _inputs(name, r):
         return dict(roof=r['yane']['roof'], obst=obst)
     if name == 'yanesou':
         return dict(roof=r['yane']['roof'], outer=kb['outer'], outline=kb['roofB'], k=K)
-    if name == 'kabeji':
+    if name in ('kabeji', 'jikumi'):
         te = r['tenjo']
         return dict(inner=kb['inner'], roof=r['yane']['roof'], obst=obst + _flat(te.get('ply'), te.get('edge')),
                     table=ka.get('table'), k=K)
@@ -123,7 +127,7 @@ def bake_parts(names, root='claude::モデル'):
     r = build(names)
     doc = Rhino.RhinoDoc.ActiveDoc
     log = [VERSION] + [str(r[n].get('log', '')).split('\n')[0] for n in r]
-    for comp, out, lay, mat in b['MAP']:
+    for comp, out, lay, mat in b['MAP'] + MAP_NEW:
         if comp not in names:
             continue
         li = b['layer_index'](doc, root + '::' + lay)
