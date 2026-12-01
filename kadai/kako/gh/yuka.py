@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yuka 2026-11-30 12:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yuka 2026-12-01 12:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「床」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
 1階の床（kettei.md、ユーザー 11-29：大引と床束）：
-  ・大引 oW×oH：架構の線に平行（東西）に、架構の線の上（地中梁の上）と、架構のあいだを4等分した所。
-    地中梁（架構の線、上端−120）・柱の台・内の耐力壁の下の地中梁の所では切る
-  ・床束 tW 角：架構のあいだの大引の下に tP ごと、底板の上面（zTop）から大引の下まで
+  ・大引 oW×oH：架構の線に直角（南北）に、架構のあいだを地中梁から地中梁へ渡す。東から oP（910）おき
+    （ユーザー 12-01：直角に。前は架構の線に平行で、荷重が全部床束へ下りていた）。両端は地中梁の上に載る
+    （地中梁の上端は FL−仕上げ−合板−大引＝−129、ユーザー 12-01：地中梁の上端を下げる）。柱の台の所では切る
+  ・床束 tW 角：大引のスパンの真ん中に1本、底板の上面（zTop）から大引の下まで（長さ tMin 未満の大引には立てない）
   ・構造用合板 t24・仕上げ t15：立ち上がりの内の面の内、柱の台と内の壁の下の地中梁を除く。上面 FL
-  ・力の道：床→合板→大引→床束→底板（架構の線の上は地中梁）
+  ・力の道：床→合板→大引→地中梁（両端）と床束（真ん中）→底板
 2階の床（ユーザー 11-29：会議室と休憩室、大人だけ）：
   ・小梁 jW×jH @jP：架構のあいだ（k8〜k12）を、対の梁の外の面から外の面へ南北に渡す。上端は床梁の上端 zF（3170）
   ・壁ぎわの縁の材 jW×jH：西の壁の内の面に沿って、梁の側面から梁の側面へ（小梁の端と合板の縁を受ける）
@@ -19,7 +20,7 @@ VERSION = 'yuka 2026-11-30 12:50'     # 版（直すたびに、そのときの�
 
 入力  inner（Crv、kabe の inner）・lines（Crv、List、kiso の lines：外の面・内の面）・pads（Brep、List、kiso の pads）・
       wl（Crv、List、naiheki の lines）
-      oW・oH（大引、90・90）・tW・tP（床束、60・910）・zTop（底板の上面、−600）・zBeam（地中梁の上端、−120）
+      oW・oH・oP（大引、90・90・910）・tW・tMin（床束、60・1500）・zTop（底板の上面、−600）・zBeam（地中梁の上端、−120）
       jW・jH・jP（小梁、105・150・910）・zF（3170）・sE2（1300）・bOut（250）
 出力  out（使わない）・ohbiki（大引）・tsuka（床束）・ply1・fin1（1階の合板・仕上げ）・joists（小梁と縁の材）・
       ply2・fin2（2階の合板・仕上げ）・log
@@ -37,7 +38,7 @@ TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
 R_ECOL = RW + 1200.0
 TOL = 0.1
-DEF = dict(oW=90.0, oH=90.0, tW=60.0, tP=910.0, zTop=-600.0, zBeam=-120.0,
+DEF = dict(oW=90.0, oH=90.0, oP=910.0, tW=60.0, tMin=1500.0, zTop=-600.0, zBeam=-129.0,
            jW=105.0, jH=150.0, jP=910.0, zF=3170.0, sE2=1300.0, bOut=250.0)
 K_FLOOR = (8.0, 12.0)
 T_PLY1, T_FIN1 = 24.0, 15.0
@@ -137,28 +138,26 @@ def run(inner, L2, pad_breps, wl, P_):
     zo0 = zo1 - P_['oH']
     ks = [x for x in range(8, 19)]
     n_o = n_t = 0
-    for i, k_ in enumerate(ks):
-        fr = [0.0] if k_ == ks[-1] else [0.0, 0.25, 0.5, 0.75]
-        for f in fr:
-            kk = k_ + f
-            ln = rg.LineCurve(P(kk, -3000), P(kk, 20000))
-            on_beam = (f == 0.0)
+    for k_ in ks[:-1]:
+        # 架構 k と k+1 のあいだ：東の柱の芯から s の所を、k の線から k+1 の線へ（地中梁の芯から芯へ）
+        s_ = -3000.0 + P_['oP'] / 2.0
+        while s_ < 22000.0:
+            ln = rg.LineCurve(P(k_, s_), P(k_ + 1, s_))
             for pc in clip_line(ln, L2, holes + wrect):
                 a, b = pc.PointAtStart, pc.PointAtEnd
-                ob = bar(a, b, P_['oW'], max(zo0, P_['zBeam']) if on_beam else zo0, zo1)
+                ob = bar(a, b, P_['oW'], zo0, zo1)
                 if ob:
                     res['ohbiki'].append(ob)
                     n_o += 1
-                if on_beam:
-                    continue
                 L = a.DistanceTo(b)
-                m = max(1, int(round(L / P_['tP'])))
-                for j in range(m + 1):
-                    q = a + (b - a) * (min(L - 100.0, max(100.0, L * j / m)) / L)
-                    tb = bar(q, q + (b - a) / L * P_['tW'], P_['tW'], P_['zTop'], zo0)
+                if L >= P_['tMin']:
+                    q = a + (b - a) * 0.5
+                    tb = bar(q - (b - a) / L * (P_['tW'] / 2.0), q + (b - a) / L * (P_['tW'] / 2.0), P_['tW'],
+                             P_['zTop'], zo0)
                     if tb:
                         res['tsuka'].append(tb)
                         n_t += 1
+            s_ += P_['oP']
     log.append('1階の床：大引 %d・床束 %d・合板と仕上げ %d枚（上面 FL、合板 t%.0f＋仕上げ t%.0f）' % (
         n_o, n_t, len(res['ply1']), T_PLY1, T_FIN1))
     # ---- 2階
