@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-11-30 15:43'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-01 20:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -71,6 +71,8 @@ DEF = dict(
     fCant=900.0,  # 2階の床梁を内の柱から東へ片持ちで延ばす長さ（ユーザー 11-29：案A、2階の床の東の縁 s 約1.3 m を受ける）。0で無し
     fHeadW=1.0,   # 2階の床梁の西の頭を室内側へずらす（1）か、柱の芯のまま（0）。ずらす量は東と同じ eHead（ユーザー 11-29）
     eHead=140.0,  # 東の柱の頭（と東の桁）を、柱の芯から室内側（西）へずらす量（mm）。頭の東の縁が柱の外の面にそろい、東の壁へ出ない（ユーザー 11-29）
+    eSquare=1.0,  # 東の柱の頭を四角に（1）：上は梁の上端とツラ、東は柱の東の面のまま屋根の面まで。梁の丸い頭の東を柱が包む（凹み無し）。
+                  # 東の軒桁を柱の面にボルトで留めるため（ユーザー 12-01：東の壁は下から上まで一直線）。0 で前の丸い頭
 )
 V_IN = [3.4]                        # 内の柱の列の v（m）
 GIRDER_A, GIRDER_B = 90.0, 130.0    # 桁（楕円 180×260）の半径（Tamediaの比：柱の幅の0.6）
@@ -1632,14 +1634,35 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
         for j, s in enumerate(sup):
             G, h = heads[j]
             Cc = column_2d(s, C, P['FL'], z0 + m * s, [(G, h)] + mid_heads[j], G)
-            g = region_2d(Cc['prims'], [[('poly', o0), Cc['band']]])
+            sq = {}
+            if j == 0 and P.get('eSquare', 1.0) > 0.5:
+                # 東の柱の頭を四角に（12-01）：頭の中心の高さから、梁の上端の線まで、柱の幅いっぱい。上端の線は、梁の丸い頭の
+                # 西の、上端がまっすぐな所（柱の西の面から 300・700）の 2 点を延ばして取る（各面の層はその側の梁で）
+                def _top(poly_g, x):
+                    from shapely.geometry import LineString
+                    ln_ = LineString([(x, -1e5), (x, 1e5)]).intersection(poly_g)
+                    return ln_.bounds[3] if not ln_.is_empty else None
+
+                def _sq(poly_g):
+                    xa, xb = s + C / 2 + 300.0, s + C / 2 + 700.0
+                    ya, yb = _top(poly_g, xa), _top(poly_g, xb)
+                    if ya is None or yb is None:
+                        return None
+                    mm_ = (yb - ya) / (xb - xa)
+                    zt_ = lambda x: ya + mm_ * (x - xa)
+                    return ('poly', [(s - C / 2, G[1]), (s + C / 2, G[1]), (s + C / 2, zt_(s + C / 2)), (s - C / 2, zt_(s - C / 2))])
+                from shapely.geometry import Polygon as _Poly
+                sq['0'] = _sq(_Poly(o0))
+                for k_ in ('+', '-'):
+                    sq[k_] = _sq(plate_g[k_])
+            g = region_2d(Cc['prims'], [[('poly', o0), Cc['band']] + ([sq['0']] if sq.get('0') else [])])
             if d > 0:
                 out['cols'] += _slabs(F, g, -C / 2 + d, C - 2 * d, tol, tag + '柱%d芯' % j, log, Cc['holes'])
                 # 面の層の上は、その側の梁の外形で切る（芯と同じ架構の線の外形で切ると、梁の上端が少し低い側で、
                 # 頭の上に細い切れ端が残った、11-11）
                 for k_, off_ in (('+', C / 2 - d), ('-', -C / 2)):
                     ok_ = [tuple(q) for q in list(plate_g[k_].exterior.coords)[:-1]]
-                    gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']]]).difference(cut[k_])
+                    gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
                     gf = trim_flares(gf, [(G, h)] + mid_heads[j], s, C, P['tipR'] * pl['De'])
                     out['cols'] += _slabs(F, gf, off_, d, tol, tag + '柱%d面%s' % (j, k_), log, Cc['holes'])
             else:
