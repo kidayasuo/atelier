@@ -36,7 +36,7 @@ NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane
 
 
 # 新しい部品の焼き付け先（bake.py の MAP に足すもの）
-MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('yuka', 'uke', '基礎::大引受け', 'コンクリート')]
+MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('jikumi', 'dosa', '外壁::胴差', '杉'), ('yuka', 'uke', '基礎::大引受け', 'コンクリート')]
 
 
 def _flat(*vals):

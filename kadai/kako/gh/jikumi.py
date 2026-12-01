@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 14:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -9,7 +9,10 @@ VERSION = 'jikumi 2026-12-01 12:40'     # 版（直すたびに、そのとき�
   1. 土台（dodai）：立ち上がりの上を一周。壁の内の面から外へ 0〜eD、高さ 0〜dH。扉など床からの開口（下端 z＝0）で切る。
      立ち上がりには、壁の線に沿って @455 で並べた埋め込みインサートで留める（模型・モデルには表さない）。
      南北の妻と東の壁の出会う角（北東・南東）は妻が勝つ（ユーザー 11-30）。
-  （このあと：胴差 3170・2本目の胴差 4750・間柱@455・開口の縦材とまぐさ・窓台。軒桁は壁ぎわの縁の材が兼ねる）
+  2. 胴差（dosa）：上端 dsTop（3170）、断面 eD×dsH（100×240、ユーザー 12-01）。東と西の壁（北西の斜めの壁・曲がり・
+     南西と北西の角を含む）。南北の妻のまっすぐな壁には作らない（2階の床梁と耐風梁の外の梁がこの役）。
+     開口（東の大きな開口など）と架構の部材（2階の床梁の頭など）の所で切る。北西の大戸は胴差の下に入るよう高さ2.93（ユーザー 12-01）
+  （このあと：2本目の胴差 4750・間柱@455・開口の縦材とまぐさ・窓台。軒桁は壁ぎわの縁の材が兼ねる）
 
 壁の線・開口の表・角の納め・部材の通る所の見方は、前の部品 kabeji.py の道具を使う（同じフォルダから読む）。
 
@@ -22,7 +25,7 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=105.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -144,7 +147,47 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     blocked = [S[i] for i in range(n_s) if KB['overlaps'](blk[i], 0.0, dH) and not door(S[i])]
     if blocked:
         log.append('土台：架構の部材に当たって切った所 %d（s %s）' % (len(blocked), ', '.join('%.0f' % x for x in blocked[:10])))
-    return dict(dodai=dodai), log
+    # 2. 胴差：南北の妻のまっすぐな壁（架構の線 kS・kN のそばの直線の区間）を除く
+    k_of = KB['k_of']
+    gable = []
+    s0_ = 0.0
+    for sg in KB['Wall']._pieces(W.c):
+        ln_ = sg.GetLength()
+        m_ = sg.PointAtNormalizedLength(0.5)
+        km_ = k_of(m_.X, m_.Y)
+        if sg.IsLinear(1.0) and (abs(km_ - ks[0]) < 0.12 or abs(km_ - ks[-1]) < 0.12):
+            gable.append((s0_, s0_ + ln_))
+        s0_ += ln_
+
+    def in_gable(s_):
+        return any(a - 1.0 <= s_ <= b + 1.0 for a, b in gable)
+    z1 = P['dsTop']
+    z0 = z1 - P['dsH']
+
+    def in_open(s_):
+        return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
+    dosa, why = [], {'開口': 0, '部材': 0}
+    ok = []
+    for i in range(n_s):
+        g_ = in_gable(S[i])
+        op_ = in_open(S[i])
+        bl_ = KB['overlaps'](blk[i], z0, z1)
+        if not g_ and op_:
+            why['開口'] += 1
+        if not g_ and not op_ and bl_:
+            why['部材'] += 1
+        ok.append(not g_ and not op_ and not bl_)
+    rd = runs(ok)
+    for s0, s1 in rd:
+        b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
+        if b:
+            dosa.append(b)
+        else:
+            log.append('胴差：s %.0f〜%.0f が作れない' % (s0, s1))
+    log.append('胴差 %d 本（%d×%d、上端 %d）、長さの計 %.1f m。妻のまっすぐな壁 %d 区間を除く。切った所：開口 %.1f m・部材 %.1f m' % (
+        len(dosa), eD, P['dsH'], z1, sum(b - a for a, b in rd) / 1000.0, len(gable),
+        why['開口'] * STEP / 1000.0, why['部材'] * STEP / 1000.0))
+    return dict(dodai=dodai, dosa=dosa), log
 
 
 def _breps(v):
@@ -159,7 +202,7 @@ def _breps(v):
 
 
 log = VERSION + '\n入力 inner・roof・table が見えない'
-dodai = []
+dodai, dosa = [], []
 if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
     try:
         _KB = _kabeji()
@@ -168,7 +211,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
         _op = globals().get('openings') or _KB['OPEN_DEF']
         _res, _log = run(globals()['inner'], globals()['roof'], _breps(globals().get('obst')),
                          _KB['parse_table'](str(globals()['table'])), _ks, _op, _P)
-        dodai = _res['dodai']
+        dodai, dosa = _res['dodai'], _res['dosa']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback
