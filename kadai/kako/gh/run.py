@@ -158,3 +158,59 @@ def bake_parts(names, root='claude::モデル'):
         log.append('%s：%d（%s）%s' % (lay, n, mat, '　置けなかった %d' % bad if bad else ''))
     doc.Views.Redraw()
     return log
+
+
+def export_flat(path=None):
+    """模型係の data/kakou_flat.json を、今の架構（kakou）から書き出す（12-01：Grasshopper をやめたので、ここから）。
+    形式は前の書き出しと同じ：部品ごとにいちばん大きい平らな面の、面の上の (X 向きの座標, z) の輪（穴を含む）。
+    plates・floors・cols・girders（外接の箱と体積）・rays（架構の線 k8〜k18）・version"""
+    import json
+    import System
+    path = path or os.path.join(HERE, '..', 'mokei', 'data', 'kakou_flat.json')
+    r = build(['kakou'])
+    ka = r['kakou']
+
+    def flat(b):
+        b = getattr(b, 'Value', b)
+        if isinstance(b, rg.Extrusion):
+            b = b.ToBrep()
+        best = None
+        for f in b.Faces:
+            ok, pl = f.TryGetPlane(0.01)
+            if not ok:
+                continue
+            a = rg.AreaMassProperties.Compute(f).Area
+            if best is None or a > best[0]:
+                best = (a, f, pl)
+        a, f, pl = best
+        n = pl.ZAxis
+        n.Unitize()
+        X = rg.Vector3d(-n.Y, n.X, 0.0)        # 面の上の水平の向き
+        X.Unitize()
+        c = rg.AreaMassProperties.Compute(f).Centroid
+        loops = []
+        for lp in f.Loops:
+            crv = lp.To3dCurve()
+            pl_ = crv.ToPolyline(0.05, 0.02, 0.2, 200.0)
+            pts = list(pl_.ToPolyline()) if pl_ else []
+            loops.append(dict(outer=(lp.LoopType == rg.BrepLoopType.Outer),
+                              p=[[round(q.X * X.X + q.Y * X.Y, 1), round(q.Z, 1)] for q in pts]))
+        return dict(n=[round(n.X, 6), round(n.Y, 6), round(n.Z, 6)], d=0, t=0, X=[round(X.X, 6), round(X.Y, 6), 0.0],
+                    c=[round(c.X), round(c.Y), round(c.Z)], loops=loops)
+    out = dict(plates=[flat(b) for b in _flat(ka['plates'])], floors=[flat(b) for b in _flat(ka['floors'])],
+               cols=[flat(b) for b in _flat(ka['cols'])])
+    gs = []
+    for b in _flat(ka['girders']):
+        b = getattr(b, 'Value', b)
+        bb = b.GetBoundingBox(True)
+        v = rg.VolumeMassProperties.Compute(b)
+        gs.append(dict(min=[round(bb.Min.X), round(bb.Min.Y), round(bb.Min.Z)],
+                       max=[round(bb.Max.X), round(bb.Max.Y), round(bb.Max.Z)], vol=round(v.Volume / 1e6, 3) if v else 0))
+    out['girders'] = gs
+    out['rays'] = [[[round(c.PointAtStart.X, 6), round(c.PointAtStart.Y, 6)], [round(c.PointAtEnd.X, 6), round(c.PointAtEnd.Y, 6)]]
+                   for c in _flat(ka['rays'])]
+    out['version'] = str(ka.get('VERSION', ''))
+    with io.open(path, 'w', encoding='utf-8') as f_:
+        f_.write(json.dumps(out, ensure_ascii=False))
+    return '%s：梁 %d・床梁 %d・柱 %d・桁 %d・架構の線 %d（%s）' % (
+        os.path.basename(path), len(out['plates']), len(out['floors']), len(out['cols']), len(gs), len(out['rays']), out['version'])
