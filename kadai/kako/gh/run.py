@@ -26,7 +26,7 @@ SITE_LAYER = '基準線::z=0::敷地の境'              # kabe の site（敷�
 INPUT = dict(
     kabe=dict(R=2000.0, RC=5000.0),             # 角の半径（壁の内の面）・西の曲がり（ユーザー 11-29）
     yane=dict(plan='A'),
-    kakou=dict(eHead=140.0),                     # 東の頭のずらし（ユーザー 11-29）
+    kakou=dict(eHead=140.0, iTo=14.0),           # 東の頭のずらし（ユーザー 11-29）。屋根の内の桁は k8〜k14 だけ（12-01 見比べの案c）
 )
 # 部品ごとの上流（前のキャンバスのつなぎ方）
 NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-12-01 20:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-01 21:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -71,6 +71,9 @@ DEF = dict(
     fCant=900.0,  # 2階の床梁を内の柱から東へ片持ちで延ばす長さ（ユーザー 11-29：案A、2階の床の東の縁 s 約1.3 m を受ける）。0で無し
     fHeadW=1.0,   # 2階の床梁の西の頭を室内側へずらす（1）か、柱の芯のまま（0）。ずらす量は東と同じ eHead（ユーザー 11-29）
     eHead=140.0,  # 東の柱の頭（と東の桁）を、柱の芯から室内側（西）へずらす量（mm）。頭の東の縁が柱の外の面にそろい、東の壁へ出ない（ユーザー 11-29）
+    iTo=99.0,     # 屋根の内の列の桁を通す最後の架構 k。それより北の内の柱の頭はキーだけ（両端は外の梁の外の面にツラ）。
+                  # 99＝全部（11-27）、14＝k8〜k14だけ（母屋の等高線と向きがそろう所、12-01 見比べ）、0＝内の桁なし（キーだけ）。
+                  # 2階の床梁の内の桁には効かない（ユーザー 12-01：k15〜k18で母屋と内の桁の向きが合わない）
     eSquare=1.0,  # 東の柱の頭を四角に（1）：上は梁の上端とツラ、東は柱の東の面のまま屋根の面まで。梁の丸い頭の東を柱が包む（凹み無し）。
                   # 東の軒桁を柱の面にボルトで留めるため（ユーザー 12-01：東の壁は下から上まで一直線）。0 で前の丸い頭
 )
@@ -1772,7 +1775,7 @@ def _arc_piece(name, G, P, out_face, size=None):
     return ('arc', name, secs, size or (GIRDER_A, GIRDER_B))
 
 
-def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=(), arc_size=None, noW=False):
+def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=(), arc_size=None, noW=False, iTo=99.0):
     """桁の形（11-27）。frs：架構を k の順に [{'kk', 'p', 'd', 'h':{列: (x,y,z)}}]。
     列ごとに、続く架構の頭を一本でつなぐ：
       ・頭が本館の中心からの同じ半径にある列（東・内）は、同心の円弧の一本の桁（'arc'）。端は外の梁の外の面
@@ -1827,7 +1830,8 @@ def girder_pieces(frs, out_face, key_out, kmode, rtol=2.0, breaks=(), arc_size=N
         runs, cur = [], []
         for f in frs:
             if r in f['h'] and (not cur or (abs(f['kk'] - cur[-1]['kk'] - 1.0) < 1e-6
-                                            and not (r[-1] == 'W' and (noW or (cur[-1]['kk'], f['kk']) in breaks)))):
+                                            and not (r[-1] == 'W' and (noW or (cur[-1]['kk'], f['kk']) in breaks))
+                                            and not (r[0] == 'R' and r[1] == 'I' and f['kk'] > iTo + 1e-6))):
                 cur.append(f)
             else:
                 if cur:
@@ -2192,7 +2196,8 @@ def run():
     try:
         out_face = P['col'] / 2 - P['key'] + P['t']        # 外の梁の外の面（架構の線から）
         res['girders'] = girder_breps(girder_pieces(sorted(hfr, key=lambda f: f['kk']), out_face, KEY_OUT, not frames_,
-                                                    breaks=breaks, arc_size=arc_size, noW=wm in ('none', 'arc')), tol, log)
+                                                    breaks=breaks, arc_size=arc_size, noW=wm in ('none', 'arc'),
+                                                    iTo=P.get('iTo', 99.0)), tol, log)
     except Exception as ex:
         log.append('桁ができない：%s' % ex)
     for key, name in (('plates', '梁'), ('cols', '柱'), ('floors', '床梁'), ('girders', '桁とキー')):
