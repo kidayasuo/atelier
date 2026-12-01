@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 00:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 08:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -463,10 +463,15 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if kind == '受け材':
             # 柱の芯の上は光の筋（対の梁のあいだ）なので、梁の芯（芯から±170）でも見て、上の材を取る
             u = {}
-            for d_ in (0.0, -170.0, 170.0):
-                # 脇（梁の芯）では梁・床梁だけを見る（まぐさ・窓台は受け材の脇で止まるので、受け材を切らない）
-                for z0_, z1_ in occ(s_ + d_, only_sup=(d_ != 0.0)):
-                    u[(round(z0_), round(z1_))] = (z0_, z1_)
+            c_iv = occ(s_)
+            ctop = max([z1_ for z0_, z1_ in c_iv] or [0.0])
+            for z0_, z1_ in c_iv:
+                u[(round(z0_), round(z1_))] = (z0_, z1_)
+            for d_ in (-170.0, 170.0):
+                # 脇（梁の芯）では、芯で見た一番上の材より上の梁だけを取る（受け材を途中で切らない）
+                for z0_, z1_ in occ(s_ + d_, only_sup=True):
+                    if z0_ >= ctop - 1.0:
+                        u[(round(z0_), round(z1_))] = (z0_, z1_)
             iv = sorted(u.values())
             m_ = []
             for z0_, z1_ in iv:
