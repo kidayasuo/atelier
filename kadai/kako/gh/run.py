@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-01 14:50'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-01 15:20'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -187,7 +187,8 @@ def export_flat(path=None):
         n.Unitize()
         X = rg.Vector3d(-n.Y, n.X, 0.0)        # 面の上の水平の向き
         X.Unitize()
-        c = rg.AreaMassProperties.Compute(f).Centroid
+        vm = rg.VolumeMassProperties.Compute(b)       # c は立体の重心（前の書き出しと同じ。面の重心では厚さの半分ずれる）
+        c = vm.Centroid if vm else rg.AreaMassProperties.Compute(f).Centroid
         loops = []
         for lp in f.Loops:
             crv = lp.To3dCurve()
