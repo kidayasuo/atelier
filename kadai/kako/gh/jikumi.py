@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-01 15:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-01 21:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -16,7 +16,11 @@ VERSION = 'jikumi 2026-12-01 15:40'     # 版（直すたびに、そのとき�
   3. 2本目の胴差（dosa2）：上端 ds2Top（4700、ユーザー 12-01：k8の西の柱の所の屋根の梁の頭（下端4708）を欠き込まないよう4750から下げた）、断面は胴差と同じ（ユーザー 12-01）。南・東・北の三面：南北の妻の
      まっすぐな壁（西の柱の西の面から東の角まで）と東の壁。東では高窓の帯の窓台を兼ねる。西の壁は軒が低く回らない。
      南の2階の窓の上端は 4460、東の高窓の帯の下端は 4700（胴差の下と上、ユーザー 12-01）
-  （このあと：間柱@455・開口の縦材とまぐさ・窓台。軒桁は壁ぎわの縁の材が兼ねる）
+  4. 東の高窓の帯のまぐさ（obi）：5950〜5950＋dsH、断面は胴差と同じ。東の壁で、壁の層の中を柱の外に通す（ユーザー 12-01：
+     東の壁の横の材は全部、壁の層で柱の外を通し、柱の面にボルトで留める。11-30 の「柱のあいだに鋼板挿入」は東の帯ではやめる）
+  5. 東の軒桁（noki）：100×150、上端は屋根の面。東の壁の層の中を途切れずに通し、四角にした東の柱の頭の面にボルトで留める
+     （ユーザー 12-01）。西の軒桁は壁ぎわの縁の材（屋根の部品 tenjo）が兼ねる
+  （このあと：間柱@455・開口の縦材とまぐさ・窓台）
 
 壁の線・開口の表・角の納め・部材の通る所の見方は、前の部品 kabeji.py の道具を使う（同じフォルダから読む）。
 
@@ -29,7 +33,7 @@ import math
 import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
-DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -172,8 +176,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         p_ = W.at(s_, 0.0)
         return math.hypot(p_.X - KB['CX'], p_.Y - KB['CY']) < R_E
 
-    def member(name, where, z0, z1):
-        """壁の層に沿う横の材：where(s) の所で、開口に当たらない所。部材とは欠き込む。返す：立体の列"""
+    def member(name, where, z0, z1, zfn=None):
+        """壁の層に沿う横の材：where(s) の所で、開口に当たらない所。部材とは欠き込む。返す：立体の列。
+        zfn(s)→(z0, z1) を渡すと高さは壁に沿って変わる（屋根の面に沿う軒桁）。開口の判定は z0・z1 で"""
         def in_open(s_):
             return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
         out, n_op = [], 0
@@ -191,7 +196,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         rd = [r_ for r_ in rd if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
         cnt[0] = 0
         for s0, s1 in rd:
-            b0 = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (z0, z1))
+            b0 = KB['band_solid'](W, s0, s1, 0.0, eD, zfn or (lambda s: (z0, z1)))
             if not b0:
                 log.append('%s：s %.0f〜%.0f が作れない' % (name, s0, s1))
                 continue
@@ -229,7 +234,15 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'])
     # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
     dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
-    return dict(dodai=dodai, dosa=dosa, dosa2=dosa2), log
+    # 4. 東の高窓の帯のまぐさ
+    obi = member('東の帯のまぐさ', in_east, P['obiTop'], P['obiTop'] + P['dsH'])
+    # 5. 東の軒桁：上端は屋根の面（壁の層の真ん中で取る）
+    def _nk(s_):
+        q_ = W.at(s_, eD / 2.0)
+        zt_ = KB['roof_z'](roof, q_.X, q_.Y)
+        return (zt_ - P['nkH'], zt_) if zt_ is not None else (0.0, 0.0)
+    noki = member('東の軒桁', in_east, 7800.0, 8200.0, zfn=_nk)
+    return dict(dodai=dodai, dosa=dosa, dosa2=dosa2, obi=obi, noki=noki), log
 
 
 def _breps(v):
@@ -244,7 +257,7 @@ def _breps(v):
 
 
 log = VERSION + '\n入力 inner・roof・table が見えない'
-dodai, dosa, dosa2 = [], [], []
+dodai, dosa, dosa2, obi, noki = [], [], [], [], []
 if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
     try:
         _KB = _kabeji()
@@ -253,7 +266,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
         _op = globals().get('openings') or _KB['OPEN_DEF']
         _res, _log = run(globals()['inner'], globals()['roof'], _breps(globals().get('obst')),
                          _KB['parse_table'](str(globals()['table'])), _ks, _op, _P)
-        dodai, dosa, dosa2 = _res['dodai'], _res['dosa'], _res['dosa2']
+        dodai, dosa, dosa2, obi, noki = _res['dodai'], _res['dosa'], _res['dosa2'], _res['obi'], _res['noki']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback
