@@ -419,10 +419,12 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
             if li == 5:             # 番号：上の外の層の、立ち上がりに隠れる足の所（FL−2〜−8）に彫る。k と 1＝東・2＝内・3＝西
                 for g in parts_:
                     if g.bounds[1] < -FOOT + 0.5:
-                        x0, _, x1, _ = g.intersection(box(-1e6, -5.05, 1e6, -4.95)).bounds
                         lab = f'{c["k"]}-{LABEL[c["pos"]]}'
-                        lw = len(lab) * 0.55 * 1.1 + (len(lab) - 1) * 0.5
-                        s.add(place(tf(unary_union(label(lab, (x0 + x1) / 2 - lw / 2, -6.5, 1.1)), tt)), 'eng')
+                        fl = fit_label(lab, g.intersection(box(-1e6, -8.6, 1e6, -1.4)), hs=(2.4, 2.1, 1.8, 1.6, 1.4, 1.2), inset=0.5)
+                        if fl is None:
+                            print('柱の番号が入らない', lab)
+                        else:
+                            s.add(place(tf(unary_union(fl[0]), tt)), 'eng')
         if li in (1, 2, 3, 4):
             for n, g in extra:
                 if n in t2:
