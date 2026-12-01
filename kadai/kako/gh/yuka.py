@@ -1,12 +1,17 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yuka 2026-12-01 12:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yuka 2026-12-01 13:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「床」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
 1階の床（kettei.md、ユーザー 11-29：大引と床束）：
-  ・大引 oW×oH：架構の線に直角（南北）に、架構のあいだを地中梁から地中梁へ渡す。東から oP（910）おき
-    （ユーザー 12-01：直角に。前は架構の線に平行で、荷重が全部床束へ下りていた）。両端は地中梁の上に載る
+  ・大引 oW×oH：架構の線に直角（南北）に、架構のあいだを地中梁から地中梁へ渡す（ユーザー 12-01：直角に。前は架構の線に
+    平行で、荷重が全部床束へ下りていた）。間隔は oP（910）以下。機械的な割りにせず、両端が確実に支えに載る所だけに置く
+    （ユーザー 12-01）：東から順に、次の大引を「910以内で、両端が支えに載る、いちばん遠い所」に置く。
+    支え＝地中梁（架構の線の上）か、外周の立ち上がりの内に足す大引受け（下）。柱の台に当たる所・壁に浅い角度で
+    当たる所・立ち上がりにめり込む所（大引の幅の両側の線で見る）は置かない
+  ・大引受け（コンクリート、ukeW×底板の上面〜大引の下）：外周の立ち上がりの内の面に沿って、大引の端が立ち上がりに
+    当たる所だけに足す（ユーザー 12-01：必要分だけ壁沿いに、細切れにしない）。ukeGap 以内の端はまとめて一続きに
     （地中梁の上端は FL−仕上げ15−合板28−大引105＝−148、ユーザー 12-01：地中梁の上端を下げる、大引は105角）。柱の台の所では切る
   ・床束 tW 角：大引のスパンの真ん中に1本、底板の上面（zTop）から大引の下まで（長さ tMin 未満の大引には立てない）
   ・構造用合板 t24・仕上げ t15：立ち上がりの内の面の内、柱の台と内の壁の下の地中梁を除く。上面 FL
@@ -38,7 +43,7 @@ TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
 PITCH = 3000.0
 R_ECOL = RW + 1200.0
 TOL = 0.1
-DEF = dict(oW=105.0, oH=105.0, oP=910.0, tW=60.0, tMin=1500.0, zTop=-600.0, zBeam=-148.0,
+DEF = dict(oW=105.0, oH=105.0, oP=910.0, tW=60.0, tMin=1500.0, ukeW=120.0, ukeGap=2500.0, ukeExt=200.0, zTop=-600.0, zBeam=-148.0,
            jW=105.0, jH=150.0, jP=910.0, zF=3170.0, sE2=1300.0, bOut=250.0)
 K_FLOOR = (8.0, 12.0)
 T_PLY1, T_FIN1 = 28.0, 15.0     # 1階の合板 t28（ユーザー 12-01：着地や走ったときの安心感）
@@ -121,7 +126,7 @@ def clip_line(c, keep, cutters):
 
 def run(inner, L2, pad_breps, wl, P_):
     log = []
-    res = dict(ohbiki=[], tsuka=[], ply1=[], fin1=[], joists=[], ply2=[], fin2=[])
+    res = dict(ohbiki=[], tsuka=[], ply1=[], fin1=[], joists=[], ply2=[], fin2=[], uke=[])
     # ---- 1階
     # 柱の台は架構の向きに回っているので、外接の長方形ではなく実際の外形に近い線にする（下の面の輪郭）
     holes = []
@@ -138,26 +143,179 @@ def run(inner, L2, pad_breps, wl, P_):
     zo0 = zo1 - P_['oH']
     ks = [x for x in range(8, 19)]
     n_o = n_t = 0
+    hw = P_['oW'] / 2.0
+    cutters = holes + wrect
+    L2c = L2.DuplicateCurve()
+    L2c.Translate(rg.Vector3d(0, 0, -L2c.PointAtStart.Z))
+
+    def intervals(k_, s_, off):
+        """架構 k と k+1 のあいだ、s の所の大引の線（幅の中心から off ずらした線）の、床の内で柱の台の外にある区間（0〜1）"""
+        a, b = P(k_, s_, 0.0), P(k_ + 1, s_, 0.0)
+        d = rg.Vector3d(b - a)
+        n = rg.Vector3d(-d.Y, d.X, 0)
+        n.Unitize()
+        a, b = a + n * off, b + n * off
+        ln = rg.LineCurve(a, b)
+        L = a.DistanceTo(b)
+        out = []
+        for pc in clip_line(ln, L2c, cutters):
+            t0 = pc.PointAtStart.DistanceTo(a) / L
+            t1 = pc.PointAtEnd.DistanceTo(a) / L
+            out.append((min(t0, t1), max(t0, t1)))
+        return out, a, b
+
+    def inter(A, B):
+        out = []
+        for a0, a1 in A:
+            for b0, b1 in B:
+                lo, hi = max(a0, b0), min(a1, b1)
+                if hi - lo > 1e-6:
+                    out.append((lo, hi))
+        return out
+
+    def end_kind(t, a, b, L):
+        """端の支え：'beam'（架構の線の上＝地中梁）・'wall'（外周の立ち上がり、深い角度で当たる）・None（載らない）"""
+        if t < 1e-4 or t > 1 - 1e-4:
+            return 'beam'
+        q = a + (b - a) * t
+        ok, tt = L2c.ClosestPoint(q)
+        if not ok or L2c.PointAt(tt).DistanceTo(q) > hw + 5.0:
+            return None                         # 柱の台など、立ち上がりでない所で止まる
+        tg = L2c.TangentAt(tt)
+        d = rg.Vector3d(b - a)
+        ang = rg.Vector3d.VectorAngle(tg, d)
+        ang = min(ang, math.pi - ang)
+        return 'wall' if ang > math.radians(25.0) else None
+
+    def pieces_at(k_, s_):
+        """s の所に置ける大引の区間：[(t0, t1, 端の支え0, 端の支え1)]。置けない区間があれば None"""
+        c0, a, b = intervals(k_, s_, 0.0)
+        if not c0:
+            return []
+        l_, _, _ = intervals(k_, s_, -hw)
+        r_, _, _ = intervals(k_, s_, hw)
+        both = inter(inter(c0, l_), r_)
+        L = a.DistanceTo(b)
+        out = []
+        for c_ in c0:
+            sub = [x for x in both if x[0] >= c_[0] - 1e-6 and x[1] <= c_[1] + 1e-6]
+            if len(sub) != 1 or (c_[1] - c_[0]) * L < 300.0:
+                if (c_[1] - c_[0]) * L < 300.0:
+                    continue                    # ごく短い切れ端は置かない
+                return None                     # 幅の中でめり込むか、途中で切れる
+            t0, t1 = sub[0]
+            e0, e1 = end_kind(t0, a, b, L), end_kind(t1, a, b, L)
+            if e0 is None or e1 is None:
+                return None
+            out.append((t0, t1, e0, e1))
+        return out
+
+    wall_ends = []                              # 大引受けを足す所（L2 の上の点）
     for k_ in ks[:-1]:
-        # 架構 k と k+1 のあいだ：東の柱の芯から s の所を、k の線から k+1 の線へ（地中梁の芯から芯へ）
-        s_ = -3000.0 + P_['oP'] / 2.0
-        while s_ < 22000.0:
-            ln = rg.LineCurve(P(k_, s_), P(k_ + 1, s_))
-            for pc in clip_line(ln, L2, holes + wrect):
-                a, b = pc.PointAtStart, pc.PointAtEnd
-                ob = bar(a, b, P_['oW'], zo0, zo1)
+        # この架構のあいだの床の s の範囲
+        smin, smax = 1e9, -1e9
+        for t_ in range(0, 201):
+            q = L2c.PointAtNormalizedLength(t_ / 200.0)
+            kq = k_of(q.X, q.Y)
+            if k_ - 0.05 <= kq <= k_ + 1.05:
+                th = TH_S - PITCH * (kq - 1.0) / RW
+                sq = (q.X - CX) * math.cos(th) + (q.Y - CY) * math.sin(th) - R_ECOL
+                smin, smax = min(smin, sq), max(smax, sq)
+        if smin > smax:
+            continue
+        step = 20.0
+        cand = []
+        s_ = smin + hw
+        while s_ <= smax - hw:
+            pc = pieces_at(k_, s_)
+            if pc:
+                cand.append((s_, pc))
+            s_ += step
+        if not cand:
+            continue
+        chosen = [cand[0]]
+        i = 0
+        while True:
+            last = chosen[-1][0]
+            nxt = [c for c in cand if last < c[0] <= last + P_['oP'] + 1e-6]
+            if not nxt:
+                far = [c for c in cand if c[0] > last]
+                if far:
+                    log.append('大引：k%d〜%d の s %.0f〜%.0f に置ける所が無い（%.0f あく）' % (
+                        k_, k_ + 1, last, far[0][0], far[0][0] - last))
+                    chosen.append(far[0])
+                    continue
+                break
+            chosen.append(nxt[-1])
+        for s_, pcs in chosen:
+            a, b = P(k_, s_), P(k_ + 1, s_)
+            for t0, t1, e0, e1 in pcs:
+                pa, pb = a + (b - a) * t0, a + (b - a) * t1
+                ob = bar(pa, pb, P_['oW'], zo0, zo1)
                 if ob:
                     res['ohbiki'].append(ob)
                     n_o += 1
-                L = a.DistanceTo(b)
+                for e_, pe in ((e0, pa), (e1, pb)):
+                    if e_ == 'wall':
+                        wall_ends.append(pe)
+                L = pa.DistanceTo(pb)
                 if L >= P_['tMin']:
-                    q = a + (b - a) * 0.5
-                    tb = bar(q - (b - a) / L * (P_['tW'] / 2.0), q + (b - a) / L * (P_['tW'] / 2.0), P_['tW'],
-                             P_['zTop'], zo0)
+                    q = pa + (pb - pa) * 0.5
+                    u = (pb - pa) / L * (P_['tW'] / 2.0)
+                    tb = bar(q - u, q + u, P_['tW'], P_['zTop'], zo0)
                     if tb:
                         res['tsuka'].append(tb)
                         n_t += 1
-            s_ += P_['oP']
+    # 大引受け：外周の立ち上がりの内の面に沿って、大引の端の所だけ。近い端はまとめる
+    res['uke'] = []
+    ts = []
+    for pe in wall_ends:
+        ok, tt = L2c.ClosestPoint(pe)
+        ts.append(L2c.GetLength(rg.Interval(L2c.Domain.Min, tt)))
+    ts.sort()
+    Ltot = L2c.GetLength()
+    groups = []
+    for x in ts:
+        if groups and x - groups[-1][1] <= P_['ukeGap']:
+            groups[-1][1] = x
+        else:
+            groups.append([x, x])
+    if len(groups) > 1 and groups[0][0] + Ltot - groups[-1][1] <= P_['ukeGap']:
+        groups[0][0] = groups[-1][0] - Ltot          # 線の始まりをまたいでつながる
+        groups.pop()
+    n_u = 0
+    for g0, g1 in groups:
+        g0 -= P_['ukeExt']
+        g1 += P_['ukeExt']
+        sub = []
+        for lo, hi in ([(g0 + Ltot, Ltot), (0.0, g1)] if g0 < 0 else [(g0, g1)]):
+            ok0, t0 = L2c.LengthParameter(max(0.0, lo))
+            ok1, t1 = L2c.LengthParameter(min(Ltot, hi))
+            sc = L2c.Trim(t0, t1)
+            if sc:
+                sub.append(sc)
+        jn = rg.Curve.JoinCurves(sub) if len(sub) > 1 else sub
+        for sc in jn or []:
+            offs = []
+            for sg in (1.0, -1.0):
+                o_ = sc.Offset(rg.Plane.WorldXY, sg * P_['ukeW'], TOL, rg.CurveOffsetCornerStyle.Sharp)
+                if o_ and len(o_) == 1:
+                    m_ = o_[0].PointAtNormalizedLength(0.5)
+                    if L2c.Contains(m_, rg.Plane.WorldXY, TOL) == rg.PointContainment.Inside:
+                        offs.append(o_[0])
+            if not offs:
+                log.append('大引受け：壁ぎわの線を内へずらせない')
+                continue
+            oc = offs[0]
+            loop = rg.Curve.JoinCurves([sc, rg.LineCurve(sc.PointAtEnd, oc.PointAtEnd), oc,
+                                        rg.LineCurve(oc.PointAtStart, sc.PointAtStart)], 1.0)
+            if not loop or not loop[0].IsClosed:
+                log.append('大引受け：輪が閉じない')
+                continue
+            sl = slab([loop[0]], P_['zTop'], zo0)
+            res['uke'] += sl
+            n_u += len(sl)
+    log.append('大引受け %d（幅%.0f、上端 %.0f、壁ぎわの端 %d か所）' % (n_u, P_['ukeW'], zo0, len(wall_ends)))
     log.append('1階の床：大引 %d・床束 %d・合板と仕上げ %d枚（上面 FL、合板 t%.0f＋仕上げ t%.0f）' % (
         n_o, n_t, len(res['ply1']), T_PLY1, T_FIN1))
     # ---- 2階
@@ -262,7 +420,7 @@ if _RHINO and globals().get('inner') is not None and globals().get('lines') is n
         _L2 = min(_ls, key=lambda c: rg.AreaMassProperties.Compute(c).Area)
         _res, _log = run(_geo(inner, 'inner', rg.Curve), _L2, _list(globals().get('pads'), rg.Brep),
                          _list(globals().get('wl'), rg.Curve), _P)
-        ohbiki, tsuka, ply1, fin1 = _res['ohbiki'], _res['tsuka'], _res['ply1'], _res['fin1']
+        ohbiki, tsuka, ply1, fin1, uke = _res['ohbiki'], _res['tsuka'], _res['ply1'], _res['fin1'], _res['uke']
         joists, ply2, fin2 = _res['joists'], _res['ply2'], _res['fin2']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
