@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-12-01 16:45'
+VERSION = 'laser_kako 2026-12-01 17:05'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -384,17 +384,21 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
     else:
         t2, fail2 = {}, []
     done = [c for c in order if (c['k'], c['pos']) in t]
-    # 6枚を台の上に縦に並べる（板と板のあいだ 10 mm）
-    bedW = sheetW + 6
-    bedH = 6 * (sheetH + 10) + 6
-    s = Sheet(f'02_柱_{batch_name}_メープル1_6枚', round(bedW), round(bedH),
-              f'メープル1 mm の板（95×{sheetW:g}）を6枚、黒の枠に合わせて台に並べる。上から{"・".join(LAYERS6)}。'
-              f'柱{len(done)}本（{", ".join(f"k{k}{p}" for k, p in sorted(t))}）＋詰め木{len(t2)}個。'
-              f'1枚目（外の層の下）は、切ったあと長い辺を軸に裏返して一番下に重ねる（彫った柱脚の線が外を向く）。'
-              f'ピン φ{PIN_D} で6枚を重ねる', 'maple1')
+    # 6枚を台の上に縦に、すき間なくくっつけて並べる（12-01、ユーザー：前は板と板のあいだ 10 mm で、枠が板からはみ出た）。
+    # 1枚ずつのファイル（02_柱_<回>_<n>枚目_…）も書く。どちらも板の左下の角が原点
+    bedW = sheetW
+    bedH = 6 * sheetH
+    note = (f'メープル1 mm の板（95×{sheetW:g}）。上から{"・".join(LAYERS6)}。'
+            f'柱{len(done)}本（{", ".join(f"k{k}{p}" for k, p in sorted(t))}）＋詰め木{len(t2)}個。'
+            f'1枚目（外の層の下）は、切ったあと長い辺を軸に裏返して一番下に重ねる（彫った柱脚の線が外を向く）。'
+            f'ピン φ{PIN_D} で6枚を重ねる')
+    big = Sheet(f'02_柱_{batch_name}_メープル1_6枚', round(bedW), round(bedH),
+              '6枚を縦にすき間なくくっつけて台に並べ、黒の枠に合わせる。' + note, 'maple1')
+    singles = [Sheet(f'02_柱_{batch_name}_{lname}', round(sheetW), round(sheetH),
+                     f'1枚だけ。板の左下の角を原点に置く。{li + 1}枚目：{lname}。' + note, 'maple1') for li, lname in enumerate(LAYERS6)]
     for li, lname in enumerate(LAYERS6):
-        oy = bedH - 3 - (li + 1) * (sheetH + 10) + 10
-        ox = 3
+      for s, oy in ((big, bedH - (li + 1) * sheetH), (singles[li], 0.0)):
+        ox = 0
         mirror = (li == 0)
 
         def place(g):
@@ -402,7 +406,7 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
                 g = affinity.scale(g, 1, -1, origin=(0, sheetH / 2))
             return affinity.translate(g, ox, oy)
         s.add(place(box(0, 0, sheetW, sheetH)), 'ref')
-        s.text(ox, oy + sheetH + 1.5, f'{li + 1}枚目：{lname}', 3)
+        s.text(ox + 1, oy + sheetH - 3.5, f'{li + 1}枚目：{lname}', 2.5)
         for p in pins:
             s.add(place(p.buffer((PIN_D - KERF) / 2, 32)), 'cut')
         for c in done:
@@ -433,7 +437,31 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
             for n, g in extra:
                 if n in t2:
                     s.add(place(tf(outline(g), t2[n])), 'cut', tabs=True)
-    s.save()
+    for sg in singles:
+        sg.save()
+    if sheetW * 3 <= 585.0:
+        # 12-01（ユーザー）：短い板は手で切らず、M の板（95×585）をそのまま台に並べ、レーザーで 3つに切り分ける。
+        # 1枚目の M に 1〜3枚目、2枚目の M に 4〜6枚目。区切りの線（赤）は 195 と 390
+        cell = 585.0 / 3
+        m2 = Sheet(f'02_柱_{batch_name}_メープルM2枚', 585, round(2 * sheetH),
+                   f'M の板（95×585）を2枚、縦にすき間なくくっつけて台に並べ、黒の枠に合わせる。上の M＝1〜3枚目、下の M＝4〜6枚目（左から）。'
+                   f'区切りの線（{cell:g} おき）も切るので、切ったら 6枚に分かれる。' + note, 'maple1')
+        for li, sg in enumerate(singles):
+            bx = (li % 3) * cell + (cell - sheetW) / 2
+            by = (1 - li // 3) * sheetH
+            for lay, items in sg.layers.items():
+                if lay == 'ref':
+                    continue
+                for g, tabs in items:
+                    m2.add(affinity.translate(g, bx, by), lay, tabs=tabs)
+            m2.text(bx + 1, by + sheetH - 3.5, f'{li + 1}枚目：{LAYERS6[li]}', 2.5)
+        for bi in range(2):
+            m2.add(box(0, bi * sheetH, 585, (bi + 1) * sheetH), 'ref')
+            for k in (1, 2):
+                m2.add(LineString([(k * cell, bi * sheetH - 0.5), (k * cell, (bi + 1) * sheetH + 0.5)]), 'cut')
+        m2.save()
+    else:
+        big.save()
     return done, fail, t2, fail2
 
 
