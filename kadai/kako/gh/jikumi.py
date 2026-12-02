@@ -619,7 +619,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 else:
                     _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
                     log.append('小口を柱の側面で切れず、四角に止めた s%.0f〜%.0f z%.0f（k%.2f〜%.2f、中の柱 %s、ea%d eb%d wa%s wb%s pcs%s）' % (a_, b_, zfn_(a_)[0], _kq(a_), _kq(b_),
-                               [round(c_[1]) for c_ in colk if a_ < c_[0] < b_ or a_ < c_[0] + W.L < b_], ea, eb, bool(wa), bool(wb), len(pcs_)))
+                               [round(c_[1]) for c_ in colk if a_ < c_[0] < b_ or a_ < c_[0] + W.L < b_], ea, eb, bool(wa), bool(wb), [(q_ is not None and q_.IsSolid, round(q_.GetBoundingBox(True).Diagonal.Length) if q_ is not None else 0) for q_ in pcs_]))
                     y_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
                     pcs_ = [y_] if y_ else []
                 for q_ in pcs_:
