@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 16:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -384,7 +384,22 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     # 柱で引くと不正な立体になった（土台の一部、12-02）：四角に止めた材に戻す
                     y_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
                     pcs_ = [y_] if y_ else []
-            res_ += pcs_
+            # まだ柱に重なる所（曲がりと角の、柱が壁に斜めに当たる所）は柱の形で引く
+            out2 = []
+            for p_ in pcs_:
+                bbp = p_.GetBoundingBox(True)
+                for c_, cb_ in colsB:
+                    if not rg.BoundingBox.Intersection(bbp, cb_).IsValid:
+                        continue
+                    x2 = rg.Brep.CreateBooleanIntersection(p_, c_, KB['TOL'])
+                    if not x2 or not any(q_.IsSolid for q_ in x2):
+                        continue
+                    d2 = rg.Brep.CreateBooleanDifference(p_, c_, KB['TOL'])
+                    if d2:
+                        p_ = max(d2, key=lambda q_: abs(q_.GetVolume()))
+                        p_.Repair(KB['TOL'])
+                out2.append(p_)
+            res_ += out2
         return res_
 
     def runs(ok):
