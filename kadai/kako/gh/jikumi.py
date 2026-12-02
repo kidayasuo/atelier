@@ -382,10 +382,19 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     nx_ = []
                     for p_ in pcs_:
                         tr_ = p_.Trim(cutpl, KB['TOL'])
-                        if tr_:
-                            for q_ in tr_:
-                                cq = q_.CapPlanarHoles(KB['TOL'])
-                                nx_.append(cq if cq else q_)
+                        caps_ = []
+                        for q_ in (tr_ or []):
+                            cq = q_.CapPlanarHoles(KB['TOL'])
+                            caps_.append(cq if cq else q_)
+                        if not caps_ or not all(q_.IsSolid for q_ in caps_):
+                            # 曲がった壁の材は、切って蓋をするとうまく閉じないことがある：柱の側の大きな箱を引く（12-02）
+                            bx_ = rg.Box(cutpl, rg.Interval(-20000.0, 20000.0), rg.Interval(-20000.0, 20000.0),
+                                         rg.Interval(0.0, 3000.0)).ToBrep()
+                            df_ = rg.Brep.CreateBooleanDifference(p_, bx_, KB['TOL'])
+                            if df_ and all(q_.IsSolid for q_ in df_):
+                                caps_ = list(df_)
+                        if caps_:
+                            nx_ += caps_
                         else:
                             # 切る面が材に当たらない（もう柱の手前で終わっている）か、切れなかった：延ばした分を戻す
                             nx_.append(None)
