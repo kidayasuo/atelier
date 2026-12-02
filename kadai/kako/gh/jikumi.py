@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 12:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -265,6 +265,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 mid_ = W.at((a_ + b_) / 2.0, eD / 2.0)
                 # 柱の向こうへ出た切れ端は捨て、真ん中を含む塊を残す
                 pcs_ = sorted(pcs_, key=lambda q_: q_.GetBoundingBox(True).Center.DistanceTo(rg.Point3d(mid_.X, mid_.Y, q_.GetBoundingBox(True).Center.Z)))[:1]
+                for q_ in pcs_:
+                    if not q_.IsValid:
+                        q_.Repair(KB['TOL'])
+                if not pcs_ or not all(q_.IsValid for q_ in pcs_):
+                    # 柱で引くと不正な立体になった（土台の一部、12-02）：四角に止めた材に戻す
+                    y_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
+                    pcs_ = [y_] if y_ else []
             res_ += pcs_
         return res_
 
