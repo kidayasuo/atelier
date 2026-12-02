@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-12-02 15:00'
+VERSION = 'laser_kiso 2026-12-02 15:30'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -294,9 +294,22 @@ def save_all():
             for n, tt in t.items():
                 gg = affinity.translate(lk.tf(geo[n], tt), ox, oy)
                 s.add(gg, 'cut', tabs=max(gg.bounds[2] - gg.bounds[0], gg.bounds[3] - gg.bounds[1]) < 250)
-                c = gg.representative_point()
                 lab = n.replace('L', '').replace('床', '0-').replace('駒', '').replace('東', 'E').replace('西', 'W')
-                s.add(unary_union(lk.label(lab, c.x - lk.label_width(lab, 1.8) / 2, c.y - 0.9, 1.8)), 'eng')
+                if gg.area < 120 and len(getattr(gg, 'interiors', [])) == 1:
+                    continue        # 柱の台（10 角に 6.1 の穴）は文字が入らない。どれも同じ形なので番号は要らない
+                # 番号は必ず部品の中に（ユーザー 12-02：多くの文字がはみ出ていた）。入る所・向き・大きさを探す
+                fl = None
+                for txt, hs, ins in ((lab, (2.4, 2.1, 1.8, 1.6, 1.4, 1.2), 0.5), (lab, (1.1, 1.0), 0.3), (lab.split('-')[-1], (1.4, 1.2, 1.0), 0.3)):
+                    for part in sorted(getattr(gg, 'geoms', [gg]), key=lambda q: -q.area):
+                        fl = lk.fit_label(txt, part, hs=hs, inset=ins)
+                        if fl:
+                            break
+                    if fl:
+                        break       # 小さな片は層の番号を省いて片の番号だけ
+                if fl:
+                    s.add(unary_union(fl[0]), 'eng')
+                else:
+                    print('番号が入らない', lab)
         s.save()
     # 06：底板（しなベニヤ3、A1 の下の部分）＋立ち上がりの線を彫る
     base = outer_f

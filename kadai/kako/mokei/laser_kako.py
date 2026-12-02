@@ -20,14 +20,15 @@ from shapely.ops import unary_union, substring
 from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, 'cut')
-VERSION = 'laser_kako 2026-12-02 08:40'
+OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
+VERSION = 'laser_kako 2026-12-02 15:30'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
 FOOT = 450 * S             # 柱を FL から下へ延ばす長さ（立ち上がり：底板の上面 GL−150 → FL＝GL+300）
 GAP = 1.2                  # 部品どうしのあき（切る線と切る線のあいだ）
-MARGIN_SHEET = 4.0         # 板の縁からのあき
+MARGIN_SHEET = 7.5         # 板の縁からのあき（ユーザー 12-02：端は 7〜8 mm あけるとペグで押さえやすい。前は 4）
+END_MARGIN = 7.5           # メープルの板の両端（ペグで押さえる所）
 COL_MARGIN, COL_GAP = 1.5, 0.8   # 柱のメープルの板：縁からのあきと部品のあき（12-01、ユーザー：端まで使う。メープルが足りない）
 PIN_D = 2.0                # 位置合わせのピン（真鍮の丸棒 φ2）。穴は描くとき 0.2 小さく
 KETA = (3.6, 5.2)          # 楕円の桁（実物 180×260 の 1/50）
@@ -104,8 +105,9 @@ def load():
 class Sheet:
     def __init__(self, name, w, h, note, mat):
         self.name, self.w, self.h, self.note, self.mat = name, w, h, note, mat
-        self.layers = {'ref': [], 'eng': [], 'cut': []}
-        self.colors = {'ref': '#000000', 'eng': '#0000FF', 'cut': '#FF0000'}
+        # 切る順（ユーザー 12-02）：彫る → 穴（内の輪）→ 外形 → 最後に板を分ける線（cut_last、緑。別のレイヤー）
+        self.layers = {'ref': [], 'eng': [], 'cut': [], 'cut_last': []}
+        self.colors = {'ref': '#000000', 'eng': '#0000FF', 'cut': '#FF0000', 'cut_last': '#00A000'}
         self.texts = []
         self.tabbed_ids = set()
 
@@ -153,16 +155,18 @@ class Sheet:
             if not items:
                 continue
             L.append(f'<g id="{lay}" fill="none" stroke="{self.colors[lay]}" stroke-width="0.01">')
+            inner, outer = [], []           # 穴を先に、外形を後に（外形が先だと部品が落ちて穴がずれる）
             for g, tabs in items:
                 for p in getattr(g, 'geoms', [g]):
                     if p.geom_type == 'Polygon':
-                        rings = self._tab(p) if tabs else [p.exterior] + list(p.interiors)
-                        for r in rings:
-                            a = np.array(r.coords)
-                            closed = len(a) > 2 and np.allclose(a[0], a[-1])
-                            L.append(f'<path d="{P(a)}{" Z" if closed else ""}"/>')
+                        inner += [r for r in p.interiors]
+                        outer += (self._tab(p)[:3] if tabs else [p.exterior])
                     else:
-                        L.append(f'<path d="{P(np.array(p.coords))}"/>')
+                        outer.append(p)
+            for r in inner + outer:
+                a = np.array(r.coords)
+                closed = len(a) > 2 and np.allclose(a[0], a[-1])
+                L.append(f'<path d="{P(a)}{" Z" if closed else ""}"/>')
             L.append('</g>')
         if self.texts:
             L.append('<g id="参考の文字（送る前に消す）" fill="#000000" stroke="none" font-family="sans-serif">')
@@ -277,9 +281,10 @@ def raster_nest(items, W, H, res=0.25, gap=GAP, margin=MARGIN_SHEET, rots=(90, 2
         return out.reshape(ny, nx)
     nx, ny = int(round(W / res)), int(round(H / res))
     occ = np.zeros((ny, nx), bool)
-    m = int(round(margin / res))
-    occ[:m, :] = occ[-m:, :] = True
-    occ[:, :m] = occ[:, -m:] = True
+    mx, my = margin if isinstance(margin, tuple) else (margin, margin)   # (板の端＝x、長い辺＝y)
+    mxi, myi = int(round(mx / res)), int(round(my / res))
+    occ[:myi, :] = occ[-myi:, :] = True
+    occ[:, :mxi] = occ[:, -mxi:] = True
     if keepout is not None:
         occ |= rast(keepout, nx, ny)
     res_t, fail = {}, []
@@ -362,7 +367,7 @@ LAYERS6 = ['1_外の層_下（裏返す）', '2_芯', '3_芯', '4_芯', '5_芯',
 def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1回目', keys=None, spacer_keys=None, order_file=None, strips=False):
     """6枚の板（1枚目は裏返して一番下）。どの板も同じ位置に部品とピン穴。1台のレーザーの台に6枚を並べて一度に切る"""
     pin_y = sheetH / 2
-    pins = [Point(COL_MARGIN + 2.0, pin_y), Point(sheetW - COL_MARGIN - 2.0, pin_y)]
+    pins = [Point(END_MARGIN + 2.0, pin_y), Point(sheetW - END_MARGIN - 2.0, pin_y)]
     keep = unary_union([p.buffer(PIN_D / 2 + 0.8) for p in pins])
     # 優先：北西（k15〜k18）→ 北から
     order = sorted(cols, key=lambda c: (-c['k'], POS.index(c['pos'])))
@@ -381,13 +386,13 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
         fp = unary_union([c['core']] + c['top'] + c['bot']).buffer(KERF / 2)
         fps.append(((c['k'], c['pos']), fp))
     # 12-01（ユーザー）：メープルは M 6枚＋追加 2枚（195 に 3つ切り×2）しか無い。板の端まで使う（縁 1.5、あき 0.8）、左から詰める
-    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=COL_MARGIN, xfirst=xfirst)
+    t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=(END_MARGIN, COL_MARGIN), xfirst=xfirst)
     # 詰め木は、柱を置いた残りに（1回目に入らない分は 2回目に）
     if spacer_keys is not None:
         extra = [(n, g) for n, g in extra if n in spacer_keys]
     if keys is None or order_file or spacer_keys is not None:
         occ = unary_union([tf(fp, t[k]).buffer(COL_GAP / 2) for k, fp in fps if k in t] + [keep])
-        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=COL_MARGIN)
+        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=(END_MARGIN, COL_MARGIN))
     else:
         t2, fail2 = {}, []
     done = [c for c in order if (c['k'], c['pos']) in t]
@@ -403,7 +408,7 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
         big = Sheet(f'02_柱_{batch_name}_メープルM1枚_6本の帯', round(bedW), round(bedH),
                     f'M の板（95×585）を1枚、黒の枠に合わせて置く。長い向きに 6本の帯（幅 {sheetH:.2f}）に切り分け、上の帯から 1〜6枚目。' + note, 'maple1')
         for i in range(1, 6):
-            big.add(LineString([(-0.5, i * sheetH), (sheetW + 0.5, i * sheetH)]), 'cut')
+            big.add(LineString([(-0.5, i * sheetH), (sheetW + 0.5, i * sheetH)]), 'cut_last')
     else:
         big = Sheet(f'02_柱_{batch_name}_メープル1_6枚', round(bedW), round(bedH),
                     '6枚を縦にすき間なくくっつけて台に並べ、黒の枠に合わせる。' + note, 'maple1')
@@ -474,7 +479,7 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
         for bi in range(2):
             m2.add(box(0, bi * sheetH, 585, (bi + 1) * sheetH), 'ref')
             for k in (1, 2):
-                m2.add(LineString([(k * cell, bi * sheetH - 0.5), (k * cell, (bi + 1) * sheetH + 0.5)]), 'cut')
+                m2.add(LineString([(k * cell, bi * sheetH - 0.5), (k * cell, (bi + 1) * sheetH + 0.5)]), 'cut_last')
         m2.save()
     else:
         big.save()
