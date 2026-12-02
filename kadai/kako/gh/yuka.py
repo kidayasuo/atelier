@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'yuka 2026-12-01 13:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yuka 2026-12-02 14:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「床」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -339,6 +339,13 @@ def run(inner, L2, pad_breps, wl, P_):
     zF = P_['zF']
     inner0 = inner.DuplicateCurve()
     inner0.Translate(rg.Vector3d(0, 0, -inner0.PointAtStart.Z))
+    if P_.get('colPlane', 1.0) > 0.5:
+        # 東と西の壁を柱の面で組む（12-02）：2階の床は壁の下地の層の内の面まで（壁の内の面の線から100内）
+        import io as _io, os as _os
+        _here = globals().get('HERE') or '/Users/kida/Developer/atelier/kadai/kako/gh'
+        _jk = {'__name__': '__jikumi__', 'HERE': _here}
+        exec(compile(_io.open(_os.path.join(_here, 'jikumi.py'), encoding='utf-8').read(), 'jikumi.py', 'exec'), _jk)
+        inner0 = _jk['frame_curve'](inner0, [float(x) for x in range(8, 19)], 0.0)
     k0, k1 = K_FLOOR
     regs = []
     for kk in range(int(k0), int(k1)):

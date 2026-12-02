@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kiso 2026-12-01 12:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kiso 2026-12-02 14:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「基礎」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL（GL＋300）。
 
@@ -40,7 +40,7 @@ V_EAST_OUT = 900.0         # 東の壁の外の面 v−0.9
 Z_GL = -300.0
 TOL = 0.1
 DEF = dict(outC=100.0, inC=400.0, zTop=-600.0, tSlab=200.0, zBeam=-148.0, bW=400.0, pad=500.0, sIn=2200.0,
-           tG=100.0, band=1000.0)
+           tG=100.0, band=1000.0, colPlane=1.0)   # colPlane：東と西の壁を柱の面で組む（12-02）。立ち上がりの外の面を壁の下地の外の面に
 
 
 def _area(c):
@@ -101,8 +101,9 @@ def _ring(outer, inner):
     return _diff(outer, [inner])
 
 
-def _east_strip(c_ref):
-    """東の壁の下の帯：半径 RW+V_EAST_OUT〜RW+V_EAST_FACE+50、c_ref が東の帯の円と交わる角度のあいだ"""
+def _east_strip(c_ref, vout=None):
+    """東の壁の下の帯：半径 RW+vout（既定 V_EAST_OUT）〜RW+V_EAST_FACE+50、c_ref が東の帯の円と交わる角度のあいだ"""
+    vout = V_EAST_OUT if vout is None else vout
     xs = rg.Intersect.Intersection.CurveCurve(c_ref, _circle(RW + V_EAST_FACE - 50.0), TOL, TOL)
     if xs is None or xs.Count != 2:
         raise ValueError('東の帯：壁の線が東の円と2か所で交わらない')
@@ -110,9 +111,9 @@ def _east_strip(c_ref):
     a, b = ths[0], ths[0] + math.remainder(ths[1] - ths[0], 2 * math.pi)
     n = 24
     pts = []
-    for r_ in (RW + V_EAST_OUT, RW + V_EAST_FACE + 50.0):
+    for r_ in (RW + vout, RW + V_EAST_FACE + 50.0):
         seq = [a + (b - a) * i / n for i in range(n + 1)]
-        if r_ > RW + V_EAST_OUT:
+        if r_ > RW + vout:
             seq = seq[::-1]
         pts += [rg.Point3d(CX + r_ * math.cos(t), CY + r_ * math.sin(t), 0) for t in seq]
     pts.append(pts[0])
@@ -128,8 +129,18 @@ def run(inner, ks, P, wl=()):
     res = {}
     zB = P['zTop'] - P['tSlab']                     # 底板の下面
     # ①立ち上がりの外の面：西・北・南は外へ outC、東は東の壁の外の面まで
-    o1 = _off(c0, P['outC'])
-    u = _union([o1, _east_strip(o1)])
+    if P.get('colPlane', 0) > 0.5:
+        # 東と西の壁は柱の面で組む（12-02）：壁の下地の層の外の面＝壁の内の面の線。立ち上がりの外の面もそこへ
+        # （外装が内へ寄ったので、立ち上がりの外の断熱を外装の内に収める、11-29の決まり）。南北の妻は今のまま外へ outC
+        import io as _io, os as _os
+        _here = globals().get('HERE') or '/Users/kida/Developer/atelier/kadai/kako/gh'
+        _jk = {'__name__': '__jikumi__', 'HERE': _here}
+        exec(compile(_io.open(_os.path.join(_here, 'jikumi.py'), encoding='utf-8').read(), 'jikumi.py', 'exec'), _jk)
+        o1 = _jk['frame_curve'](c0, list(ks), P['outC'])
+        u = _union([o1, _east_strip(o1, V_EAST_OUT + P['outC'])])
+    else:
+        o1 = _off(c0, P['outC'])
+        u = _union([o1, _east_strip(o1)])
     if len(u) != 1:
         raise ValueError('立ち上がりの外の面が一つにならない（%d）' % len(u))
     L1 = u[0]

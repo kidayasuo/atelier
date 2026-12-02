@@ -107,6 +107,18 @@ def _col_plane(KB, W, ks, eD):
     return w2
 
 
+def frame_curve(inner, ks, d, eD=100.0, step=50.0):
+    """柱の面で組んだ壁の下地の層の、壁の内の面の線から d の所の閉じた線（d＝0 が層の内の面、eD が外の面）。
+    基礎（kiso）と2階の床（yuka）が使う（12-02）"""
+    KB = _kabeji()
+    W = _col_plane(KB, KB['Wall'](inner), sorted(ks), eD)
+    n_ = max(8, int(W.L // step))
+    pts = [W.at(W.L * i / n_, d) for i in range(n_)]
+    pts = [rg.Point3d(q.X, q.Y, 0.0) for q in pts]
+    pts.append(pts[0])
+    return rg.PolylineCurve(pts)
+
+
 def place_openings(KB, W, ks, txt, log):
     """開口の表を壁の上の (s0, s1, z0, z1, 名前) に。継ぎ目をまたぐものは wraps に。kabeji.run の中と同じ置き方"""
     theta, rg_ = KB['theta'], rg
