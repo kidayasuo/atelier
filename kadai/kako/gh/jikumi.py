@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 14:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 15:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -95,12 +95,70 @@ def _col_plane(KB, W, ks, eD):
                 return o0 + (o1 - o0) * (s - a) / max(1.0, b - a)
         return -eD
 
+    # 柱の外の面に沿わせる（12-02、ユーザー：胴差の両端が柱の面とツラになるように。西は柱が壁に4〜8°斜めなので、
+    # 柱と柱のあいだは壁の線でなく、二本の柱の外の面の角を結ぶ弦に、柱の所は柱の外の面に沿う）
+    th_, CX, CY = KB['theta'], KB['CX'], KB['CY']
+    knots = []                                   # (s, 点, 柱の所か)
+    colsP = []
+    for k_ in ks:
+        th = th_(k_)
+        d_ = (math.cos(th), math.sin(th))
+        ln = rg.LineCurve(rg.Point3d(CX, CY, 0), rg.Point3d(CX + 400000 * d_[0], CY + 400000 * d_[1], 0))
+        xs = rg.Intersect.Intersection.CurveCurve(W.c, ln, KB['TOL'], KB['TOL'])
+        if not xs or xs.Count == 0:
+            continue
+        pts_ = sorted(list(xs), key=lambda x: math.hypot(x.PointA.X - CX, x.PointA.Y - CY))
+        for side, x in (('E', pts_[0]), ('W', pts_[-1])):
+            if side == 'W' and k_ in (kS, kN):
+                continue
+            pc = rg.Point3d(x.PointA.X, x.PointA.Y, 0)
+            u = rg.Vector3d(-d_[1], d_[0], 0)
+            ca, cb = pc + u * 150.0, pc - u * 150.0
+            sa, sb = W.s_of(W.c.ClosestPoint(ca)[1]), W.s_of(W.c.ClosestPoint(cb)[1])
+            if abs(sa - sb) > 1000.0:
+                continue                         # 継ぎ目をまたぐ柱は使わない
+            if sa > sb:
+                sa, sb, ca, cb = sb, sa, cb, ca
+            colsP.append((sa, sb, ca, cb))
+    colsP.sort()
+    segs2 = []                                   # (s0, s1, p0, p1)
+    for i_, (sa, sb, ca, cb) in enumerate(colsP):
+        segs2.append((sa, sb, ca, cb))           # 柱の外の面
+        if i_ + 1 < len(colsP):
+            sa2, sb2, ca2, cb2 = colsP[i_ + 1]
+            if sa2 - sb < 6000.0 and f((sb + sa2) / 2.0) < -1.0:
+                dev = 0.0
+                for j_ in range(1, 10):
+                    q_ = W.c.PointAt(W.t(sb + (sa2 - sb) * j_ / 10.0))
+                    q_ = rg.Point3d(q_.X, q_.Y, 0)
+                    dev = max(dev, rg.Line(cb, ca2).DistanceTo(q_, True))
+                if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
+                    segs2.append((sb, sa2, cb, ca2))
+
+    def frame2(s):
+        s = s % W.L
+        for s0, s1, p0, p1 in segs2:
+            if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
+                t_ = (s - s0) / (s1 - s0)
+                p = p0 + (p1 - p0) * t_
+                T = rg.Vector3d(p1 - p0)
+                T.Unitize()
+                _, T0, n0 = KB['Wall'].frame(W, s)
+                n = rg.Vector3d(T.Y, -T.X, 0)
+                if n * n0 < 0:
+                    n = -n
+                if T * T0 < 0:
+                    T = -T
+                return p, T, n
+        return None
+
     class _WC(KB['Wall']):
         def __init__(self, base):
             self.__dict__.update(base.__dict__)
 
         def frame(self, s):
-            p, T, n = KB['Wall'].frame(self, s)
+            r_ = frame2(s) if f(s) < -1.0 else None
+            p, T, n = r_ if r_ else KB['Wall'].frame(self, s)
             return p + n * f(s), T, n
     w2 = _WC(W)
     w2.off = f
