@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 11:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -181,6 +181,58 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         q = W.at(s, eD / 2.0)
         blk.append(KB['blocked_at'](obst, boxes, q.X, q.Y))
 
+    def hit(s_, za, zb):
+        """s の所で、壁の層（奥・真ん中・手前）を高さ za〜zb の材が通れば架構の部材に当たる"""
+        for d_ in (3.0, eD / 2.0, eD - 3.0):
+            q_ = W.at(s_, d_)
+            if KB['overlaps'](KB['blocked_at'](obst, boxes, q_.X, q_.Y), za + 1.0, zb - 1.0):
+                return True
+        return False
+
+    def free_runs(s0, s1, zfn_):
+        """s0〜s1 のうち、架構の部材に当たらない区間。端は部材の面で四角に止める（柱の面で組むとき、部材を架構に
+        めり込ませず、欠き込みもしない、ユーザー 12-02）。区間の端は 2 mm まで詰める"""
+        n_ = max(2, int((s1 - s0) / 25.0) + 1)
+        xs = [s0 + (s1 - s0) * i_ / (n_ - 1.0) for i_ in range(n_)]
+        ok_ = [not hit(x, *zfn_(x)) for x in xs]
+        out_, i_ = [], 0
+        while i_ < n_:
+            if not ok_[i_]:
+                i_ += 1
+                continue
+            j_ = i_
+            while j_ + 1 < n_ and ok_[j_ + 1]:
+                j_ += 1
+            a_, b_ = xs[i_], xs[j_]
+            if i_ > 0:                                   # 左の端を詰める
+                lo, hi = xs[i_ - 1], xs[i_]
+                while hi - lo > 2.0:
+                    m_ = (lo + hi) / 2.0
+                    lo, hi = (lo, m_) if not hit(m_, *zfn_(m_)) else (m_, hi)
+                a_ = hi
+            if j_ < n_ - 1:
+                lo, hi = xs[j_], xs[j_ + 1]
+                while hi - lo > 2.0:
+                    m_ = (lo + hi) / 2.0
+                    lo, hi = (m_, hi) if not hit(m_, *zfn_(m_)) else (lo, m_)
+                b_ = lo
+            if b_ - a_ >= 100.0:
+                out_.append((a_, b_))
+            i_ = j_ + 1
+        return out_
+
+    def sq_band(s0, s1, zfn_):
+        """柱の面で組むとき：架構に当たらない区間ごとの、端の四角い横の材。そうでなければ今までどおり一本"""
+        if P.get('colPlane', 0) <= 0.5:
+            b_ = KB['band_solid'](W, s0, s1, 0.0, eD, zfn_)
+            return [b_] if b_ else []
+        res_ = []
+        for a_, b_ in free_runs(s0, s1, zfn_):
+            x_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
+            if x_:
+                res_ += list(x_.GetConnectedComponents() or []) or [x_]
+        return res_
+
     def runs(ok):
         out, i = [], 0
         while i < n_s:
@@ -200,9 +252,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     dodai, cuts = [], []
     rr = runs([not door(S[i]) and not KB['overlaps'](blk[i], 0.0, dH) for i in range(n_s)])
     for s0, s1 in rr:
-        b = KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (0.0, dH))
-        if b:
-            dodai.append(b)
+        bs_ = sq_band(s0 - STEP, s1 + STEP, lambda s: (0.0, dH)) if P.get('colPlane', 0) > 0.5 else \
+            [x for x in [KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (0.0, dH))] if x]
+        if bs_:
+            dodai += bs_
         else:
             log.append('土台：s %.0f〜%.0f が作れない' % (s0, s1))
     for a, b, z0, z1, nm in opens:
@@ -259,6 +312,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         rd = [r_ for r_ in rd if r_[1] - r_[0] >= P['dsMin']]      # 角と開口のあいだの切れ端は作らない
         cnt[0] = 0
         for s0, s1 in rd:
+            if cpm:
+                out += sq_band(s0 - STEP, s1 + STEP, zfn or (lambda s: (z0, z1)))
+                continue
             b0 = KB['band_solid'](W, s0, s1, 0.0, eD, zfn or (lambda s: (z0, z1)))
             if not b0:
                 log.append('%s：s %.0f〜%.0f が作れない' % (name, s0, s1))
@@ -400,9 +456,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             else:
                 bays.append((c0, c1))
     for c0, c1 in bays:
-        b_ = KB['band_solid'](W, c0, c1, 0.0, eD, lambda s_: (750.0, 990.0))
-        if b_:
-            band += list(b_.GetConnectedComponents() or []) or [b_]
+        band += sq_band(c0, c1, lambda s_: (750.0, 990.0))
     members += band
     log.append('西の低い窓の帯の上の横材 %d（z750〜990、柱から柱）' % len(band))
 
@@ -456,6 +510,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if not lo or not hi:
             return None
         L_, R_ = max(lo) + colW / 2.0, min(hi) - colW / 2.0
+        if cp_:
+            return max(lo), min(hi)            # 柱の面で組むとき：芯から芯を渡し、sq_band が柱（と梁）の面で四角に止める
         if a < L_ + 1.0:
             L_ = max(lo) - colW / 2.0          # 開口が受け材の下まで来る（南の入口の角の柱）：受け材の下も通す
         if b > R_ - 1.0:
@@ -488,9 +544,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 hH = za - o1
             cs2 = col_span(a, b, o1, o1 + hH) if big and not fill else None
             L_, R_ = cs2 if cs2 else (L0_, R0_)
-            hb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
+            hbs = sq_band(L_, R_, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
+            heads += hbs
+            hb = hbs[0] if hbs else None
             if hb:
-                heads.append(hb)
                 hs_log.append('%s：まぐさ %d×%d（%.2f m%s）' % (nm[:10], eD, hH, (R_ - L_) / 1000.0, '、柱から柱' if cs2 else ''))
         if o0 > 1.0 and (zb is None or o0 - zb > 60.0):
             sH = 240.0 if ('南の窓' in nm or '2階の南の窓' in nm or big) else 105.0
@@ -499,9 +556,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 sH = o0 - zb
             cs2 = col_span(a, b, o0 - sH, o0) if big and not fill else None
             L_, R_ = cs2 if cs2 else (L0_, R0_)
-            sb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
+            sbs = sq_band(L_, R_, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
+            sills += sbs
+            sb = sbs[0] if sbs else None
             if sb:
-                sills.append(sb)
                 hs_log.append('%s：窓台 %d×%d（%.2f m%s）' % (nm[:10], eD, sH, (R_ - L_) / 1000.0, '、柱から柱' if cs2 else ''))
     members += heads + sills
     log.append('まぐさ %d・窓台 %d・開口の縦材 %d' % (len(heads), len(sills), len(jambs)))
