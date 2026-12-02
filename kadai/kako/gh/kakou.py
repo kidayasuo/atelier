@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-12-01 21:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-02 10:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -74,6 +74,7 @@ DEF = dict(
     iTo=0.0,      # 屋根の内の列の桁を通す最後の架構 k（既定0＝内の桁なし、ユーザー 12-01：案b）。それより北の内の柱の頭はキーだけ（両端は外の梁の外の面にツラ）。
                   # 99＝全部（11-27）、14＝k8〜k14だけ（母屋の等高線と向きがそろう所、12-01 見比べ）、0＝内の桁なし（キーだけ）。
                   # 2階の床梁の内の桁には効かない（ユーザー 12-01：k15〜k18で母屋と内の桁の向きが合わない）
+    wFlush=1.0,   # 西の柱の外の面より外で、梁の頭のふくらみを無くす（1）：床梁は柱の面で平らに、屋根の梁は普通のせいの下端で切る。南北の端の架構は除く（ユーザー 12-02：壁を柱の面に組むので、梁との取り合いを柱とツラに）
     eSquare=1.0,  # 東の柱の頭を四角に（1）：上は梁の上端とツラ、東は柱の東の面のまま屋根の面まで。梁の丸い頭の東を柱が包む（凹み無し）。
                   # 東の軒桁を柱の面にボルトで留めるため（ユーザー 12-01：東の壁は下から上まで一直線）。0 で前の丸い頭
 )
@@ -1574,12 +1575,33 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
     nR = [n_ for n_ in (nodes or []) if n_[0] == 'R']
     B0 = beam_2d(P, tops['0'][:2], sup, Dfn, ext=(s_wall['0'], s_tip['0']), hoff=hoffE, nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nR])
     plate_g = {}
+    wcut = None
+    if P.get('wFlush', 1.0) > 0.5 and not pl.get('endF'):
+        # 西の柱の外の面（12-02、ユーザー）：s がこれより大きい所では、頭のふくらみを無くす
+        from shapely.geometry import Polygon as _PolyW, LineString as _LSW
+        wcut = sup[-1] + C / 2.0
+
+        def _wflush_roof(poly_g):
+            def _bot(x):
+                ln_ = _LSW([(x, -1e5), (x, 1e5)]).intersection(poly_g)
+                return ln_.bounds[1] if not ln_.is_empty else None
+            xa, xb = wcut + 450.0, wcut + 650.0
+            ya, yb = _bot(xa), _bot(xb)
+            if ya is None or yb is None:
+                log.append('%s：西の梁の下端が取れない（頭のふくらみは残す）' % tag)
+                return poly_g
+            mm_ = (yb - ya) / (xb - xa)
+            zb_ = lambda x: ya + mm_ * (x - xa)
+            cutter = _PolyW([(wcut, zb_(wcut)), (xa, ya), (xa, -1e5), (wcut, -1e5)])
+            return poly_g.difference(cutter)
     for key in ('+', '-'):
         # 頭（桁の中心）は架構の線の上の梁と同じ高さ：桁は対の梁と柱を一直線に通る。上端だけがそれぞれの屋根の面に合う
         # （前は梁ごとに頭の高さが数mm違い、柱の面の層との間に細い切れ端や穴ができた、11-11）
         B = beam_2d(P, tops[key][:2], sup, Dfn, ext=(s_wall[key], s_tip[key]), Gz=[G_[1] for G_, h_ in B0['heads']],
                     hoff=hoffE, nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nR], nGz=[G_[1] for G_, h_ in B0['nodes']])
         g = region_2d(B['prims'], [[B['clip']]])
+        if wcut is not None:
+            g = _wflush_roof(g)
         plate_g[key] = g
         out['plates'] += _slabs(F, g, pos[key], t, tol, tag + '梁' + key, log, B0['holes'])
     heads = B0['heads']
@@ -1621,6 +1643,9 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
             q = F.P(G_[0], G_[1])
             n3[(n_[0], n_[2])] = (q.X, q.Y, q.Z)
         g = region_2d(Bf['prims'], [[Bf['clip']]])
+        if wcut is not None:
+            from shapely.geometry import box as _boxW
+            g = g.intersection(_boxW(-1e6, -1e6, wcut, 1e6))     # 床梁の西の頭は柱の外の面で平らに（12-02）
         floor_g.append(g)
         for key in ('+', '-'):
             out['floors'] += _slabs(F, g, pos[key], t, tol, tag + '床梁' + key, log, Bf['holes'])
@@ -2149,6 +2174,7 @@ def run():
                 if m_i < len(t_['mids_i']) and abs(t_['mids_i'][m_i] - hz) < 1.0:
                     nodes[t_['kk']].append(('F%d' % m_i, sN, o_['kk']))
             log.append('段 k%g→k%g：斜め%.0f°をやめ、k%g の梁に節（東の柱から %.0f）' % (o_['kk'], t_['kk'], ang, t_['kk'], sN))
+    k_south_ = min(p_['kk'] for p_ in plans)
     for p_ in plans:
         r = p_['r']
         bad = [k_ for k_, v in r.items() if v > 1]
@@ -2159,6 +2185,7 @@ def run():
         if isinstance(sc, str):
             sc = sc.strip().lower() not in ('false', '0', 'no', '')
         mids_i = p_['mids_i']
+        p_['endF'] = p_['kk'] <= k_south_ + 1e-9 or p_['kk'] >= k_north - 1e-9
         # midsE の既定：いちばん北の架構（k が最大、北の妻）だけ True（ユーザー 11-27）
         me = _pick(midsE_, p_['i'], p_['kk'] >= k_north - 1e-9)
         if isinstance(me, str):
