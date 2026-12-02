@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 10:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 10:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -416,13 +416,12 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             oa, ob = _oblique(a_), _oblique(b_)
-            _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
-            if (15.7 < _kq(a_) < 16.3 or 15.7 < _kq(b_) < 16.3) and W.at(a_, 0).X < -20000:
-                log.append('DBG z%.0f a%.0f k%.3f b%.0f k%.3f na=%s nb=%s oa=%s ob=%s ea=%s eb=%s' % (zfn_(a_)[0], a_, _kq(a_), b_, _kq(b_), _near_col(a_, 900.0), _near_col(b_, 900.0), oa, ob, ea, eb))
-            if oa and oa[1] < 0.0:
-                ea = -oa[1] + 50.0                 # 斜めの柱：柱の芯の先まで延ばし、柱の形で引く（下の out2）
-            if ob and ob[1] > 0.0:
-                eb = ob[1] + 50.0
+            # 斜めの柱：端を柱の向こうまで延ばし、柱の形で引く（下の out2 で大きい方を残す）。斜めの所は層が柱の面に
+            # 沿って内へ寄るので、壁の線の s で測った柱の芯と端の前後が逆に見えることがある（k16、12-03）。向きで決めない
+            if oa:
+                ea = 500.0
+            if ob:
+                eb = 500.0
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
@@ -431,8 +430,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if ea or eb:
                 # 柱の側面の平らな面（架構の線から柱の幅の半分、架構の線に平行）で切る。柱の芯と両面の層は外の角の形が
                 # 少しずつ違い、柱の形で引くと小口に段（薄い舌）が付いた（12-02）。鋼板挿入の小口は一枚の平らな面
-                for end_, sg_ in ((a_, -1.0) if ea and not (oa and oa[1] < 0.0) else (None, 0),
-                                  (b_, 1.0) if eb and not (ob and ob[1] > 0.0) else (None, 0)):
+                for end_, sg_ in ((a_, -1.0) if ea and not oa else (None, 0),
+                                  (b_, 1.0) if eb and not ob else (None, 0)):
                     if end_ is None:
                         continue
                     kc = min(colk, key=lambda t_: abs(((t_[0] - end_) + W.L / 2.0) % W.L - W.L / 2.0))
