@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 13:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 14:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -234,6 +234,15 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             i_ = j_ + 1
         return out_
 
+    colk = []                               # 柱（東・西）の (s, k)
+    for k_ in ks:
+        for side_ in ('W', 'E'):
+            if side_ == 'W' and k_ in (ks[0], ks[-1]):
+                continue
+            v_ = s_on_radial(k_, side_)
+            if v_ is not None:
+                colk.append((v_, k_))
+
     def sq_band(s0, s1, zfn_):
         """柱の面で組むとき：架構に当たらない区間ごとの、端の四角い横の材。そうでなければ今までどおり一本"""
         if P.get('colPlane', 0) <= 0.5:
@@ -254,15 +263,28 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 continue
             pcs_ = list(x_.GetConnectedComponents() or []) or [x_]
             if ea or eb:
-                bbx = x_.GetBoundingBox(True)
-                cut_ = [c_ for c_, cb_ in colsB if rg.BoundingBox.Intersection(bbx, cb_).IsValid]
-                for c_ in cut_:
+                # 柱の側面の平らな面（架構の線から柱の幅の半分、架構の線に平行）で切る。柱の芯と両面の層は外の角の形が
+                # 少しずつ違い、柱の形で引くと小口に段（薄い舌）が付いた（12-02）。鋼板挿入の小口は一枚の平らな面
+                for end_, sg_ in ((a_, -1.0) if ea else (None, 0), (b_, 1.0) if eb else (None, 0)):
+                    if end_ is None:
+                        continue
+                    kc = min(colk, key=lambda t_: abs(((t_[0] - end_) + W.L / 2.0) % W.L - W.L / 2.0))
+                    th_ = KB['theta'](kc[1])
+                    fd = rg.Vector3d(math.cos(th_), math.sin(th_), 0.0)          # 架構の線の向き
+                    nrm = rg.Vector3d(-fd.Y, fd.X, 0.0)
+                    pc_ = W.at(kc[0], eD / 2.0)                                   # 柱の芯の線の上の点（壁の層の真ん中）
+                    pm_ = W.at((a_ + b_) / 2.0, eD / 2.0)
+                    if (pm_ - pc_) * nrm < 0:
+                        nrm = -nrm                                                # 材の側へ
+                    org = rg.Point3d(pc_.X, pc_.Y, 0.0) + nrm * (P['colW'] / 2.0)
+                    cutpl = rg.Plane(org, -nrm)                                   # 法線は柱の側：材の側が残る
                     nx_ = []
                     for p_ in pcs_:
-                        d2 = rg.Brep.CreateBooleanDifference(p_, c_, KB['TOL'])
-                        if d2:
-                            for q_ in d2:
-                                nx_ += list(q_.GetConnectedComponents() or []) or [q_]
+                        tr_ = p_.Trim(cutpl, KB['TOL'])
+                        if tr_:
+                            for q_ in tr_:
+                                cq = q_.CapPlanarHoles(KB['TOL'])
+                                nx_.append(cq if cq else q_)
                         else:
                             nx_.append(p_)
                     pcs_ = nx_
