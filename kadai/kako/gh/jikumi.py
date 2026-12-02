@@ -360,7 +360,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             b_ = KB['band_solid'](W, s0, s1, 0.0, eD, zfn_)
             return [b_] if b_ else []
         res_ = []
-        for a_, b_ in free_runs(s0, s1, zfn_):
+        _fr = free_runs(s0, s1, zfn_)
+        _kk = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
+        if any(15.5 < _kk(x__) < 17.2 for ab in _fr for x__ in ab) and zfn_(s0)[0] < 1000.0:
+            _sm = ''.join('x' if hit(x__, *zfn_(x__)) else '.' for x__ in [s0 + (s1 - s0) * i__ / 200.0 for i__ in range(201)])
+            log.append('DBG runs z%.0f %s | %s' % (zfn_(s0)[0], [(round(_kk(a__), 3), round(_kk(b__), 3)) for a__, b__ in _fr], ''))
+            for x__ in range(-400, 401, 25):
+                pass
+        for a_, b_ in _fr:
             # 柱の側にある端は、柱の芯の手前まで延ばしてから柱の形で引く（小口が柱の側面と合う）
             ea = 200.0 if hit(a_ - 150.0, *zfn_(a_)) and not any(
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(a_ - 20.0, d_).X, W.at(a_ - 20.0, d_).Y), *zfn_(a_))
