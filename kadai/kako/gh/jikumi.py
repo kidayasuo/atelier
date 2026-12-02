@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -159,6 +159,28 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
     segs3 = []                                   # 曲がり：(s0, s1, 端のずれ0, 端のずれ1)
     segs4 = []                                   # 曲がり：(s0, s1, 曲線)
     curv_ = []
+    # 壁の線のまっすぐな区間（線分）：(s0, s1)
+    lines_ = []
+    _sg = W.c.DuplicateSegments() if hasattr(W.c, 'DuplicateSegments') else None
+    if _sg:
+        s_acc = 0.0
+        for sg in _sg:
+            L_sg = sg.GetLength()
+            if sg.IsLinear(1.0):
+                q0_ = sg.PointAtStart
+                s0_ = W.s_of(W.c.ClosestPoint(q0_)[1])
+                lines_.append((s0_, s0_ + L_sg))
+            s_acc += L_sg
+
+    def _in_line(a_, b_):
+        return any(l0 - 1.0 <= a_ and b_ <= l1 + 1.0 for l0, l1 in lines_)
+
+    def _line_of(s_):
+        for l0, l1 in lines_:
+            if l0 - 1.0 <= s_ <= l1 + 1.0:
+                return (l0, l1)
+        return None
+
     for i_, (sa, sb, ca, cb) in enumerate(colsP):
         segs2.append((sa, sb, ca, cb))           # 柱の外の面
         if i_ + 1 < len(colsP):
@@ -169,10 +191,29 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
                     q_ = W.c.PointAt(W.t(sb + (sa2 - sb) * j_ / 10.0))
                     q_ = rg.Point3d(q_.X, q_.Y, 0)
                     dev = max(dev, rg.Line(cb, ca2).DistanceTo(q_, True))
-                if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
+                # まっすぐな壁のあいだは弦に。西では壁の線そのものがまっすぐか（線分の中）で決める（12-03：斜めの柱では
+                # 角と角を結ぶ弦が壁の線から40以上離れ、スパン16が曲線になっていた）
+                straight = _in_line(sb, sa2) if (wface and lines_) else dev < 40.0
+                if straight:
                     segs2.append((sb, sa2, cb, ca2))
                 elif wface:
                     curv_.append(i_)
+    if wface and wcl_:
+        # 西の端の柱（北はk17、南はk9）と、その先の角の丸みのあいだ：壁がまっすぐなら、柱の角から丸みの始まりまで
+        # 弦に（12-03：k17の北で、柱の角から壁の線へ段が付いていた）
+        wsorted = sorted(wcl_)
+        for (sa, sb, ca, cb), last in ((wsorted[-1], True), (wsorted[0], False)):
+            ln_ = _line_of(sb + 10.0 if last else sa - 10.0)
+            if not ln_:
+                continue
+            if last:
+                q_ = W.c.PointAt(W.t(ln_[1]))
+                if ln_[1] - sb > 50.0:
+                    segs2.append((sb, ln_[1], cb, rg.Point3d(q_.X, q_.Y, 0)))
+            else:
+                q_ = W.c.PointAt(W.t(ln_[0]))
+                if sa - ln_[0] > 50.0:
+                    segs2.append((ln_[0], sa, rg.Point3d(q_.X, q_.Y, 0), ca))
 
     # 西の曲がり（k14〜k16）：壁の線を忘れ、柱の外の面にツラになる曲線にする（ユーザー 12-03）。始まりは柱の外の面の
     # 向きに沿って出て、終わりは次の柱の外の面の角へ。次の区間がまっすぐなら、その向きで入る（斜めの柱の所でなめらかに）
