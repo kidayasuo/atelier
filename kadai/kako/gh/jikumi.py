@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 17:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 17:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -1024,7 +1024,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     q_ = W.at((se_ - dn_ * 60.0) % W.L, -5.0)
                     if inside_any(rg.Point3d(q_.X, q_.Y, bbb.Min.Z + (bbb.Max.Z - bbb.Min.Z) * fz), b_):
                         n_back += 1
-                if n_in < 6 and n_low < 2 and n_back < 2:
+                # 上の部材の下面に留める材（南の妻の1階の窓のまぐさは、2階の床梁の下面にかい木で留める、ユーザー 12-01）
+                n_top = 0
+                for d_ in (10.0, eD / 2.0, eD - 10.0):
+                    q_ = W.at((se_ - dn_ * 30.0) % W.L, d_)
+                    if inside_any(rg.Point3d(q_.X, q_.Y, bbb.Max.Z + 5.0), b_):
+                        n_top += 1
+                if n_in < 6 and n_low < 2 and n_back < 2 and n_top < 2:
                     q0 = W.at(se_ % W.L, 0.0)
                     unsup.append('%s k%.2f z%d〜%d の%s端（9点のうち %d）' % (
                         nm_, KB['k_of'](q0.X, q0.Y), bbb.Min.Z, bbb.Max.Z, '左' if dn_ < 0 else '右', n_in))
