@@ -284,17 +284,22 @@ def export_tsuppari(path=None):
                 hi_.pop()
             hi_.append(p_)
         hull = lo_[:-1] + hi_[:-1]
-        # 小口の平面の角度：端の近くの点の、壁の線の側と内の側の弦の向きのずれ
-        ends = []
-        for side in (min, max):
-            xe = side(l[0] for l in loc)
-            near = [l for l in loc if abs(l[0] - xe) < 200.0]
-            ya, yb = min(l[1] for l in near), max(l[1] for l in near)
-            xa = side(l[0] for l in near if abs(l[1] - ya) < 5.0)
-            xb = side(l[0] for l in near if abs(l[1] - yb) < 5.0)
-            ends.append(round(_m.degrees(_m.atan2(abs(xa - xb), max(1.0, yb - ya))), 1))
+        # 小口の平面の角度：鉛直で、弦の向きを向いた平らな面（0＝直角）。柱の面の層の形で小口に段（60）が付く所は step
+        h_ = bb.Max.Z - bb.Min.Z
+        ends, step = [], 0
+        for g in b.Faces:
+            ok, plg = g.TryGetPlane(1.0)
+            if not ok or abs(plg.ZAxis.Z) > 0.2:
+                continue
+            m = plg.ZAxis
+            m.Unitize()
+            ag = rg.AreaMassProperties.Compute(g).Area
+            if abs(m * X) > 0.5 and ag > 0.3 * 100.0 * h_:
+                ends.append(round(_m.degrees(_m.acos(min(1.0, abs(m * X)))), 1))
+            elif abs(m * Y) > 0.9 and ag < 0.2 * 100.0 * h_ * 10:
+                step += 1
         d.update(origin=[round(o.X, 1), round(o.Y, 1)], X=[round(X.X, 6), round(X.Y, 6)],
-                 elev=[[p_[0], p_[1]] for p_ in hull], ends=ends,
+                 elev=[[p_[0], p_[1]] for p_ in hull], ends=sorted(ends), step=step,
                  length=round(max(l[0] for l in loc) - min(l[0] for l in loc)))
         return d
     items = []
