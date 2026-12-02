@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-11-30 15:59'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-12-02 10:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -55,7 +55,7 @@ PITCH = 3000.0
 V_EAST_OUT = 900.0          # 屋根の東の縁 v−0.9
 TOL = 0.1
 DEF = dict(bOut=250.0, pW=60.0, pH=150.0, pitch=455.0, tPly=24.0, eW=100.0,
-           bandW=1600.0, slit=300.0, glZ=96.0, glT=28.0, straight=1.0)
+           bandW=1600.0, slit=300.0, glZ=96.0, glT=28.0, straight=1.0, eIn=1.0)   # eIn：壁ぎわの縁の材を壁の内の面の線（柱の外の面）より内に（1）、外に（0）。12-02、壁を柱の面で組む
 END_TOL = 2.0               # 母屋の端が支えの面に載っているとみなすずれ（mm）
 
 
@@ -283,8 +283,12 @@ def run(roof, inner, ks, P):
     log = []
     ks = sorted(ks)
     in0 = rg.Curve.ProjectToPlane(inner, rg.Plane.WorldXY)
-    inW = _off(in0, P['eW'])                     # 壁の枠の層の外の縁（縁の材の外の面）
-    inM = _off(in0, P['eW'] / 2.0)               # 縁の材の芯
+    if P.get('eIn', 1.0) > 0.5:
+        inW = in0                                # 縁の材の外の面＝柱の外の面（12-02、壁を柱の面で組む）
+        inM = _off(in0, -P['eW'] / 2.0)
+    else:
+        inW = _off(in0, P['eW'])                 # 壁の枠の層の外の縁（縁の材の外の面）
+        inM = _off(in0, P['eW'] / 2.0)           # 縁の材の芯
     bb = roof.GetBoundingBox(True)
     band = Band(roof, ks, P)
     stripW_c = band.curve('stripW', ks[0] - 0.5, ks[-1] + 0.5)

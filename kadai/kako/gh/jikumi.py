@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 09:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 10:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -42,7 +42,7 @@ import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
 DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0,
-           sW=60.0, sP=455.0, colW=300.0, ukeW=240.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+           sW=60.0, sP=455.0, colW=300.0, ukeW=240.0, colPlane=1.0)   # colPlane：東と西の壁を柱の面で組む（1、ユーザー 12-02）     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -57,6 +57,54 @@ def _kabeji():
     g = {'__name__': '__kabeji__'}
     exec(compile(io.open(os.path.join(here, 'kabeji.py'), encoding='utf-8').read(), 'kabeji.py', 'exec'), g)
     return g
+
+
+def _col_plane(KB, W, ks, eD):
+    """東と西の壁を柱の面で組む（12-02、ユーザー：胴差を柱とツラにし、合板は柱の外の面に張る）。
+    壁の線（壁の内の面＝柱の外の面）から、層を eD だけ内へずらす。南北の妻（架構の面に沿うまっすぐな壁）はずらさない
+    （妻は対の梁の外の梁が柱の面から外へ出る。層は柱の外のまま）。妻と西の壁をつなぐ角の丸み（R2000）では、ずらしを
+    0→eD へ少しずつ変える"""
+    kof = KB['k_of']
+    kS, kN = ks[0], ks[-1]
+    segs = []
+    for a, b, kind in W.segs:
+        pa, pb = W.c.PointAt(W.t(a + 1.0)), W.c.PointAt(W.t(b - 1.0))
+        ka, kb = kof(pa.X, pa.Y), kof(pb.X, pb.Y)
+        gable = abs(ka - kb) < 0.1 and (abs(ka - kS) < 0.2 or abs(ka - kN) < 0.2)
+        segs.append([a, b, gable, ka, kb])
+    off = []
+    n_ = len(segs)
+    for i_, (a, b, gable, ka, kb) in enumerate(segs):
+        if gable:
+            off.append((a, b, 0.0, 0.0))
+            continue
+        pv, nx = segs[(i_ - 1) % n_], segs[(i_ + 1) % n_]
+        sg = W.c.PointAt(W.t((a + b) / 2.0))
+        o0 = o1 = -eD
+        if b - a < 4000.0 and pv[2] and not nx[2]:
+            o0 = 0.0                          # 妻から始まる角の丸み
+        if b - a < 4000.0 and nx[2] and not pv[2]:
+            o1 = 0.0                          # 妻で終わる角の丸み
+        # 東の壁（大きな円弧）と妻の角は直角で、妻が勝つ：東はずっと −eD
+        off.append((a, b, o0, o1))
+
+    def f(s):
+        s = s % W.L
+        for a, b, o0, o1 in off:
+            if a - 1e-6 <= s <= b + 1e-6:
+                return o0 + (o1 - o0) * (s - a) / max(1.0, b - a)
+        return -eD
+
+    class _WC(KB['Wall']):
+        def __init__(self, base):
+            self.__dict__.update(base.__dict__)
+
+        def frame(self, s):
+            p, T, n = KB['Wall'].frame(self, s)
+            return p + n * f(s), T, n
+    w2 = _WC(W)
+    w2.off = f
+    return w2
 
 
 def place_openings(KB, W, ks, txt, log):
@@ -109,6 +157,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     log = []
     W = KB['Wall'](inner, seam)
     ks = sorted(ks)
+    if P.get('colPlane', 0) > 0.5:
+        W = _col_plane(KB, W, ks, P['eD'])
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
     opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
@@ -213,7 +263,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             # 返さず、東と北の分が落ちていた（12-01）。塊ごとに分ける
             lumps = list(b0.GetConnectedComponents() or []) or [b0]
             for b in lumps:
-                out.append(notch(b, s0, s1))
+                out += [x for x in notch(b, s0, s1) if x.GetVolume() > 600.0 * eD * 50.0]
         hz = ('%d×%d、上端 %d' % (eD, z1 - z0, z1)) if zfn is None else ('%d×%d、上端は屋根の面' % (eD, zfn(rd[0][0])[1] - zfn(rd[0][0])[0] if rd else 0))
         log.append('%s %d 本（%s）、長さの計 %.1f m。開口で切った所 %.1f m。部材の欠き込み %d' % (
             name, len(out), hz, sum(b - a for a, b in rd) / 1000.0, n_op * STEP / 1000.0, cnt[0]))
@@ -222,25 +272,36 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     cnt = [0]
 
     def notch(b, s0, s1, name='横の材'):
-        if True:
-            bb = b.GetBoundingBox(True)          # 架構の部材と重なる所を欠き込む
-            for o_, ob_ in zip(obst, boxes):
+        """架構の部材と重なる所を欠き込む。柱の面で組むと柱が材を切るので、いくつかに分かれる（12-02）。返す：立体の列"""
+        pcs = [b]
+        for o_, ob_ in zip(obst, boxes):
+            nxt = []
+            for b in pcs:
+                bb = b.GetBoundingBox(True)
                 if not rg.BoundingBox.Intersection(bb, ob_).IsValid:
+                    nxt.append(b)
                     continue
                 x_ = rg.Brep.CreateBooleanIntersection(b, o_, TOL)
                 if not x_ or not any(q.IsSolid for q in x_):
+                    nxt.append(b)
                     continue
                 d_ = rg.Brep.CreateBooleanDifference(b, o_, TOL)
-                if d_ and len(d_) == 1:
-                    b = d_[0]
+                if d_:
                     cnt[0] += 1
+                    for r_ in d_:
+                        nxt += list(r_.GetConnectedComponents() or []) or [r_]
                 else:
                     log.append('%s：部材との重なりを欠き込めない（s %.0f〜%.0f）' % (name, s0, s1))
+                    nxt.append(b)
+            pcs = nxt
+        out_ = []
+        for b in pcs:
             if not b.IsValid:
                 b.Repair(TOL)      # 欠き込みのあとの継ぎ目のずれで不正な立体になり、焼き付けで落ちた（12-01）
             if not b.IsValid:
                 log.append('%s：s %.0f〜%.0f が不正な立体（直せない）' % (name, s0, s1))
-            return b
+            out_.append(b)
+        return out_
     dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'])
     # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
     dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
@@ -256,6 +317,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     # ---------------------------------------------------------------- 6〜8. 開口の上下・受け材・間柱
     sW, sP = P['sW'], P['sP']
     colW = P.get('ukeW', P['colW'])     # 柱の面の受け材の幅（柱300より少し細く、ユーザー 12-02）
+    cp_ = P.get('colPlane', 0) > 0.5
+    if cp_:
+        colW = P['colW']                # 柱の面で組むので受け材は無い。柱そのもの（300）
     sup_br = [b for b in obst if b.GetBoundingBox(True).Min.Z > 1000.0]      # 梁・床梁・桁・天井の合板・縁の材（柱は除く）
     members = list(dodai) + list(dosa) + list(dosa2) + list(obi) + list(noki)
     _bb = {}
@@ -556,6 +620,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         verts = verts + add
     for s_, w_, kind in verts:
         built.append((s_ % W.L, w_, kind, []))
+        if cp_ and kind == '受け材':
+            built[-1][3].append((0.0, 20000.0))     # 柱そのもの（作らない）
+            continue
         oc = occ_v(s_, w_, kind)
         ops = open_at(s_) if kind != '縦材' else []
         top = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
