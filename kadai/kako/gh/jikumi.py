@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 15:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -361,13 +361,17 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                                 cq = q_.CapPlanarHoles(KB['TOL'])
                                 nx_.append(cq if cq else q_)
                         else:
-                            nx_.append(p_)
+                            # 切る面が材に当たらない（もう柱の手前で終わっている）か、切れなかった：延ばした分を戻す
+                            nx_.append(None)
+                    if any(x_ is None for x_ in nx_):
+                        pcs_ = []
+                        break
                     pcs_ = nx_
                 mid_ = W.at((a_ + b_) / 2.0, eD / 2.0)
                 zm0 = sum(zfn_((a_ + b_) / 2.0)) / 2.0
                 pm3 = rg.Point3d(mid_.X, mid_.Y, zm0)
                 # 真ん中を含む塊を残す。無いか短すぎれば（小口を切る面を取り違えた）四角に止めた材に戻す
-                keep_ = [q_ for q_ in pcs_ if q_.IsSolid and q_.IsPointInside(pm3, 1.0, False)]
+                keep_ = [q_ for q_ in pcs_ if q_ is not None and q_.IsSolid and q_.IsPointInside(pm3, 1.0, False)]
                 if keep_ and keep_[0].GetBoundingBox(True).Diagonal.Length > 0.6 * (b_ - a_):
                     pcs_ = keep_[:1]
                 else:
