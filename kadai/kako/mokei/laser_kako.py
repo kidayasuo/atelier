@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-02 15:30'
+VERSION = 'laser_kako 2026-12-02 15:50'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -387,12 +387,19 @@ def column_sheets(cols, beams, floors, sheetW=585.0, sheetH=95.0, batch_name='1�
         fps.append(((c['k'], c['pos']), fp))
     # 12-01（ユーザー）：メープルは M 6枚＋追加 2枚（195 に 3つ切り×2）しか無い。板の端まで使う（縁 1.5、あき 0.8）、左から詰める
     t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=(END_MARGIN, COL_MARGIN), xfirst=xfirst)
+    end_m = END_MARGIN
+    if fail:
+        # 端のあきは「できれば」（ユーザー 12-02：詰める方が大事なこともある）。入りきらなければ端も詰める
+        pins = [Point(COL_MARGIN + 2.0, pin_y), Point(sheetW - COL_MARGIN - 2.0, pin_y)]
+        keep = unary_union([p.buffer(PIN_D / 2 + 0.8) for p in pins])
+        t, fail = raster_nest(fps, sheetW, sheetH, keepout=keep, gap=COL_GAP, margin=COL_MARGIN, xfirst=xfirst)
+        end_m = COL_MARGIN
     # 詰め木は、柱を置いた残りに（1回目に入らない分は 2回目に）
     if spacer_keys is not None:
         extra = [(n, g) for n, g in extra if n in spacer_keys]
     if keys is None or order_file or spacer_keys is not None:
         occ = unary_union([tf(fp, t[k]).buffer(COL_GAP / 2) for k, fp in fps if k in t] + [keep])
-        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=(END_MARGIN, COL_MARGIN))
+        t2, fail2 = raster_nest([(n, g.buffer(KERF / 2)) for n, g in extra], sheetW, sheetH, keepout=occ, rots=(0, 90), gap=COL_GAP, margin=(end_m, COL_MARGIN))
     else:
         t2, fail2 = {}, []
     done = [c for c in order if (c['k'], c['pos']) in t]
@@ -620,9 +627,53 @@ def recut(beams, floors, cols):
     print('切り直しの柱', [(c['k'], c['pos']) for c in d2], '板', w2, fl2)
 
 
+
+def head_pieces(cols, sets=2):
+    """東の柱の頭の、梁の頭を包む小さな片（外の層の 1枚目と 6枚目）だけを切り直す（ユーザー 12-02：細くて飛んだ）。
+    どれも約 5×9。k ごとに縦に並べ、上から 6枚目・1枚目（裏返す）を sets 組。番号は部品の外（残りの板）に彫る"""
+    E = sorted([c for c in cols if c['pos'] == 'E'], key=lambda c: c['k'])
+    pitch_x, pitch_y = 11.0, 13.0
+    m = END_MARGIN
+    rows = []
+    for si in range(sets):
+        rows += [('top', '6', si), ('bot', '1', si)]
+    W = round(2 * m + 8 + len(E) * pitch_x)
+    H = round(2 * m + 6 + len(rows) * pitch_y)
+    s = Sheet('08_東の柱の頭の片_メープル1', W, H,
+              f'メープル1 mm の残りの板（{W}×{H} 以上）。東の柱 k8〜k18 の、梁の頭を包む小さな片（外の層）。'
+              f'上から 6枚目・1枚目（裏返す）を{sets}組（2組目は予備）。列の上の数字が k、行の左の数字が何枚目か。'
+              f'細くて飛びやすいので、つなぎを残す。エアアシストを弱めるか、板の上に弱い粘着のマスキングテープを貼ってから切るとよい', 'maple1')
+    s.add(box(0, 0, W, H), 'ref')
+    for ci, c in enumerate(E):
+        x0 = m + 8 + ci * pitch_x
+        s.add(unary_union(label(str(c['k']), x0 + 1.0, H - m - 2.6, 2.2)), 'eng')
+        for ri, (nm, lay, si) in enumerate(rows):
+            small = [g for g in c[nm] if g.area < 50]
+            if not small:
+                continue
+            g = small[0]
+            # 針のように細い先（幅 0.8 未満）は、レーザーで焼けて飛ぶだけなので落とす
+            g = g.buffer(-0.4, join_style=2).buffer(0.4, join_style=2)
+            if g.geom_type == 'MultiPolygon':
+                g = max(g.geoms, key=lambda q: q.area)
+            if nm == 'bot':
+                g = affinity.scale(g, 1, -1, origin=g.centroid)    # 1枚目は裏返して重ねるので、鏡に描く
+            g = outline(g)
+            bx0, by0, bx1, by1 = g.bounds
+            y0 = H - m - 6 - (ri + 1) * pitch_y
+            g = affinity.translate(g, x0 + (pitch_x - 1.0 - (bx1 - bx0)) / 2 - bx0, y0 + (pitch_y - 1.0 - (by1 - by0)) / 2 - by0)
+            s.add(g, 'cut', tabs=True)
+            if ci == 0:
+                s.add(unary_union(label(lay, m + 1.0, y0 + pitch_y / 2 - 1.1, 2.2)), 'eng')
+    s.save()
+    return len(E) * len(rows)
+
 if __name__ == '__main__':
     import sys
     beams, floors, cols = load()
+    if '--heads' in sys.argv:
+        print('頭の片', head_pieces(cols))
+        sys.exit(0)
     if '--recut' in sys.argv:
         recut(beams, floors, cols)
         sys.exit(0)
