@@ -222,7 +222,7 @@ def export_tsuppari(path=None):
     """模型係の data/tsuppari_flat.json（12-02）：東と西の壁の、柱と柱のあいだのツッパリ（柱の外の面とツラの横材）。
     胴差・2本目の胴差・東の帯のまぐさ・東の軒桁・西の低い帯の横材・柱から柱の窓台とまぐさ（長さ1.8 m 以上）。南北の妻の材は除く。
     部品ごとに：name・k（真ん中の架構の位置）・z（下端・上端）・t（壁の厚さの向きの幅＝板の厚さ）・
-    まっすぐな材は立面（いちばん大きい平らな鉛直の面）の輪 loops（面の上の水平の座標, z）と、両端の小口の平面の角度 ends
+    まっすぐな材は立面の外形 elev（弦の向きの座標, z。origin・X が弦の始まりと向き）と、両端の小口の平面の角度 ends
     （0＝直角。柱の面に合わせて斜めに切る所）。曲がった材は平面の輪 plan（x, y）"""
     import json
     import math as _m
@@ -243,49 +243,59 @@ def export_tsuppari(path=None):
         c = bb.Center
         if W.off(sof(c)) > -1.0:
             return None                                   # 妻の層の材
-        best = None
-        for f in b.Faces:
-            ok, pl = f.TryGetPlane(0.5)
-            if not ok or abs(pl.ZAxis.Z) > 0.2:
-                continue
-            a = rg.AreaMassProperties.Compute(f).Area
-            if best is None or a > best[0]:
-                best = (a, f, pl)
-        vol = abs(rg.VolumeMassProperties.Compute(b).Volume)
-        d = dict(name=name, k=round(kof(c.X, c.Y), 2), z=[round(bb.Min.Z), round(bb.Max.Z)], t=100)
-        if best is None or best[0] < 0.8 * vol / 100.0:
-            # 曲がった材：上の面を平面に
-            top = max((f for f in b.Faces), key=lambda f: f.PointAt(f.Domain(0).Mid, f.Domain(1).Mid).Z)
-            crv = rg.Curve.JoinCurves([e.DuplicateCurve() for e in top.DuplicateFace(False).Edges])
-            pts = []
-            if crv:
-                pl_ = crv[0].ToPolyline(0.05, 0.02, 0.2, 200.0)
-                pts = list(pl_.ToPolyline()) if pl_ else []
-            d['plan'] = [[round(q.X, 1), round(q.Y, 1)] for q in pts]
-            d['curved'] = True
-            return d
-        a, f, pl = best
-        n = pl.ZAxis
-        n.Unitize()
-        X = rg.Vector3d(-n.Y, n.X, 0.0)
+        vs = [v.Location for v in b.Vertices]
+        # 材の向き：両端（壁に沿った s の最小・最大）の点を結ぶ弦
+        ss = [sof(q) for q in vs]
+        if max(ss) - min(ss) > W.L / 2:
+            ss = [x if x > W.L / 2 else x + W.L for x in ss]
+        s0, s1 = min(ss), max(ss)
+        pa, pb = W.at(s0 % W.L, 50.0), W.at(s1 % W.L, 50.0)
+        X = rg.Vector3d(pb.X - pa.X, pb.Y - pa.Y, 0.0)
         X.Unitize()
-        loops = []
-        for lp in f.Loops:
-            crv = lp.To3dCurve()
-            pl_ = crv.ToPolyline(0.05, 0.02, 0.2, 200.0)
-            pts = list(pl_.ToPolyline()) if pl_ else []
-            loops.append([[round(q.X * X.X + q.Y * X.Y, 1), round(q.Z, 1)] for q in pts])
+        Y = rg.Vector3d(-X.Y, X.X, 0.0)
+        o = rg.Point3d(pa.X, pa.Y, 0.0)
+        loc = [((q - o) * X, (q - o) * Y, q.Z) for q in vs]
+        ys = [l[1] for l in loc]
+        d = dict(name=name, k=round(kof(c.X, c.Y), 2), z=[round(bb.Min.Z), round(bb.Max.Z)], t=100)
+        if max(ys) - min(ys) > 100.0 + 20.0:
+            # 曲がった材（弦から20 mm 以上はずれる）：平面の外形（壁の線の側を s の順、内の側を逆順）
+            sd = sorted(zip(ss, vs), key=lambda x: x[0])
+            outer, inner = [], []
+            for s_, q in sd:
+                w0 = W.at(s_ % W.L, 0.0)
+                dd = rg.Point3d(q.X, q.Y, 0).DistanceTo(rg.Point3d(w0.X, w0.Y, 0))
+                (outer if dd < 50.0 else inner).append([round(q.X, 1), round(q.Y, 1)])
+            d['plan'] = outer + inner[::-1]
+            d['curved'] = True
+            d['length'] = round(s1 - s0)
+            return d
+        # 立面：(弦の向きの座標, z) の外形（凸包）
+        pts = sorted(set((round(l[0], 1), round(l[2], 1)) for l in loc))
+
+        def cross(o_, a_, b_):
+            return (a_[0] - o_[0]) * (b_[1] - o_[1]) - (a_[1] - o_[1]) * (b_[0] - o_[0])
+        lo_, hi_ = [], []
+        for p_ in pts:
+            while len(lo_) >= 2 and cross(lo_[-2], lo_[-1], p_) <= 0:
+                lo_.pop()
+            lo_.append(p_)
+        for p_ in reversed(pts):
+            while len(hi_) >= 2 and cross(hi_[-2], hi_[-1], p_) <= 0:
+                hi_.pop()
+            hi_.append(p_)
+        hull = lo_[:-1] + hi_[:-1]
+        # 小口の平面の角度：端の近くの点の、壁の線の側と内の側の弦の向きのずれ
         ends = []
-        for g in b.Faces:
-            ok, plg = g.TryGetPlane(0.5)
-            if not ok or abs(plg.ZAxis.Z) > 0.2:
-                continue
-            m = plg.ZAxis
-            m.Unitize()
-            if abs(m * X) > 0.5:
-                ends.append(round(_m.degrees(_m.acos(min(1.0, abs(m * X)))), 1))
-        d.update(n=[round(n.X, 6), round(n.Y, 6), 0.0], X=[round(X.X, 6), round(X.Y, 6), 0.0], loops=loops,
-                 ends=sorted(ends), length=round(max(p[0] for p in loops[0]) - min(p[0] for p in loops[0])))
+        for side in (min, max):
+            xe = side(l[0] for l in loc)
+            near = [l for l in loc if abs(l[0] - xe) < 200.0]
+            ya, yb = min(l[1] for l in near), max(l[1] for l in near)
+            xa = side(l[0] for l in near if abs(l[1] - ya) < 5.0)
+            xb = side(l[0] for l in near if abs(l[1] - yb) < 5.0)
+            ends.append(round(_m.degrees(_m.atan2(abs(xa - xb), max(1.0, yb - ya))), 1))
+        d.update(origin=[round(o.X, 1), round(o.Y, 1)], X=[round(X.X, 6), round(X.Y, 6)],
+                 elev=[[p_[0], p_[1]] for p_ in hull], ends=ends,
+                 length=round(max(l[0] for l in loc) - min(l[0] for l in loc)))
         return d
     items = []
     for key, nm in (('dosa', '胴差'), ('dosa2', '2本目の胴差'), ('obi', '東の帯のまぐさ'), ('noki', '東の軒桁'),
