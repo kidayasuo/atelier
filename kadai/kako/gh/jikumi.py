@@ -1248,6 +1248,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 Te_ = rg.Vector3d(Te_.X * dn_, Te_.Y * dn_, 0.0)
                 Te_.Unitize()
                 best_f = None
+                dbg_f = ''
                 for fi_ in range(b_.Faces.Count):
                     fc_ = b_.Faces[fi_]
                     ok_p, pl_ = fc_.TryGetPlane(0.5)
@@ -1278,6 +1279,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                             nf_all += 1
                             if inside_any(fc_.PointAt(u_, v_) + nv_ * 6.0, b_):
                                 nf_in += 1
+                    dbg_f = ' 小口の面 %d/%d' % (nf_in, nf_all)
                     if nf_all >= 3 and nf_in >= max(3, int(0.6 * nf_all + 0.5)):
                         continue
                 n_in = 0
@@ -1312,8 +1314,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         n_top += 1
                 if n_in < 6 and n_low < 2 and n_back < 2 and n_top < 2:
                     q0 = W.at(se_ % W.L, 0.0)
-                    unsup.append('%s k%.2f z%d〜%d の%s端（9点のうち %d）' % (
-                        nm_, KB['k_of'](q0.X, q0.Y), bbb.Min.Z, bbb.Max.Z, '左' if dn_ < 0 else '右', n_in))
+                    unsup.append('%s k%.2f z%d〜%d の%s端（9点のうち %d%s、%s）' % (
+                        nm_, KB['k_of'](q0.X, q0.Y), bbb.Min.Z, bbb.Max.Z, '左' if dn_ < 0 else '右', n_in, dbg_f,
+                        '西' if q0.X < -19000 else '東'))
     log.append('横の材の小口で支えに当たらない所 %d' % len(unsup))
     for l_ in unsup[:30]:
         log.append('  ' + l_)
