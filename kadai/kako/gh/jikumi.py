@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 08:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 09:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -259,12 +259,28 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
     opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
-    if wraps and seam is None:
-        # 継ぎ目をまたぐ開口があれば、どの開口にも掛からない所へ継ぎ目を移して作り直す
-        iv = [(a, b) for a, b, z0, z1, nm in opens] + [(a, b) for a, b, z0, z1, nm in wraps]
+    _cs0 = []                                     # 柱の s（継ぎ目を柱から離すため）
+    for k_ in ks:
+        for sd_ in ('W', 'E'):
+            if sd_ == 'W' and k_ in (ks[0], ks[-1]):
+                continue
+            v_ = s_on_radial(k_, sd_)
+            if v_ is not None:
+                _cs0.append(v_)
+    for k_ in (ks[0], ks[-1]):
+        for v0 in sup.get(k_, []):
+            v_ = s_on_face(k_, v0)
+            if v_ is not None:
+                _cs0.append(v_)
+    # 継ぎ目が柱にかかると、柱の所で横の材が柱を見落として突き抜けた（k16の土台と低い帯、12-03）
+    near_seam = any(min(c_ % W.L, W.L - c_ % W.L) < 700.0 for c_ in _cs0)
+    if (wraps or near_seam) and seam is None:
+        # 継ぎ目をまたぐ開口があるか、継ぎ目が柱にかかれば、開口にも柱にも掛からない所へ継ぎ目を移して作り直す
+        iv = [(a, b) for a, b, z0, z1, nm in opens] + [(a, b) for a, b, z0, z1, nm in wraps] + \
+             [(c_ - 400.0, c_ + 400.0) for c_ in _cs0]
         for i in range(400):
             s_ = W.L * i / 400.0
-            if all(not (a - 300 <= s_ + sh <= b + 300) for a, b in iv for sh in (0.0, W.L)):
+            if all(not (a - 300 <= s_ + sh <= b + 300) for a, b in iv for sh in (0.0, W.L, -W.L)):
                 return run(inner, roof, obst, sup, ks, opens_txt, P, seam=W.c.PointAtLength(s_))
         log.append('継ぎ目を置ける所が無い')
     log.append('壁の長さ %.1f m、開口 %d（床からの開口 %d）' % (
@@ -391,10 +407,6 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             oa, ob = _oblique(a_), _oblique(b_)
-            if zfn_(a_)[0] < 1000.0 and (_near_col(a_, 900.0) or _near_col(b_, 900.0)):
-                _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
-                if 15.8 < _kq(a_) < 16.2 or 15.8 < _kq(b_) < 16.2:
-                    log.append('DBG end z%.0f a k%.3f b k%.3f na=%s nb=%s oa=%s ob=%s ea=%s eb=%s' % (zfn_(a_)[0], _kq(a_), _kq(b_), _near_col(a_, 900.0), _near_col(b_, 900.0), oa, ob, ea, eb))
             if oa and oa[1] < 0.0:
                 ea = -oa[1] + 50.0                 # 斜めの柱：柱の芯の先まで延ばし、柱の形で引く（下の out2）
             if ob and ob[1] > 0.0:
