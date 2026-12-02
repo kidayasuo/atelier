@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 13:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 13:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -413,8 +413,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     def _ds_z(s_):
         if P.get('colPlane', 0) > 0.5 and not in_east(s_):
             q_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)
-            k_ = KB['k_of'](q_.X, q_.Y)
-            if k_ < 13.0 or k_ > 17.0:
+            kb_ = math.floor(KB['k_of'](q_.X, q_.Y)) + 0.5        # 柱と柱のあいだ（スパン）ごとに決める
+            if kb_ < 13.0 or kb_ > 17.0:
                 return (P['dsTop'], P['dsTop'] + P['dsH'])
         return (P['dsTop'] - P['dsH'], P['dsTop'])
     dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'] + P['dsH'], zfn=_ds_z)
