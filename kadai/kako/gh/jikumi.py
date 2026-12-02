@@ -611,8 +611,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 pm3 = rg.Point3d(mid_.X, mid_.Y, zm0)
                 # 真ん中を含む塊を残す。無いか短すぎれば（小口を切る面を取り違えた）四角に止めた材に戻す
                 keep_ = [q_ for q_ in pcs_ if q_ is not None and q_.IsSolid and q_.IsPointInside(pm3, 1.0, False)]
+                big_ = [q_ for q_ in pcs_ if q_ is not None and q_.IsSolid and q_.GetBoundingBox(True).Diagonal.Length > 400.0]
                 if keep_ and keep_[0].GetBoundingBox(True).Diagonal.Length > 0.6 * (b_ - a_):
                     pcs_ = keep_[:1]
+                elif len(big_) >= 2 and len(big_) == len([q_ for q_ in pcs_ if q_ is not None]):
+                    pcs_ = big_                          # 角で分かれた材（妻と斜めの壁など）：塊をみな残す
                 else:
                     _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
                     log.append('小口を柱の側面で切れず、四角に止めた s%.0f〜%.0f z%.0f（k%.2f〜%.2f、中の柱 %s、ea%d eb%d wa%s wb%s pcs%s）' % (a_, b_, zfn_(a_)[0], _kq(a_), _kq(b_),
