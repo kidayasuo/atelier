@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 12:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 13:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -579,6 +579,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         cutpl = wpl_[0]
                     nx_ = []
                     for p_ in pcs_:
+                        # 切る面に掛からない塊（角で分かれた材の、もう一方の塊）はそのまま残す（12-03：北の妻から
+                        # k17までの土台が、角で二つの塊になり、切れずに四角に戻っていた）
+                        sd_ = [cutpl.DistanceTo(v__.Location) for v__ in p_.Vertices]
+                        if sd_ and max(sd_) <= 0.5:
+                            nx_.append(p_)
+                            continue
+                        if sd_ and min(sd_) >= -0.5:
+                            continue
                         # 柱の側の大きな箱を引く。前は平面で Trim して蓋をしていたが、曲がった壁の材で、柱の側の切れ端の方が
                         # 残ることがあった（12-02、ユーザー：ちょっと段差？ k10 の西の曲がりの胴差）
                         bx_ = rg.Box(cutpl, rg.Interval(-20000.0, 20000.0), rg.Interval(-20000.0, 20000.0),
