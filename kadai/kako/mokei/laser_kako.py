@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-03 02:20'
+VERSION = 'laser_kako 2026-12-03 02:30'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -678,6 +678,8 @@ def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note=''):
     for k, pos, li in items:
         c = byk[(k, pos)]
         parts_ = [c['core']] if li in (2, 3, 4, 5) else (c['bot'] if li == 1 else c['top'])
+        if li == 1:     # 1枚目は裏返して重ねるので鏡に描く。詰める前に鏡にする（詰めたあとで鏡にすると隣と重なる、12-03）
+            parts_ = [affinity.scale(g, -1, 1, origin=(0, 0)) for g in parts_]
         n = sum(1 for g_ in geo if g_[0][:3] == (k, pos, li))
         geo.append(((k, pos, li, n), parts_))
     fps = [(key, unary_union(parts_).buffer(KERF / 2)) for key, parts_ in geo]
@@ -692,11 +694,7 @@ def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note=''):
         k, pos, li, _ = key
         tt = t[key]
         placed = [tf(g, tt) for g in parts_]
-        if li == 1:     # 1枚目は裏返して重ねるので鏡に描く（板のときと同じ）
-            cy = unary_union(placed).centroid.y
-            mir = lambda g: affinity.scale(g, 1, -1, origin=(0, cy))
-        else:
-            mir = lambda g: g
+        mir = lambda g: g
         for g, g0 in zip(placed, parts_):
             s.add(mir(outline(g)), 'cut', tabs=True)
             if g0.bounds[1] < -FOOT + 0.5:
@@ -714,13 +712,13 @@ if __name__ == '__main__':
     import sys
     beams, floors, cols = load()
     if '--recut-1203' in sys.argv:
-        # 12-03（ユーザー）：1回目で使えなかった片。芯 11（8-4・11-2・13-2・14-1・14-2・15-2・15-3・16-2・17-1・17-2・17-3）と、14-1 の 1枚目
+        # 12-03（ユーザー）：1回目で使えなかった片。芯 11＋置き換えたい 2（8-4・11-2・13-2・14-1・14-2・15-2・15-3・16-2・17-1・17-2・17-3）と、14-1 の 1枚目
         P = {1: 'E', 2: 'I', 3: 'W', 4: 'M1', 5: 'M2'}
-        bad = [(8, 4), (11, 2), (13, 2), (14, 1), (14, 2), (15, 2), (15, 3), (16, 2), (17, 1), (17, 2), (17, 3)]
+        bad = [(8, 4), (11, 2), (13, 2), (14, 1), (14, 2), (15, 2), (15, 3), (16, 2), (17, 1), (17, 2), (17, 3), (13, 1), (18, 2)]   # 13-1・18-2：使えるが置き換えたい（12-03）
         items = [(k, P[n], 3) for k, n in bad] + [(14, 'E', 1)]
         items = items + items          # 予備を1組（入らなければ予備だけ減る）
-        t, fail = recut_layers(cols, items, '09_柱の切り直し_芯11と14-1の1枚目_メープル1',
-                               note='メープル1 mm の M 1枚（95×585）。1回目で使えなかった片（と、入るだけの予備）：芯11（番号は足の所に彫った、重ねると隠れる）と、14-1 の 1枚目（外の層の下、裏返す。柱脚の線つき）。'
+        t, fail = recut_layers(cols, items, '09_柱の切り直し_芯13と14-1の1枚目_メープル1',
+                               note='メープル1 mm の M 1枚（95×585）。1回目で使えなかった片と置き換えたい片（と、入るだけの予備）：芯13（番号は足の所に彫った、重ねると隠れる）と、14-1 の 1枚目（外の層の下、裏返す。柱脚の線つき）。'
                                     '板は1枚だけで切る。長い辺の外にペグを当て、エアアシストを弱める')
         print('切り直し', len(t), '入らない', fail)
         sys.exit(0)
