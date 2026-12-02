@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 12:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -181,11 +181,21 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         q = W.at(s, eD / 2.0)
         blk.append(KB['blocked_at'](obst, boxes, q.X, q.Y))
 
+    # 柱（床から立つ部材）とそれ以外（梁・床梁・桁・縁の材など）。横の材は、梁などの丸い頭の手前では四角に止め、
+    # 柱には柱の側面の形で突き当てる（西の柱は壁に4〜8°斜めなので、小口を柱の面に合わせて斜めに切る。鋼板挿入のため、12-02）
+    colsB = [(b_, bb_) for b_, bb_ in zip(obst, boxes) if bb_.Min.Z < 50.0]
+    nonc = [(b_, bb_) for b_, bb_ in zip(obst, boxes) if bb_.Min.Z >= 50.0]
+    nonc_b, nonc_bb = [x[0] for x in nonc], [x[1] for x in nonc]
+
     def hit(s_, za, zb):
-        """s の所で、壁の層（奥・真ん中・手前）を高さ za〜zb の材が通れば架構の部材に当たる"""
+        """s の所で、壁の層（奥・真ん中・手前）を高さ za〜zb の材が通れば、柱でない架構の部材に当たる。
+        柱は芯（層の真ん中）で見る"""
+        q_ = W.at(s_, eD / 2.0)
+        if KB['overlaps'](KB['blocked_at']([c_[0] for c_ in colsB], [c_[1] for c_ in colsB], q_.X, q_.Y), za + 1.0, zb - 1.0):
+            return True
         for d_ in (3.0, eD / 2.0, eD - 3.0):
             q_ = W.at(s_, d_)
-            if KB['overlaps'](KB['blocked_at'](obst, boxes, q_.X, q_.Y), za + 1.0, zb - 1.0):
+            if KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, q_.X, q_.Y), za + 1.0, zb - 1.0):
                 return True
         return False
 
@@ -228,9 +238,34 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             return [b_] if b_ else []
         res_ = []
         for a_, b_ in free_runs(s0, s1, zfn_):
-            x_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
-            if x_:
-                res_ += list(x_.GetConnectedComponents() or []) or [x_]
+            # 柱の側にある端は、柱の芯の手前まで延ばしてから柱の形で引く（小口が柱の側面と合う）
+            ea = 200.0 if hit(a_ - 150.0, *zfn_(a_)) and not any(
+                KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, W.at(a_ - 20.0, d_).X, W.at(a_ - 20.0, d_).Y), *zfn_(a_))
+                for d_ in (3.0, eD - 3.0)) else 0.0
+            eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
+                KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
+                for d_ in (3.0, eD - 3.0)) else 0.0
+            x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD, zfn_)
+            if not x_:
+                continue
+            pcs_ = list(x_.GetConnectedComponents() or []) or [x_]
+            if ea or eb:
+                bbx = x_.GetBoundingBox(True)
+                cut_ = [c_ for c_, cb_ in colsB if rg.BoundingBox.Intersection(bbx, cb_).IsValid]
+                for c_ in cut_:
+                    nx_ = []
+                    for p_ in pcs_:
+                        d2 = rg.Brep.CreateBooleanDifference(p_, c_, KB['TOL'])
+                        if d2:
+                            for q_ in d2:
+                                nx_ += list(q_.GetConnectedComponents() or []) or [q_]
+                        else:
+                            nx_.append(p_)
+                    pcs_ = nx_
+                mid_ = W.at((a_ + b_) / 2.0, eD / 2.0)
+                # 柱の向こうへ出た切れ端は捨て、真ん中を含む塊を残す
+                pcs_ = sorted(pcs_, key=lambda q_: q_.GetBoundingBox(True).Center.DistanceTo(rg.Point3d(mid_.X, mid_.Y, q_.GetBoundingBox(True).Center.Z)))[:1]
+            res_ += pcs_
         return res_
 
     def runs(ok):
