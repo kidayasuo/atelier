@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-12-02 10:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-02 15:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1684,6 +1684,12 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                 for k_ in ('+', '-'):
                     sq[k_] = _sq(plate_g[k_])
             g = region_2d(Cc['prims'], [[('poly', o0), Cc['band']] + ([sq['0']] if sq.get('0') else [])])
+            wclip = None
+            if wcut is not None and j == len(sup) - 1:
+                # 西の柱も、外の面より外へ出る所（頭の膨らみに沿った柱の芯・面の層）を外の面で切る（12-02、ユーザー：柱の側の出っ張り）
+                from shapely.geometry import box as _boxC
+                wclip = _boxC(-1e6, -1e6, wcut, 1e6)
+                g = g.intersection(wclip)
             if d > 0:
                 out['cols'] += _slabs(F, g, -C / 2 + d, C - 2 * d, tol, tag + '柱%d芯' % j, log, Cc['holes'])
                 # 面の層の上は、その側の梁の外形で切る（芯と同じ架構の線の外形で切ると、梁の上端が少し低い側で、
@@ -1692,6 +1698,8 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                     ok_ = [tuple(q) for q in list(plate_g[k_].exterior.coords)[:-1]]
                     gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
                     gf = trim_flares(gf, [(G, h)] + mid_heads[j], s, C, P['tipR'] * pl['De'])
+                    if wclip is not None:
+                        gf = gf.intersection(wclip)
                     out['cols'] += _slabs(F, gf, off_, d, tol, tag + '柱%d面%s' % (j, k_), log, Cc['holes'])
             else:
                 out['cols'] += _slabs(F, g, -C / 2, C, tol, tag + '柱%d' % j, log, Cc['holes'])
