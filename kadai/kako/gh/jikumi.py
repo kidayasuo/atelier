@@ -551,6 +551,21 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 eb = wb[1]
             else:
                 wb = None
+            # 妻（壁が架構に沿う）で柱に当たる端は、架構に平行な側面で切れない（材を縦に割ってしまう）：延ばさず四角に止める
+            # （12-03：北の妻からk17までの土台が切れずに四角に戻っていた）
+            def _along_frame(e_):
+                if not colk:
+                    return False
+                kc_ = min(colk, key=lambda t_: abs(((t_[0] - e_) + W.L / 2.0) % W.L - W.L / 2.0))
+                th__ = KB['theta'](kc_[1])
+                _, T__, _ = W.frame(e_ % W.L)
+                T__ = rg.Vector3d(T__.X, T__.Y, 0.0)
+                T__.Unitize()
+                return abs(T__.X * math.cos(th__) + T__.Y * math.sin(th__)) > 0.8
+            if ea and not wa and _along_frame(a_):
+                ea = 0.0
+            if eb and not wb and _along_frame(b_):
+                eb = 0.0
             # 西の柱の角へは、層に沿わず端の向きへまっすぐ延ばす（層は柱の所で柱の面の向きに折れ、小口の近くがねじれていた、12-03）
             x_ = KB['band_solid'](W, a_ - (0.0 if wa else ea), b_ + (0.0 if wb else eb), 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)),     # 延ばした所の高さは端の高さのまま
