@@ -1271,7 +1271,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     fc_, nv_, _, cen_ = best_f
                     nf_in, nf_all = 0, 0
                     # 面の真ん中と、真ん中から角へ7割の点（切った面は大きな面の一部で、面の uv の格子は外に出る）
-                    pts_f = [cen_] + [cen_ + (v__.Location - cen_) * 0.7 for v__ in fc_.DuplicateFace(False).Vertices]
+                    pts_f = [cen_]
+                    for e__ in fc_.DuplicateFace(False).Edges:
+                        for te in (0.2, 0.5, 0.8):
+                            pts_f.append(cen_ + (e__.PointAt(e__.Domain.ParameterAt(te)) - cen_) * 0.7)
                     for pf_ in pts_f:
                         nf_all += 1
                         if inside_any(pf_ + nv_ * 6.0, b_):
