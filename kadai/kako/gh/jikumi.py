@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 13:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 13:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -248,7 +248,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
                 KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
-            x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD, zfn_)
+            x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
+                                  lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
                 continue
             pcs_ = list(x_.GetConnectedComponents() or []) or [x_]
