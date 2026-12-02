@@ -398,6 +398,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         else:
                             # 切る面が材に当たらない（もう柱の手前で終わっている）か、切れなかった：延ばした分を戻す
                             nx_.append(None)
+                    if a_ > 16000 and a_ < 17000 and abs(zfn_(a_)[0] - 3170) < 1:
+                        log.append('DBG end s%.0f sg%d kc=(%.0f,k%.2f) org=(%.0f,%.0f) nrm=(%.3f,%.3f) pcs=%s' % (
+                            end_, sg_, kc[0], kc[1], org.X, org.Y, nrm.X, nrm.Y,
+                            [round(q_.GetBoundingBox(True).Diagonal.Length) if q_ is not None else None for q_ in nx_]))
                     if any(x_ is None for x_ in nx_):
                         pcs_ = []
                         break
