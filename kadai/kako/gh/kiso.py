@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kiso 2026-12-02 14:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kiso 2026-12-02 15:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「基礎」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL（GL＋300）。
 
@@ -137,7 +137,7 @@ def run(inner, ks, P, wl=()):
         _jk = {'__name__': '__jikumi__', 'HERE': _here}
         exec(compile(_io.open(_os.path.join(_here, 'jikumi.py'), encoding='utf-8').read(), 'jikumi.py', 'exec'), _jk)
         o1 = _jk['frame_curve'](c0, list(ks), P['outC'])
-        u = _union([o1, _east_strip(o1, V_EAST_OUT + P['outC'])])
+        u = _union([o1, _east_strip(_off(c0, P['outC']), V_EAST_OUT + P['outC'])])     # 東の帯の角度の範囲は前の線で取る
     else:
         o1 = _off(c0, P['outC'])
         u = _union([o1, _east_strip(o1)])
