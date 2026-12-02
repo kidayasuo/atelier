@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 13:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 13:15'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -334,6 +334,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         p_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)     # 壁の内の面の線の上で見る（柱の面で組むとずれる）
         return math.hypot(p_.X - KB['CX'], p_.Y - KB['CY']) < R_E
 
+    _ds_fixed_marker = [None]
+
     def member(name, where, z0, z1, zfn=None):
         """壁の層に沿う横の材：where(s) の所で、開口に当たらない所。部材とは欠き込む。返す：立体の列。
         zfn(s)→(z0, z1) を渡すと高さは壁に沿って変わる（屋根の面に沿う軒桁）。開口の判定は z0・z1 で"""
@@ -359,7 +361,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         cnt[0] = 0
         for s0, s1 in rd:
             if cpm:
-                out += sq_band(s0 - STEP, s1 + STEP, zfn or (lambda s: (z0, z1)))
+                if zfn is _ds_fixed_marker[0]:
+                    zm_ = zfn((s0 + s1) / 2.0)                   # 胴差の高さは柱と柱のあいだ（一本）ごとに一つ
+                    out += sq_band(s0 - STEP, s1 + STEP, lambda s, zm_=zm_: zm_)
+                else:
+                    out += sq_band(s0 - STEP, s1 + STEP, zfn or (lambda s: (z0, z1)))
                 continue
             b0 = KB['band_solid'](W, s0, s1, 0.0, eD, zfn or (lambda s: (z0, z1)))
             if not b0:
@@ -418,6 +424,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if kb_ < 13.0 or kb_ > 17.0:
                 return (P['dsTop'], P['dsTop'] + P['dsH'])
         return (P['dsTop'] - P['dsH'], P['dsTop'])
+    _ds_fixed_marker[0] = _ds_z
     dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'] + P['dsH'], zfn=_ds_z)
     # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
     dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
