@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 12:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -181,64 +181,83 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
                 return (l0, l1)
         return None
 
+    wset_ = set((round(c_[0], 3), round(c_[1], 3)) for c_ in wcl_) if wface else set()
     for i_, (sa, sb, ca, cb) in enumerate(colsP):
         segs2.append((sa, sb, ca, cb))           # 柱の外の面
         if i_ + 1 < len(colsP):
             sa2, sb2, ca2, cb2 = colsP[i_ + 1]
+            if (round(sa, 3), round(sb, 3)) in wset_ and (round(sa2, 3), round(sb2, 3)) in wset_:
+                continue                         # 西の柱どうしは下でまとめて
             if sa2 - sb < 6000.0 and f((sb + sa2) / 2.0) < -1.0:
                 dev = 0.0
                 for j_ in range(1, 10):
                     q_ = W.c.PointAt(W.t(sb + (sa2 - sb) * j_ / 10.0))
                     q_ = rg.Point3d(q_.X, q_.Y, 0)
                     dev = max(dev, rg.Line(cb, ca2).DistanceTo(q_, True))
-                # まっすぐな壁のあいだは弦に。西では壁の線そのものがまっすぐか（線分の中）で決める（12-03：斜めの柱では
-                # 角と角を結ぶ弦が壁の線から40以上離れ、スパン16が曲線になっていた）
-                straight = _in_line(sb, sa2) if (wface and lines_) else dev < 40.0
-                if straight:
+                if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
                     segs2.append((sb, sa2, cb, ca2))
-                elif wface:
-                    curv_.append(i_)
-    if wface and wcl_:
-        # 西の端の柱（北はk17、南はk9）と、その先の角の丸みのあいだ：壁がまっすぐなら、柱の角から丸みの始まりまで
-        # 弦に（12-03：k17の北で、柱の角から壁の線へ段が付いていた）
-        wsorted = sorted(wcl_)
-        for (sa, sb, ca, cb), last in ((wsorted[-1], True), (wsorted[0], False)):
-            ln_ = _line_of(sb + 10.0 if last else sa - 10.0)
-            if not ln_:
-                continue
-            if last:
-                q_ = W.c.PointAt(W.t(ln_[1]))
-                if ln_[1] - sb > 50.0:
-                    segs2.append((sb, ln_[1], cb, rg.Point3d(q_.X, q_.Y, 0)))
-            else:
-                q_ = W.c.PointAt(W.t(ln_[0]))
-                if sa - ln_[0] > 50.0:
-                    segs2.append((ln_[0], sa, rg.Point3d(q_.X, q_.Y, 0), ca))
 
-    # 西の曲がり（k14〜k16）：壁の線を忘れ、柱の外の面にツラになる曲線にする（ユーザー 12-03）。始まりは柱の外の面の
-    # 向きに沿って出て、終わりは次の柱の外の面の角へ。次の区間がまっすぐなら、その向きで入る（斜めの柱の所でなめらかに）
-    straight_ = set(i_ for i_, (s0_, s1_, p0_, p1_) in enumerate(segs2))
-    for i_ in curv_:
-        sa, sb, ca, cb = colsP[i_]
-        sa2, sb2, ca2, cb2 = colsP[i_ + 1]
-        T0 = rg.Vector3d(cb - ca)
-        T0.Unitize()
-        T1 = rg.Vector3d(cb2 - ca2)
-        if i_ + 2 < len(colsP) and (i_ + 1) not in curv_:
-            sa3, sb3, ca3, cb3 = colsP[i_ + 2]
-            if sa3 - sb2 < 6000.0 and f((sb2 + sa3) / 2.0) < -1.0:
-                T1 = rg.Vector3d(ca3 - cb2)
-        T1.Unitize()
-        L_ = cb.DistanceTo(ca2)
-        cps = [cb, cb + T0 * (L_ / 3.0), ca2 - T1 * (L_ / 3.0), ca2]
-        crv = rg.NurbsCurve.Create(False, 3, cps)
-        segs4.append((sb, sa2, crv))
+    if wface and wcl_:
+        # 西の柱のあいだ（12-03、ユーザー）：壁の線がまっすぐなら、柱の外の面の角と角を結ぶまっすぐな材。曲がりなら、
+        # 壁の線を忘れて、柱の外の面にツラになる曲線（端の向きは、隣がまっすぐならその向き、でなければ柱の外の面の向き）。
+        # 継ぎ目をまたぐあいだも同じに扱う
+        wl = sorted(wcl_)
+        n_w = len(wl)
+
+        def _wpt(s_):
+            q_ = W.c.PointAt(W.t(s_ % W.L))
+            return rg.Point3d(q_.X, q_.Y, 0)
+
+        def _gap(i_):
+            sa, sb, ca, cb = wl[i_]
+            sa2, sb2, ca2, cb2 = wl[(i_ + 1) % n_w]
+            s1_ = sa2 + (W.L if i_ + 1 >= n_w else 0.0)
+            if not (0.0 < s1_ - sb < 6000.0) or f(((sb + s1_) / 2.0) % W.L) > -1.0:
+                return None
+            ln_w = rg.Line(_wpt(sb), _wpt(s1_))
+            dev_w = max(ln_w.DistanceTo(_wpt(sb + (s1_ - sb) * j_ / 12.0), True) for j_ in range(1, 12))
+            return (sb, s1_, cb, ca2, dev_w < 10.0)
+
+        gaps_ = [_gap(i_) for i_ in range(n_w)]
+
+        def _dir(p0_, p1_):
+            v_ = rg.Vector3d(p1_ - p0_)
+            v_.Unitize()
+            return v_
+
+        for i_ in range(n_w):
+            g_ = gaps_[i_]
+            sa, sb, ca, cb = wl[i_]
+            if g_ is None:
+                # 西の端の柱：その先の壁がまっすぐなら、柱の角から線分の終わりまで弦に（k17の北、k9の南）
+                ln_ = _line_of(sb + 10.0)
+                if ln_ and ln_[1] - sb > 50.0:
+                    segs2.append((sb, ln_[1], cb, _wpt(ln_[1])))
+                continue
+            s0_, s1_, p0_, p1_, st_ = g_
+            if st_:
+                segs2.append((s0_, s1_, p0_, p1_))
+                continue
+            gp_, gn_ = gaps_[(i_ - 1) % n_w], gaps_[(i_ + 1) % n_w]
+            T0 = _dir(gp_[2], gp_[3]) if (gp_ and gp_[4]) else _dir(ca, cb)
+            sa2, sb2, ca2, cb2 = wl[(i_ + 1) % n_w]
+            T1 = _dir(gn_[2], gn_[3]) if (gn_ and gn_[4]) else _dir(ca2, cb2)
+            L_ = p0_.DistanceTo(p1_)
+            crv = rg.NurbsCurve.Create(False, 3, [p0_, p0_ + T0 * (L_ / 3.0), p1_ - T1 * (L_ / 3.0), p1_])
+            segs4.append((s0_, s1_, crv))
+        for i_ in range(n_w):
+            if gaps_[(i_ - 1) % n_w] is None:
+                sa, sb, ca, cb = wl[i_]
+                ln_ = _line_of(sa - 10.0)
+                if ln_ and sa - ln_[0] > 50.0:
+                    segs2.append((ln_[0], sa, _wpt(ln_[0]), ca))
 
     def frame2(s):
         s = s % W.L
         for s0, s1, crv in segs4:
-            if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
-                ok_, t_ = crv.NormalizedLengthParameter((s - s0) / (s1 - s0))
+            sw = s if s0 - 1e-6 <= s <= s1 + 1e-6 else s + W.L
+            if s0 - 1e-6 <= sw <= s1 + 1e-6 and s1 - s0 > 1.0:
+                ok_, t_ = crv.NormalizedLengthParameter((sw - s0) / (s1 - s0))
                 p = crv.PointAt(t_)
                 T = crv.TangentAt(t_)
                 _, T0, n0 = KB['Wall'].frame(W, s)
@@ -249,8 +268,9 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
                     T = -T
                 return rg.Point3d(p.X, p.Y, 0), T, n
         for s0, s1, p0, p1 in segs2:
-            if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
-                t_ = (s - s0) / (s1 - s0)
+            sw = s if s0 - 1e-6 <= s <= s1 + 1e-6 else s + W.L
+            if s0 - 1e-6 <= sw <= s1 + 1e-6 and s1 - s0 > 1.0:
+                t_ = (sw - s0) / (s1 - s0)
                 p = p0 + (p1 - p0) * t_
                 T = rg.Vector3d(p1 - p0)
                 T.Unitize()
