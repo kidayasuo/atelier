@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 16:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 16:55'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -765,7 +765,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if za is None or za - o1 > 1.0:
             hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (240.0 if big else 105.0)
             if cp_ and '2階の横長の窓' in nm:
-                hH = 150.0          # 屋根の梁が柱を挟む高さ（約4200）の下に収め、柱に全面で付ける（ユーザー 12-02）
+                hH = 120.0          # 屋根の梁が柱を挟む高さ（k12で4184）の下に収め、柱に全面で付ける（ユーザー 12-02 は150、梁にかかったので120）
             fill = za is not None and za - o1 <= 300.0
             if fill:
                 hH = za - o1
@@ -990,7 +990,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 return True
         return False
     unsup = []
-    for nm_, lst_ in (('土台', dodai), ('胴差', dosa), ('2本目の胴差', dosa2), ('東の帯のまぐさ', obi), ('東の軒桁', noki),
+    # 土台は立ち上がりの上に一面で載るので数えない。小口の先に何も無くても、端の下（縦材・柱など）に載っていれば支えあり
+    for nm_, lst_ in (('胴差', dosa), ('2本目の胴差', dosa2), ('東の帯のまぐさ', obi), ('東の軒桁', noki),
                       ('低い帯の横材', band), ('まぐさ', heads), ('窓台', sills)):
         for b_ in lst_:
             vs_ = [v.Location for v in b_.Vertices]
@@ -1011,7 +1012,12 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         za_, zb_ = (min(zs_), max(zs_)) if len(zs_) >= 2 else (bbb.Min.Z, bbb.Max.Z)
                         if inside_any(rg.Point3d(q_.X, q_.Y, za_ + (zb_ - za_) * fz), b_):
                             n_in += 1
-                if n_in < 6:
+                n_low = 0
+                for d_ in (10.0, eD / 2.0, eD - 10.0):
+                    q_ = W.at((se_ - dn_ * 30.0) % W.L, d_)
+                    if inside_any(rg.Point3d(q_.X, q_.Y, bbb.Min.Z - 5.0), b_):
+                        n_low += 1
+                if n_in < 6 and n_low < 2:
                     q0 = W.at(se_ % W.L, 0.0)
                     unsup.append('%s k%.2f z%d〜%d の%s端（9点のうち %d）' % (
                         nm_, KB['k_of'](q0.X, q0.Y), bbb.Min.Z, bbb.Max.Z, '左' if dn_ < 0 else '右', n_in))
