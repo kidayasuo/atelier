@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 08:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 08:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -361,12 +361,27 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             return [b_] if b_ else []
         res_ = []
         _fr = free_runs(s0, s1, zfn_)
-        _kk = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
-        if any(15.5 < _kk(x__) < 17.2 for ab in _fr for x__ in ab) and zfn_(s0)[0] < 1000.0:
-            _sm = ''.join('x' if hit(x__, *zfn_(x__)) else '.' for x__ in [s0 + (s1 - s0) * i__ / 200.0 for i__ in range(201)])
-            log.append('DBG runs z%.0f %s | %s' % (zfn_(s0)[0], [(round(_kk(a__), 3), round(_kk(b__), 3)) for a__, b__ in _fr], ''))
-            for x__ in range(-400, 401, 25):
-                pass
+
+        def _near_col(s_, lim):
+            if not colk:
+                return None
+            kc_ = min(colk, key=lambda t_: abs(((t_[0] - s_) + W.L / 2.0) % W.L - W.L / 2.0))
+            dd_ = ((kc_[0] - s_) + W.L / 2.0) % W.L - W.L / 2.0
+            return (kc_, dd_) if abs(dd_) < lim else None
+
+        def _oblique(s_):
+            # 柱が壁に斜め（20°を超える）に当たる端：柱の側面でなく、柱の外の面や角に当たる（北西の k15〜k17、12-03）
+            r_ = _near_col(s_, 700.0)
+            if r_ is None:
+                return None
+            th_ = KB['theta'](r_[0][1])
+            nrm_ = rg.Vector3d(-math.sin(th_), math.cos(th_), 0.0)
+            _, T_, _ = W.frame(s_)
+            T_ = rg.Vector3d(T_.X, T_.Y, 0.0)
+            T_.Unitize()
+            return r_ if abs(T_ * nrm_) < math.cos(math.radians(20.0)) else None
+        # 斜めの柱の角が層の片側だけにかかって、柱の中に短い切れ端の区間ができる：作らない（12-03、ユーザー：k16の土台）
+        _fr = [(a_, b_) for a_, b_ in _fr if not (b_ - a_ < 250.0 and _near_col((a_ + b_) / 2.0, 450.0))]
         for a_, b_ in _fr:
             # 柱の側にある端は、柱の芯の手前まで延ばしてから柱の形で引く（小口が柱の側面と合う）
             ea = 200.0 if hit(a_ - 150.0, *zfn_(a_)) and not any(
@@ -375,6 +390,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
+            oa, ob = _oblique(a_), _oblique(b_)
+            if oa and oa[1] < 0.0:
+                ea = -oa[1] + 50.0                 # 斜めの柱：柱の芯の先まで延ばし、柱の形で引く（下の out2）
+            if ob and ob[1] > 0.0:
+                eb = ob[1] + 50.0
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
@@ -383,7 +403,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if ea or eb:
                 # 柱の側面の平らな面（架構の線から柱の幅の半分、架構の線に平行）で切る。柱の芯と両面の層は外の角の形が
                 # 少しずつ違い、柱の形で引くと小口に段（薄い舌）が付いた（12-02）。鋼板挿入の小口は一枚の平らな面
-                for end_, sg_ in ((a_, -1.0) if ea else (None, 0), (b_, 1.0) if eb else (None, 0)):
+                for end_, sg_ in ((a_, -1.0) if ea and not (oa and oa[1] < 0.0) else (None, 0),
+                                  (b_, 1.0) if eb and not (ob and ob[1] > 0.0) else (None, 0)):
                     if end_ is None:
                         continue
                     kc = min(colk, key=lambda t_: abs(((t_[0] - end_) + W.L / 2.0) % W.L - W.L / 2.0))
@@ -612,6 +633,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if P.get('colPlane', 0) > 0.5 and not in_east(s_):
             q_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)
             kb_ = math.floor(KB['k_of'](q_.X, q_.Y)) + 0.5        # 柱と柱のあいだ（スパン）ごとに決める
+            if 16.0 < kb_ < 17.0:
+                # スパン16（北西の斜めの壁、まっすぐ）：搬入の大戸の重い引き戸を吊るので、胴差とまぐさを一体にして
+                # 100×240（2930〜3170）を柱から柱へ渡す。胴差が大戸のまぐさを兼ねる（ユーザー 12-03）
+                return (P['dsTop'] - P['dsH'], P['dsTop'])
             if kb_ > 15.0:
                 # 西の曲がりと北西の斜めの壁（k15〜k18）：柱に斜め（32〜45°）に当たるのでラーメンにしない。
                 # 間柱を受けるだけの材として、せいを小さく（100×105）して構造の上でも示す（ユーザー 12-02：案a）
@@ -813,6 +838,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if cp_ and '2階の横長の窓' in nm:
                 hH = 120.0          # 屋根の梁が柱を挟む高さ（k12で4184）の下に収め、柱に全面で付ける（ユーザー 12-02 は150、梁にかかったので120）
             fill = za is not None and za - o1 <= 300.0
+            if '南の窓' in nm and o1 < 2500.0:
+                # 南の妻の1階の窓：まぐさ100×105を床梁の頭の膨らみの下に通し、柱から柱へ（柱の面に留める、ユーザー 12-03。
+                # 前は床梁の下にかい木で吊った60）
+                hH, fill = 105.0, False
             if fill:
                 hH = za - o1
             cs2 = col_span(a, b, o1, o1 + hH) if big and not fill else None
