@@ -1242,6 +1242,44 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 ss_ = [x if x > W.L / 2 else x + W.L for x in ss_]
             bbb = b_.GetBoundingBox(True)
             for se_, dn_ in ((min(ss_), -1.0), (max(ss_), 1.0)):
+                # 小口の面（材の向きを向いた平らな面）の上の9点を、面の外へ6 mm 出して見る（斜めに切った小口でも
+                # 正しく見る、12-03：柱の角で斜めに切ると、壁の層に沿って見た点が柱の外に出ていた）
+                _, Te_, _ = W.frame(se_ % W.L)
+                Te_ = rg.Vector3d(Te_.X * dn_, Te_.Y * dn_, 0.0)
+                Te_.Unitize()
+                best_f = None
+                for fi_ in range(b_.Faces.Count):
+                    fc_ = b_.Faces[fi_]
+                    ok_p, pl_ = fc_.TryGetPlane(0.5)
+                    if not ok_p:
+                        continue
+                    nv_ = rg.Vector3d(pl_.Normal)
+                    if fc_.OrientationIsReversed:
+                        nv_ = -nv_
+                    if nv_ * Te_ < 0.3:
+                        continue
+                    am_ = rg.AreaMassProperties.Compute(fc_.DuplicateFace(False))
+                    if am_ is None:
+                        continue
+                    cs_ = W.s_of(W.c.ClosestPoint(rg.Point3d(am_.Centroid.X, am_.Centroid.Y, 0))[1])
+                    if min(abs(cs_ - se_), abs(cs_ + W.L - se_), abs(cs_ - W.L - se_)) > 500.0:
+                        continue
+                    if best_f is None or am_.Area > best_f[2]:
+                        best_f = (fc_, nv_, am_.Area)
+                if best_f is not None:
+                    fc_, nv_, _ = best_f
+                    nf_in, nf_all = 0, 0
+                    ud_, vd_ = fc_.Domain(0), fc_.Domain(1)
+                    for fu in (0.15, 0.5, 0.85):
+                        for fv in (0.15, 0.5, 0.85):
+                            u_, v_ = ud_.ParameterAt(fu), vd_.ParameterAt(fv)
+                            if fc_.IsPointOnFace(u_, v_) == rg.PointFaceRelation.Exterior:
+                                continue
+                            nf_all += 1
+                            if inside_any(fc_.PointAt(u_, v_) + nv_ * 6.0, b_):
+                                nf_in += 1
+                    if nf_all >= 3 and nf_in >= max(3, int(0.6 * nf_all + 0.5)):
+                        continue
                 n_in = 0
                 for d_ in (10.0, eD / 2.0, eD - 10.0):
                     q_ = W.at((se_ + dn_ * 6.0) % W.L, d_)
