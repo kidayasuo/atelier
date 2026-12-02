@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 17:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 18:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -136,6 +136,7 @@ def _col_plane(KB, W, ks, eD, wface=False):
             colsP.append((sa, sb, ca, cb))
     colsP.sort()
     segs2 = []                                   # (s0, s1, p0, p1)
+    segs3 = []                                   # 曲がり：(s0, s1, 端のずれ0, 端のずれ1)
     for i_, (sa, sb, ca, cb) in enumerate(colsP):
         segs2.append((sa, sb, ca, cb))           # 柱の外の面
         if i_ + 1 < len(colsP):
@@ -148,6 +149,13 @@ def _col_plane(KB, W, ks, eD, wface=False):
                     dev = max(dev, rg.Line(cb, ca2).DistanceTo(q_, True))
                 if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
                     segs2.append((sb, sa2, cb, ca2))
+                elif wface:
+                    # 曲がりのあいだ：壁の線に沿い、両端で柱の外の面の角に合うよう、ずれを端から端へ少しずつ変える
+                    # （12-02、西の曲がり k14〜k15 で、胴差の端が柱の面から 4〜7 出ていた）
+                    def _dl(s_, q_):
+                        p_, T_, n_ = KB['Wall'].frame(W, s_)
+                        return (rg.Point3d(q_.X, q_.Y, 0) - rg.Point3d(p_.X, p_.Y, 0)) * n_
+                    segs3.append((sb, sa2, _dl(sb, cb), _dl(sa2, ca2)))
 
     def frame2(s):
         s = s % W.L
@@ -164,6 +172,11 @@ def _col_plane(KB, W, ks, eD, wface=False):
                 if T * T0 < 0:
                     T = -T
                 return p, T, n
+        for s0, s1, d0, d1 in segs3:
+            if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
+                t_ = (s - s0) / (s1 - s0)
+                p, T, n = KB['Wall'].frame(W, s)
+                return p + n * (d0 + (d1 - d0) * t_), T, n
         return None
 
     class _WC(KB['Wall']):
