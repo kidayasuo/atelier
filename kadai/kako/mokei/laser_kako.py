@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-02 15:50'
+VERSION = 'laser_kako 2026-12-03 02:20'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -668,9 +668,62 @@ def head_pieces(cols, sets=2):
     s.save()
     return len(E) * len(rows)
 
+
+def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note=''):
+    """柱の一部の層だけを切り直す（12-03、ユーザー：1回目の板がエアで動いてずれた）。
+    items：[(k, pos, 層)]。層 1＝外の層の下（裏返す）、2〜5＝芯（どれも同じ形）、6＝外の層の上。
+    番号は足の所（FL−1.4〜−8.6、立ち上がりに隠れる）に彫る。芯にも彫る（重ねると隠れる）"""
+    byk = {(c['k'], c['pos']): c for c in cols}
+    geo = []
+    for k, pos, li in items:
+        c = byk[(k, pos)]
+        parts_ = [c['core']] if li in (2, 3, 4, 5) else (c['bot'] if li == 1 else c['top'])
+        n = sum(1 for g_ in geo if g_[0][:3] == (k, pos, li))
+        geo.append(((k, pos, li, n), parts_))
+    fps = [(key, unary_union(parts_).buffer(KERF / 2)) for key, parts_ in geo]
+    t, fail = raster_nest(fps, sheetW, sheetH, gap=COL_GAP, margin=(END_MARGIN, COL_MARGIN), xfirst=True)
+    if fail:
+        t, fail = raster_nest(fps, sheetW, sheetH, gap=COL_GAP, margin=COL_MARGIN, xfirst=True)
+    s = Sheet(name, round(sheetW), round(sheetH), note, 'maple1')
+    s.add(box(0, 0, sheetW, sheetH), 'ref')
+    for key, parts_ in geo:
+        if key not in t:
+            continue
+        k, pos, li, _ = key
+        tt = t[key]
+        placed = [tf(g, tt) for g in parts_]
+        if li == 1:     # 1枚目は裏返して重ねるので鏡に描く（板のときと同じ）
+            cy = unary_union(placed).centroid.y
+            mir = lambda g: affinity.scale(g, 1, -1, origin=(0, cy))
+        else:
+            mir = lambda g: g
+        for g, g0 in zip(placed, parts_):
+            s.add(mir(outline(g)), 'cut', tabs=True)
+            if g0.bounds[1] < -FOOT + 0.5:
+                if li in (1, 6):    # 柱脚の線
+                    x0, _, x1, _ = g0.intersection(box(-1e6, -0.05, 1e6, 0.05)).bounds
+                    s.add(mir(tf(LineString([(x0 + 0.3, 0), (x1 - 0.3, 0)]), tt)), 'eng')
+                lab = f'{k}-{LABEL[pos]}'
+                fl = fit_label(lab, g0.intersection(box(-1e6, -8.6, 1e6, -1.4)), hs=(2.4, 2.1, 1.8, 1.6, 1.4, 1.2), inset=0.5)
+                if fl:
+                    s.add(mir(tf(unary_union(fl[0]), tt)), 'eng')
+    s.save()
+    return t, fail
+
 if __name__ == '__main__':
     import sys
     beams, floors, cols = load()
+    if '--recut-1203' in sys.argv:
+        # 12-03（ユーザー）：1回目で使えなかった片。芯 11（8-4・11-2・13-2・14-1・14-2・15-2・15-3・16-2・17-1・17-2・17-3）と、14-1 の 1枚目
+        P = {1: 'E', 2: 'I', 3: 'W', 4: 'M1', 5: 'M2'}
+        bad = [(8, 4), (11, 2), (13, 2), (14, 1), (14, 2), (15, 2), (15, 3), (16, 2), (17, 1), (17, 2), (17, 3)]
+        items = [(k, P[n], 3) for k, n in bad] + [(14, 'E', 1)]
+        items = items + items          # 予備を1組（入らなければ予備だけ減る）
+        t, fail = recut_layers(cols, items, '09_柱の切り直し_芯11と14-1の1枚目_メープル1',
+                               note='メープル1 mm の M 1枚（95×585）。1回目で使えなかった片（と、入るだけの予備）：芯11（番号は足の所に彫った、重ねると隠れる）と、14-1 の 1枚目（外の層の下、裏返す。柱脚の線つき）。'
+                                    '板は1枚だけで切る。長い辺の外にペグを当て、エアアシストを弱める')
+        print('切り直し', len(t), '入らない', fail)
+        sys.exit(0)
     if '--heads' in sys.argv:
         print('頭の片', head_pieces(cols))
         sys.exit(0)
