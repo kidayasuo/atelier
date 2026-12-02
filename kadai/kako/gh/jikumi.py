@@ -418,10 +418,15 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             oa, ob = _oblique(a_), _oblique(b_)
             # 斜めの柱：端を柱の向こうまで延ばし、柱の形で引く（下の out2 で大きい方を残す）。斜めの所は層が柱の面に
             # 沿って内へ寄るので、壁の線の s で測った柱の芯と端の前後が逆に見えることがある（k16、12-03）。向きで決めない
-            if oa:
+            # 延ばす先に柱がある端だけ（開口の脇の端は延ばさない）
+            if oa and any(hit(a_ - d_, *zfn_(a_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0)):
                 ea = 500.0
-            if ob:
+            else:
+                oa = None
+            if ob and any(hit(b_ + d_, *zfn_(b_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0)):
                 eb = 500.0
+            else:
+                ob = None
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
