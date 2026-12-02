@@ -355,6 +355,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
+            for e_, ee_, sg2 in ((a_, ea, -1.0), (b_, eb, 1.0)):
+                if not ee_ and any(abs(c_ - (e_ + sg2 * 150.0)) < 60.0 for c_, k_c in colk):
+                    log.append('DBG 端を延ばさない s%.0f z%.0f〜%.0f hit=%s' % (e_, zfn_(e_)[0], zfn_(e_)[1], hit(e_ + sg2 * 150.0, *zfn_(e_))))
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
@@ -398,6 +401,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 if keep_ and keep_[0].GetBoundingBox(True).Diagonal.Length > 0.6 * (b_ - a_):
                     pcs_ = keep_[:1]
                 else:
+                    log.append('DBG 小口を切れず四角に s%.0f〜%.0f z%.0f keep=%d' % (a_, b_, zfn_(a_)[0], len(keep_)))
                     y_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
                     pcs_ = [y_] if y_ else []
                 for q_ in pcs_:
