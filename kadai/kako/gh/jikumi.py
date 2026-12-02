@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 13:15'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 13:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -42,7 +42,7 @@ import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
 DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0,
-           sW=60.0, sP=455.0, colW=300.0, ukeW=240.0, colPlane=1.0)   # colPlane：東と西の壁を柱の面で組む（1、ユーザー 12-02）     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+           sW=60.0, sP=455.0, colW=300.0, ukeW=240.0, colPlane=1.0, dsHs=105.0)   # colPlane：東と西の壁を柱の面で組む（1、ユーザー 12-02）     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -421,7 +421,12 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if P.get('colPlane', 0) > 0.5 and not in_east(s_):
             q_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)
             kb_ = math.floor(KB['k_of'](q_.X, q_.Y)) + 0.5        # 柱と柱のあいだ（スパン）ごとに決める
-            if kb_ < 13.0 or kb_ > 17.0:
+            if kb_ > 15.0:
+                # 西の曲がりと北西の斜めの壁（k15〜k18）：柱に斜め（32〜45°）に当たるのでラーメンにしない。
+                # 間柱を受けるだけの材として、せいを小さく（100×105）して構造の上でも示す（ユーザー 12-02：案a）
+                zt_ = P['dsTop'] + (P['dsH'] if kb_ > 17.0 else 0.0)
+                return (zt_ - P['dsHs'], zt_)
+            if kb_ < 13.0:
                 return (P['dsTop'], P['dsTop'] + P['dsH'])
         return (P['dsTop'] - P['dsH'], P['dsTop'])
     _ds_fixed_marker[0] = _ds_z
