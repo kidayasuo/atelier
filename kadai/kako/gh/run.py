@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-02 10:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-02 13:45'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -216,3 +216,92 @@ def export_flat(path=None):
         f_.write(json.dumps(out, ensure_ascii=False))
     return '%s：梁 %d・床梁 %d・柱 %d・桁 %d・架構の線 %d（%s）' % (
         os.path.basename(path), len(out['plates']), len(out['floors']), len(out['cols']), len(gs), len(out['rays']), out['version'])
+
+
+def export_tsuppari(path=None):
+    """模型係の data/tsuppari_flat.json（12-02）：東と西の壁の、柱と柱のあいだのツッパリ（柱の外の面とツラの横材）。
+    胴差・2本目の胴差・東の帯のまぐさ・東の軒桁・西の低い帯の横材・柱から柱の窓台とまぐさ（長さ1.8 m 以上）。南北の妻の材は除く。
+    部品ごとに：name・k（真ん中の架構の位置）・z（下端・上端）・t（壁の厚さの向きの幅＝板の厚さ）・
+    まっすぐな材は立面（いちばん大きい平らな鉛直の面）の輪 loops（面の上の水平の座標, z）と、両端の小口の平面の角度 ends
+    （0＝直角。柱の面に合わせて斜めに切る所）。曲がった材は平面の輪 plan（x, y）"""
+    import json
+    import math as _m
+    path = path or os.path.join(HERE, '..', 'mokei', 'data', 'tsuppari_flat.json')
+    r = build(['jikumi'])
+    J = r['jikumi']
+    KB = J['_kabeji']()
+    W = J['_col_plane'](KB, KB['Wall'](r['kabe']['inner']), [float(x) for x in range(8, 19)], 100.0)
+    kof = KB['k_of']
+
+    def sof(p):
+        ok, t_ = W.c.ClosestPoint(rg.Point3d(p.X, p.Y, 0))
+        return W.s_of(t_)
+
+    def one(name, b):
+        b = getattr(b, 'Value', b)
+        bb = b.GetBoundingBox(True)
+        c = bb.Center
+        if W.off(sof(c)) > -1.0:
+            return None                                   # 妻の層の材
+        best = None
+        for f in b.Faces:
+            ok, pl = f.TryGetPlane(0.5)
+            if not ok or abs(pl.ZAxis.Z) > 0.2:
+                continue
+            a = rg.AreaMassProperties.Compute(f).Area
+            if best is None or a > best[0]:
+                best = (a, f, pl)
+        vol = abs(rg.VolumeMassProperties.Compute(b).Volume)
+        d = dict(name=name, k=round(kof(c.X, c.Y), 2), z=[round(bb.Min.Z), round(bb.Max.Z)], t=100)
+        if best is None or best[0] < 0.8 * vol / 100.0:
+            # 曲がった材：上の面を平面に
+            top = max((f for f in b.Faces), key=lambda f: f.PointAt(f.Domain(0).Mid, f.Domain(1).Mid).Z)
+            crv = rg.Curve.JoinCurves([e.DuplicateCurve() for e in top.DuplicateFace(False).Edges])
+            pts = []
+            if crv:
+                pl_ = crv[0].ToPolyline(0.05, 0.02, 0.2, 200.0)
+                pts = list(pl_.ToPolyline()) if pl_ else []
+            d['plan'] = [[round(q.X, 1), round(q.Y, 1)] for q in pts]
+            d['curved'] = True
+            return d
+        a, f, pl = best
+        n = pl.ZAxis
+        n.Unitize()
+        X = rg.Vector3d(-n.Y, n.X, 0.0)
+        X.Unitize()
+        loops = []
+        for lp in f.Loops:
+            crv = lp.To3dCurve()
+            pl_ = crv.ToPolyline(0.05, 0.02, 0.2, 200.0)
+            pts = list(pl_.ToPolyline()) if pl_ else []
+            loops.append([[round(q.X * X.X + q.Y * X.Y, 1), round(q.Z, 1)] for q in pts])
+        ends = []
+        for g in b.Faces:
+            ok, plg = g.TryGetPlane(0.5)
+            if not ok or abs(plg.ZAxis.Z) > 0.2:
+                continue
+            m = plg.ZAxis
+            m.Unitize()
+            if abs(m * X) > 0.5:
+                ends.append(round(_m.degrees(_m.acos(min(1.0, abs(m * X)))), 1))
+        d.update(n=[round(n.X, 6), round(n.Y, 6), 0.0], X=[round(X.X, 6), round(X.Y, 6), 0.0], loops=loops,
+                 ends=sorted(ends), length=round(max(p[0] for p in loops[0]) - min(p[0] for p in loops[0])))
+        return d
+    items = []
+    for key, nm in (('dosa', '胴差'), ('dosa2', '2本目の胴差'), ('obi', '東の帯のまぐさ'), ('noki', '東の軒桁'),
+                    ('band', '西の低い帯の横材'), ('heads', 'まぐさ'), ('sills', '窓台')):
+        for b in _flat(J.get(key)):
+            bb = getattr(b, 'Value', b).GetBoundingBox(True)
+            if key in ('heads', 'sills') and bb.Diagonal.Length < 1800.0:
+                continue
+            d = one(nm, b)
+            if d is not None:
+                items.append(d)
+    items.sort(key=lambda d: (d['name'], d['k'], d['z'][0]))
+    out = dict(version=str(J.get('VERSION', '')), scale_note='実物mm。模型は1/50（厚さ100→2 mm）', items=items)
+    with io.open(path, 'w', encoding='utf-8') as f_:
+        f_.write(json.dumps(out, ensure_ascii=False))
+    cnt = {}
+    for d in items:
+        cnt[d['name']] = cnt.get(d['name'], 0) + 1
+    return '%s：%s（%s）' % (os.path.basename(path), '・'.join('%s %d' % kv for kv in cnt.items()), out['version'])
