@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 11:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -617,7 +617,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             clear = ((w2[0] - v[0]) % W.L) - (v[1] + w2[1]) / 2.0
             if 395.0 < clear < 3000.0 and not (v[2] == '受け材' and w2[2] == '受け材'):
                 m_ = unslot(v[0] + v[1] / 2.0 + clear / 2.0)
-                if m_ is not None:
+                if m_ is not None and all(abs(((m_ - o[0]) + W.L / 2.0) % W.L - W.L / 2.0) - (sW + o[1]) / 2.0 >= 100.0
+                                          for o in vs2 + add):
                     add.append((m_ % W.L, sW, '間柱'))
         if add:
             log.append('ずらして広くなった所に足した間柱 %d' % len(add))
