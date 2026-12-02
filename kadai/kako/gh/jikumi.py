@@ -404,7 +404,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             _, T_, _ = W.frame(s_)
             T_ = rg.Vector3d(T_.X, T_.Y, 0.0)
             T_.Unitize()
-            return r_ if abs(T_ * nrm_) < math.cos(math.radians(20.0)) else None
+            c_ = abs(T_ * nrm_)
+            # 20〜70°。妻（壁が架構に沿う、約90°）は柱の表面に付けるので除く
+            return r_ if math.cos(math.radians(70.0)) < c_ < math.cos(math.radians(20.0)) else None
         # 斜めの柱の角が層の片側だけにかかって、柱の中に短い切れ端の区間ができる：作らない（12-03、ユーザー：k16の土台）
         _fr = [(a_, b_) for a_, b_ in _fr if not (b_ - a_ < 250.0 and _near_col((a_ + b_) / 2.0, 450.0))]
         for a_, b_ in _fr:
