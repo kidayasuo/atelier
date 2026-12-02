@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('lk', os.path.join(HERE, 'laser_kako.py'))
 lk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lk)
-VERSION = 'laser_kiso 2026-12-01 16:05'
+VERSION = 'laser_kiso 2026-12-02 15:00'
 S = lk.S
 KERF = lk.KERF
 COL_HOLE = lk.COL_HOLE
@@ -45,7 +45,12 @@ def world_to_model(x, y):
 
 
 inner = Polygon([world_to_model(*p) for p in PLAN['inner'][0]['pts']]).buffer(0)
-outer_f = inner.buffer(OUT_FACE, join_style=1)          # 基礎の外の面
+# 基礎の外の面（12-02、ユーザー：東と西の壁を柱の面で組み、外装が100内へ寄った。立ち上がりの外の面も東と西は
+# 壁の内の面の線まで内へ。南北の妻は今のまま100外）。妻の範囲は端の架構の線（k8・k18）のまわり GABLE_W
+GABLE_W = 400 * S
+_rays0 = [LineString([world_to_model(*a), world_to_model(*b)]) for a, b in PLAN['rays']]
+_gz = unary_union([_rays0[0].buffer(GABLE_W, cap_style=2), _rays0[-1].buffer(GABLE_W, cap_style=2)])
+outer_f = unary_union([inner, inner.buffer(OUT_FACE, join_style=1).intersection(_gz)]).buffer(0)
 inner_f = inner.buffer(-IN_FACE, join_style=1)          # 外周の立ち上がりの内の面
 perim = outer_f.difference(inner_f)
 rays = [LineString([world_to_model(*a), world_to_model(*b)]) for a, b in PLAN['rays']]
