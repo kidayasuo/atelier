@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 08:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 09:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -42,7 +42,7 @@ import os
 
 HERE_DEF = '/Users/kida/Developer/atelier/kadai/kako/gh'
 DEF = dict(eD=100.0, dH=105.0, dsTop=3170.0, dsH=240.0, dsMin=600.0, ds2Top=4700.0, obiTop=5950.0, nkH=150.0,
-           sW=60.0, sP=455.0, colW=300.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
+           sW=60.0, sP=455.0, colW=300.0, ukeW=240.0)     # 土台の奥行き（壁の下地の層）・高さ（一般的な土台の105、ユーザー 12-01）
 
 try:
     import Rhino.Geometry as rg
@@ -254,7 +254,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         return (zt_ - P['nkH'], zt_) if zt_ is not None else (0.0, 0.0)
     noki = member('東の軒桁', east_only, 7800.0, 8200.0, zfn=_nk)
     # ---------------------------------------------------------------- 6〜8. 開口の上下・受け材・間柱
-    sW, sP, colW = P['sW'], P['sP'], P['colW']
+    sW, sP = P['sW'], P['sP']
+    colW = P.get('ukeW', P['colW'])     # 柱の面の受け材の幅（柱300より少し細く、ユーザー 12-02）
     sup_br = [b for b in obst if b.GetBoundingBox(True).Min.Z > 1000.0]      # 梁・床梁・桁・天井の合板・縁の材（柱は除く）
     members = list(dodai) + list(dosa) + list(dosa2) + list(obi) + list(noki)
     _bb = {}
@@ -379,33 +380,57 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             R_ = max(R_, ce[0] + 1.0)
         return L_, R_
 
-    # 6c. 開口のまぐさと窓台
+    def col_span(a, b, z0, z1):
+        """柱から柱：開口 a〜b の外の柱の受け材の縁から縁。そのあいだで高さ z0〜z1 にほかの開口があれば None"""
+        ext = sorted(cols_s + [c_ + W.L for c_ in cols_s] + [c_ - W.L for c_ in cols_s])
+        lo = [c_ for c_ in ext if c_ <= a + 1.0]
+        hi = [c_ for c_ in ext if c_ >= b - 1.0]
+        if not lo or not hi:
+            return None
+        L_, R_ = max(lo) + colW / 2.0, min(hi) - colW / 2.0
+        if R_ - L_ > 8000.0:
+            return None
+        for a2, b2, p0, p1, nm2 in opens:
+            if (a2, b2, p0, p1) == (a, b, None, None):
+                continue
+            if a2 < R_ and b2 > L_ and not (a2 == a and b2 == b) and p0 < z1 and p1 > z0:
+                return None
+        return L_, R_
+
+    # 6c. 開口のまぐさと窓台。幅1.2 mを超える開口と東の倉庫の扉は、柱から柱へ渡す（11-30の決まり、ユーザー 12-02：案A）
     heads, sills, hs_log = [], [], []
     for a, b, o0, o1, nm in sorted(opens):
         w_ = b - a
         mid = (a + b) / 2.0
-        L_, R_ = jamb_span(a, b)
+        L0_, R0_ = jamb_span(a, b)
+        big = w_ > 1200.0 or '倉庫の扉' in nm
         oc = occ(mid, heads + sills)
         above = [z0_ for z0_, z1_ in oc if z0_ >= o1 - 1.0]
         below = [z1_ for z0_, z1_ in oc if z1_ <= o0 + 1.0]
         za = min(above) if above else None
         zb = max(below) if below else None
         if za is None or za - o1 > 1.0:
-            hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (105.0 if w_ <= 1200.0 else 240.0)
-            if za is not None and za - o1 <= 300.0:
+            hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (240.0 if big else 105.0)
+            fill = za is not None and za - o1 <= 300.0
+            if fill:
                 hH = za - o1
+            cs2 = col_span(a, b, o1, o1 + hH) if big and not fill else None
+            L_, R_ = cs2 if cs2 else (L0_, R0_)
             hb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
             if hb:
                 heads.append(hb)
-                hs_log.append('%s：まぐさ %d×%d（%.2f m）' % (nm[:10], eD, hH, (R_ - L_) / 1000.0))
+                hs_log.append('%s：まぐさ %d×%d（%.2f m%s）' % (nm[:10], eD, hH, (R_ - L_) / 1000.0, '、柱から柱' if cs2 else ''))
         if o0 > 1.0 and (zb is None or o0 - zb > 60.0):
-            sH = 240.0 if ('南の窓' in nm or '2階の南の窓' in nm) else (105.0 if w_ <= 1200.0 else 240.0)
-            if zb is not None and o0 - zb <= 300.0:
+            sH = 240.0 if ('南の窓' in nm or '2階の南の窓' in nm or big) else 105.0
+            fill = zb is not None and o0 - zb <= 300.0
+            if fill:
                 sH = o0 - zb
+            cs2 = col_span(a, b, o0 - sH, o0) if big and not fill else None
+            L_, R_ = cs2 if cs2 else (L0_, R0_)
             sb = KB['band_solid'](W, L_, R_, 0.0, eD, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
             if sb:
                 sills.append(sb)
-                hs_log.append('%s：窓台 %d×%d（%.2f m）' % (nm[:10], eD, sH, (R_ - L_) / 1000.0))
+                hs_log.append('%s：窓台 %d×%d（%.2f m%s）' % (nm[:10], eD, sH, (R_ - L_) / 1000.0, '、柱から柱' if cs2 else ''))
     members += heads + sills
     log.append('まぐさ %d・窓台 %d・開口の縦材 %d' % (len(heads), len(sills), len(jambs)))
 
