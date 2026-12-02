@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 17:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 17:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -59,7 +59,7 @@ def _kabeji():
     return g
 
 
-def _col_plane(KB, W, ks, eD):
+def _col_plane(KB, W, ks, eD, wface=False):
     """東と西の壁を柱の面で組む（12-02、ユーザー：胴差を柱とツラにし、合板は柱の外の面に張る）。
     壁の線（壁の内の面＝柱の外の面）から、層を eD だけ内へずらす。南北の妻（架構の面に沿うまっすぐな壁）はずらさない
     （妻は対の梁の外の梁が柱の面から外へ出る。層は柱の外のまま）。妻と西の壁をつなぐ角の丸み（R2000）では、ずらしを
@@ -113,6 +113,20 @@ def _col_plane(KB, W, ks, eD):
                 continue
             pc = rg.Point3d(x.PointA.X, x.PointA.Y, 0)
             u = rg.Vector3d(-d_[1], d_[0], 0)
+            if side == 'W' and wface:
+                # 西の柱の外の面は、柱の両側の面の線が壁の線に当たる手前の方にそろえてある（kakou の sW）。
+                # 架構の線が壁の線に当たる所では、壁が斜めの分だけ柱の面より外になり、横の材が柱の面から
+                # 10〜30 出ていた（12-02、ユーザー：ちょっと段差？）
+                rr_ = [math.hypot(pc.X - CX, pc.Y - CY)]
+                for o_ in (-150.0, 150.0):
+                    q0 = rg.Point3d(CX + u.X * o_, CY + u.Y * o_, 0)
+                    ln_o = rg.LineCurve(q0, q0 + rg.Vector3d(400000 * d_[0], 400000 * d_[1], 0))
+                    xo = rg.Intersect.Intersection.CurveCurve(W.c, ln_o, KB['TOL'], KB['TOL'])
+                    if xo and xo.Count:
+                        po = max(list(xo), key=lambda x: (x.PointA - q0).Length).PointA
+                        rr_.append((po - q0) * rg.Vector3d(d_[0], d_[1], 0))
+                rmin = min(rr_)
+                pc = rg.Point3d(CX + rmin * d_[0], CY + rmin * d_[1], 0)
             ca, cb = pc + u * 150.0, pc - u * 150.0
             sa, sb = W.s_of(W.c.ClosestPoint(ca)[1]), W.s_of(W.c.ClosestPoint(cb)[1])
             if abs(sa - sb) > 1000.0:
@@ -228,7 +242,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     W = KB['Wall'](inner, seam)
     ks = sorted(ks)
     if P.get('colPlane', 0) > 0.5:
-        W = _col_plane(KB, W, ks, P['eD'])
+        W = _col_plane(KB, W, ks, P['eD'], wface=True)   # 基礎・床（frame_curve）は今のまま：底板は切った
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
     opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
