@@ -410,7 +410,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 if keep_ and keep_[0].GetBoundingBox(True).Diagonal.Length > 0.6 * (b_ - a_):
                     pcs_ = keep_[:1]
                 else:
-                    log.append('DBG 小口を切れず四角に s%.0f〜%.0f z%.0f keep=%d' % (a_, b_, zfn_(a_)[0], len(keep_)))
+                    log.append('DBG 小口を切れず四角に s%.0f〜%.0f z%.0f keep=%d ea%d eb%d pcs=%s' % (a_, b_, zfn_(a_)[0], len(keep_), ea, eb,
+                               [(q_ is not None and q_.IsSolid, q_ is not None and q_.IsPointInside(pm3, 1.0, False),
+                                 round(q_.GetBoundingBox(True).Diagonal.Length) if q_ is not None else 0) for q_ in pcs_]))
                     y_ = KB['band_solid'](W, a_, b_, 0.0, eD, zfn_)
                     pcs_ = [y_] if y_ else []
                 for q_ in pcs_:
