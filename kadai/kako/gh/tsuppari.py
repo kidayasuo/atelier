@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tsuppari 2026-12-02 10:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tsuppari 2026-12-02 10:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 柱と柱のあいだのツッパリ（12-02の試み。ユーザー：胴差を柱とツラにして、柱と胴差でラーメンを成り立たせたい。
 エスキスで「柱の間に金具で留めたツッパリ」と説明してある。無理がないなら）。
@@ -118,13 +118,31 @@ def run(inner, roof, obst, sup, ks, opens_txt, P):
             bb = bx.GetBoundingBox(True)
             cand = [b for b, b2 in boxes if bb.Min.X <= b2.Max.X and b2.Min.X <= bb.Max.X and bb.Min.Y <= b2.Max.Y
                     and b2.Min.Y <= bb.Max.Y and bb.Min.Z <= b2.Max.Z and b2.Min.Z <= bb.Max.Z]
-            res = rg.Brep.CreateBooleanDifference([bx], cand, TOL) if cand else [bx]
-            if not res:
-                log.append('%s k%.2f〜k%.2f：引き算ができなかった' % (nm, ka, kb))
+            # 一つずつ引く（まとめて引くと、屋根の梁のような大きな部材で失敗した、12-02）。交わらないものは飛ばす
+            pcs = [bx]
+            skipped = 0
+            for c_ in cand:
+                nxt = []
+                for p_ in pcs:
+                    ok_, cv_, pt_ = rg.Intersect.Intersection.BrepBrep(p_, c_, TOL)
+                    if not ok_ or (not cv_ and not c_.IsPointInside(p_.GetBoundingBox(True).Center, TOL, False)):
+                        nxt.append(p_)
+                        continue
+                    d_ = rg.Brep.CreateBooleanDifference(p_, c_, TOL)
+                    if d_ is None:
+                        skipped += 1
+                        nxt.append(p_)
+                        continue
+                    for r_ in d_:
+                        nxt += list(r_.GetConnectedComponents() or []) or [r_]
+                pcs = nxt
+                if not pcs:
+                    break
+            if not pcs:
+                log.append('%s k%.2f〜k%.2f：何も残らなかった' % (nm, ka, kb))
                 continue
-            pcs = []
-            for r_ in res:
-                pcs += list(r_.GetConnectedComponents() or []) or [r_]
+            if skipped:
+                log.append('%s k%.2f〜k%.2f：引けなかった部材 %d' % (nm, ka, kb, skipped))
             big = max(pcs, key=lambda b: (rg.VolumeMassProperties.Compute(b).Volume if rg.VolumeMassProperties.Compute(b) else 0.0))
             big.Repair(TOL)
             vol = rg.VolumeMassProperties.Compute(big).Volume
