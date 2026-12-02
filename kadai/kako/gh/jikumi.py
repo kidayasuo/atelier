@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 09:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 10:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -278,10 +278,19 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         # 継ぎ目をまたぐ開口があるか、継ぎ目が柱にかかれば、開口にも柱にも掛からない所へ継ぎ目を移して作り直す
         iv = [(a, b) for a, b, z0, z1, nm in opens] + [(a, b) for a, b, z0, z1, nm in wraps] + \
              [(c_ - 400.0, c_ + 400.0) for c_ in _cs0]
-        for i in range(400):
-            s_ = W.L * i / 400.0
-            if all(not (a - 300 <= s_ + sh <= b + 300) for a, b in iv for sh in (0.0, W.L, -W.L)):
-                return run(inner, roof, obst, sup, ks, opens_txt, P, seam=W.c.PointAtLength(s_))
+        # いちばん開口と柱から遠い所（区間の真ん中）に置く。前は最初に見つかった所で、柱のすぐ脇に来た
+        best_, bs_ = None, -1.0
+        for i in range(800):
+            s_ = W.L * i / 800.0
+            dmin = 1e9
+            for a, b in iv:
+                for sh in (0.0, W.L, -W.L):
+                    a2, b2 = a + sh, b + sh
+                    dmin = min(dmin, 0.0 if a2 - 300 <= s_ <= b2 + 300 else min(abs(s_ - (a2 - 300)), abs(s_ - (b2 + 300))))
+            if dmin > bs_:
+                best_, bs_ = s_, dmin
+        if best_ is not None and bs_ > 0.0:
+            return run(inner, roof, obst, sup, ks, opens_txt, P, seam=W.c.PointAtLength(best_))
         log.append('継ぎ目を置ける所が無い')
     log.append('壁の長さ %.1f m、開口 %d（床からの開口 %d）' % (
         W.L / 1000.0, len(opens), sum(1 for o in opens if o[2] <= 0.5)))
@@ -525,6 +534,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         return any(a - 1 <= s <= b + 1 and z0 < dH - 0.5 for a, b, z0, z1, nm in opens)
     dodai, cuts = [], []
     rr = runs([not door(S[i]) and not KB['overlaps'](blk[i], 0.0, dH) for i in range(n_s)])
+    if len(rr) > 1 and rr[0][0] <= 0.0 + 1e-6 and rr[-1][1] >= S[-1] - 1e-6:
+        rr[0] = (rr[-1][0], rr[0][1] + W.L)      # 継ぎ目をまたいで一続きに（12-03：継ぎ目で土台が二つに分かれていた）
+        rr.pop()
     for s0, s1 in rr:
         bs_ = sq_band(s0 - STEP, s1 + STEP, lambda s: (0.0, dH)) if P.get('colPlane', 0) > 0.5 else \
             [x for x in [KB['band_solid'](W, s0, s1, 0.0, eD, lambda s: (0.0, dH))] if x]
@@ -855,7 +867,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     continue
             if cp_ and '2階の横長の窓' in nm:
                 hH = 120.0          # 屋根の梁が柱を挟む高さ（k12で4184）の下に収め、柱に全面で付ける（ユーザー 12-02 は150、梁にかかったので120）
-            fill = za is not None and za - o1 <= 300.0
+            fill = za is not None and za - o1 <= 300.0 and '南の入口' not in nm   # 入口の無目は60のまま（床梁で埋めない）
             if '南の窓' in nm and o1 < 2500.0:
                 # 南の妻の1階の窓：まぐさ100×105を床梁の頭の膨らみの下に通し、柱から柱へ（柱の面に留める、ユーザー 12-03。
                 # 前は床梁の下にかい木で吊った60）
