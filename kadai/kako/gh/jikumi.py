@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 11:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -232,7 +232,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     R_E = KB['RW'] + 1100.0
 
     def in_east(s_):
-        p_ = W.at(s_, 0.0)
+        p_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)     # 壁の内の面の線の上で見る（柱の面で組むとずれる）
         return math.hypot(p_.X - KB['CX'], p_.Y - KB['CY']) < R_E
 
     def member(name, where, z0, z1, zfn=None):
