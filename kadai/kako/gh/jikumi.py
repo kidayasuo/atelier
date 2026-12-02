@@ -1266,19 +1266,16 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     if min(abs(cs_ - se_), abs(cs_ + W.L - se_), abs(cs_ - W.L - se_)) > 500.0:
                         continue
                     if best_f is None or am_.Area > best_f[2]:
-                        best_f = (fc_, nv_, am_.Area)
+                        best_f = (fc_, nv_, am_.Area, am_.Centroid)
                 if best_f is not None:
-                    fc_, nv_, _ = best_f
+                    fc_, nv_, _, cen_ = best_f
                     nf_in, nf_all = 0, 0
-                    ud_, vd_ = fc_.Domain(0), fc_.Domain(1)
-                    for fu in (0.15, 0.5, 0.85):
-                        for fv in (0.15, 0.5, 0.85):
-                            u_, v_ = ud_.ParameterAt(fu), vd_.ParameterAt(fv)
-                            if fc_.IsPointOnFace(u_, v_) == rg.PointFaceRelation.Exterior:
-                                continue
-                            nf_all += 1
-                            if inside_any(fc_.PointAt(u_, v_) + nv_ * 6.0, b_):
-                                nf_in += 1
+                    # 面の真ん中と、真ん中から角へ7割の点（切った面は大きな面の一部で、面の uv の格子は外に出る）
+                    pts_f = [cen_] + [cen_ + (v__.Location - cen_) * 0.7 for v__ in fc_.DuplicateFace(False).Vertices]
+                    for pf_ in pts_f:
+                        nf_all += 1
+                        if inside_any(pf_ + nv_ * 6.0, b_):
+                            nf_in += 1
                     dbg_f = ' 小口の面 %d/%d' % (nf_in, nf_all)
                     if nf_all >= 3 and nf_in >= max(3, int(0.6 * nf_all + 0.5)):
                         continue
