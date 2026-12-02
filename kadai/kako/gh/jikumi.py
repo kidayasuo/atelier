@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 16:15'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 16:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -259,6 +259,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     colsB = [(b_, bb_) for b_, bb_ in zip(obst, boxes) if _is_col(bb_)]
     nonc = [(b_, bb_) for b_, bb_ in zip(obst, boxes) if not _is_col(bb_)]
     nonc_b, nonc_bb = [x[0] for x in nonc], [x[1] for x in nonc]
+    # 屋根の梁（長く、高い所にある）。東の軒桁はその上端に載る（下端が梁の上端に約10〜50かかる）ので、軒桁では
+    # 梁を止めの相手にせず、柱の頭まで延ばしてから梁の形で欠く（12-02、ユーザー：軒桁が支えられていない）
+    def _is_roofbeam(bb_):
+        return bb_.Max.Z > 7000.0 and bb_.Min.Z > 3000.0 and max(bb_.Max.X - bb_.Min.X, bb_.Max.Y - bb_.Min.Y) > 3000.0
+    soft_b = [x for x in nonc if _is_roofbeam(x[1])]
+    hard = [x for x in nonc if not _is_roofbeam(x[1])]
+    hard_b, hard_bb = [x[0] for x in hard], [x[1] for x in hard]
+    SOFT = [False]
 
     def hit(s_, za, zb):
         """s の所で、壁の層（奥・真ん中・手前）を高さ za〜zb の材が通れば、柱でない架構の部材に当たる。
@@ -266,9 +274,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         q_ = W.at(s_, eD / 2.0)
         if KB['overlaps'](KB['blocked_at']([c_[0] for c_ in colsB], [c_[1] for c_ in colsB], q_.X, q_.Y), za + 1.0, zb - 1.0):
             return True
+        nb_, nbb_ = (hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)
         for d_ in (3.0, eD / 2.0, eD - 3.0):
             q_ = W.at(s_, d_)
-            if KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, q_.X, q_.Y), za + 1.0, zb - 1.0):
+            if KB['overlaps'](KB['blocked_at'](nb_, nbb_, q_.X, q_.Y), za + 1.0, zb - 1.0):
                 return True
         return False
 
@@ -327,10 +336,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         for a_, b_ in free_runs(s0, s1, zfn_):
             # 柱の側にある端は、柱の芯の手前まで延ばしてから柱の形で引く（小口が柱の側面と合う）
             ea = 200.0 if hit(a_ - 150.0, *zfn_(a_)) and not any(
-                KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, W.at(a_ - 20.0, d_).X, W.at(a_ - 20.0, d_).Y), *zfn_(a_))
+                KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(a_ - 20.0, d_).X, W.at(a_ - 20.0, d_).Y), *zfn_(a_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
-                KB['overlaps'](KB['blocked_at'](nonc_b, nonc_bb, W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
+                KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
@@ -401,6 +410,21 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         if q2.IsValid:
                             p_ = q2
                 out2.append(p_)
+            if SOFT[0]:
+                out3 = []
+                for p_ in out2:
+                    bbp = p_.GetBoundingBox(True)
+                    for c_, cb_ in soft_b:
+                        if not rg.BoundingBox.Intersection(bbp, cb_).IsValid:
+                            continue
+                        d2 = rg.Brep.CreateBooleanDifference(p_, c_, KB['TOL'])
+                        if d2:
+                            q2 = max(d2, key=lambda q_: abs(q_.GetVolume()))
+                            q2.Repair(KB['TOL'])
+                            if q2.IsValid:
+                                p_ = q2
+                    out3.append(p_)
+                out2 = out3
             res_ += out2
         return res_
 
@@ -566,7 +590,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         q_ = W.at(s_, eD / 2.0)
         zt_ = KB['roof_z'](roof, q_.X, q_.Y)
         return (zt_ - P['nkH'], zt_) if zt_ is not None else (0.0, 0.0)
+    SOFT[0] = True
     noki = member('東の軒桁', east_only, 7800.0, 8200.0, zfn=_nk)
+    SOFT[0] = False
     # ---------------------------------------------------------------- 6〜8. 開口の上下・受け材・間柱
     sW, sP = P['sW'], P['sP']
     colW = P.get('ukeW', P['colW'])     # 柱の面の受け材の幅（柱300より少し細く、ユーザー 12-02）
@@ -952,6 +978,46 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if clear < 100.0:
                 narrow.append('z%.0f s%.0f〜%.0f（%s〜%s）：内のり %.0f' % (zc, s0, s1, k0, k1, clear))
     log.append('間隔：内のり400を超える所 %d・100未満の所 %d' % (len(wide), len(narrow)))
+    # 横の材の両端の支え（12-02、ユーザー：横材が支えられていないのに気づいていない）。小口のすぐ先（6 mm）の、
+    # 壁の厚さの手前・真ん中・奥 × 高さの下・真ん中・上の 9 点のうち、架構の部材かほかの壁の材の中にある点の数
+    allw = [(b_, b_.GetBoundingBox(True)) for b_ in list(obst) + members + band + heads + sills + ukezai + studs]
+
+    def inside_any(p_, self_):
+        for b_, bb_ in allw:
+            if b_ is self_:
+                continue
+            if bb_.Contains(p_) and b_.IsPointInside(p_, 0.5, False):
+                return True
+        return False
+    unsup = []
+    for nm_, lst_ in (('土台', dodai), ('胴差', dosa), ('2本目の胴差', dosa2), ('東の帯のまぐさ', obi), ('東の軒桁', noki),
+                      ('低い帯の横材', band), ('まぐさ', heads), ('窓台', sills)):
+        for b_ in lst_:
+            vs_ = [v.Location for v in b_.Vertices]
+            ss_ = [W.s_of(W.c.ClosestPoint(rg.Point3d(q_.X, q_.Y, 0))[1]) for q_ in vs_]
+            if max(ss_) - min(ss_) > W.L / 2:
+                ss_ = [x if x > W.L / 2 else x + W.L for x in ss_]
+            bbb = b_.GetBoundingBox(True)
+            for se_, dn_ in ((min(ss_), -1.0), (max(ss_), 1.0)):
+                n_in = 0
+                for d_ in (10.0, eD / 2.0, eD - 10.0):
+                    q_ = W.at((se_ + dn_ * 6.0) % W.L, d_)
+                    for fz in (0.15, 0.5, 0.85):
+                        # 高さはその所の材の高さ（軒桁は屋根に沿う）：小口の少し内の断面の上下から
+                        qi = W.at((se_ - dn_ * 20.0) % W.L, d_)
+                        ln_ = rg.LineCurve(rg.Point3d(qi.X, qi.Y, bbb.Min.Z - 10), rg.Point3d(qi.X, qi.Y, bbb.Max.Z + 10))
+                        ok_, cs_, ps_ = rg.Intersect.Intersection.CurveBrep(ln_, b_, 0.5)
+                        zs_ = [p__.Z for p__ in (ps_ or [])]
+                        za_, zb_ = (min(zs_), max(zs_)) if len(zs_) >= 2 else (bbb.Min.Z, bbb.Max.Z)
+                        if inside_any(rg.Point3d(q_.X, q_.Y, za_ + (zb_ - za_) * fz), b_):
+                            n_in += 1
+                if n_in < 6:
+                    q0 = W.at(se_ % W.L, 0.0)
+                    unsup.append('%s k%.2f z%d〜%d の%s端（9点のうち %d）' % (
+                        nm_, KB['k_of'](q0.X, q0.Y), bbb.Min.Z, bbb.Max.Z, '左' if dn_ < 0 else '右', n_in))
+    log.append('横の材の小口で支えに当たらない所 %d' % len(unsup))
+    for l_ in unsup[:30]:
+        log.append('  ' + l_)
     for l_ in wide[:20]:
         log.append('  広い：' + l_)
     for l_ in narrow[:20]:
