@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 14:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 14:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -240,6 +240,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if side_ == 'W' and k_ in (ks[0], ks[-1]):
                 continue
             v_ = s_on_radial(k_, side_)
+            if v_ is not None:
+                colk.append((v_, k_))
+    for k_ in (ks[0], ks[-1]):                # 南北の妻の柱（角の柱を含む）
+        for v0 in sup.get(k_, []):
+            v_ = s_on_face(k_, v0)
             if v_ is not None:
                 colk.append((v_, k_))
 
