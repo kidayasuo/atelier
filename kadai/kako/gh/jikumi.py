@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 10:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -59,7 +59,7 @@ def _kabeji():
     return g
 
 
-def _col_plane(KB, W, ks, eD, wface=False):
+def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
     """東と西の壁を柱の面で組む（12-02、ユーザー：胴差を柱とツラにし、合板は柱の外の面に張る）。
     壁の線（壁の内の面＝柱の外の面）から、層を eD だけ内へずらす。南北の妻（架構の面に沿うまっすぐな壁）はずらさない
     （妻は対の梁の外の梁が柱の面から外へ出る。層は柱の外のまま）。妻と西の壁をつなぐ角の丸み（R2000）では、ずらしを
@@ -100,6 +100,7 @@ def _col_plane(KB, W, ks, eD, wface=False):
     th_, CX, CY = KB['theta'], KB['CX'], KB['CY']
     knots = []                                   # (s, 点, 柱の所か)
     colsP = []
+    wcl_ = []                                    # 西の柱だけ
     for k_ in ks:
         th = th_(k_)
         d_ = (math.cos(th), math.sin(th))
@@ -128,15 +129,36 @@ def _col_plane(KB, W, ks, eD, wface=False):
                 rmin = min(rr_)
                 pc = rg.Point3d(CX + rmin * d_[0], CY + rmin * d_[1], 0)
             ca, cb = pc + u * 150.0, pc - u * 150.0
+            if side == 'W' and wface and colgeo:
+                # 本当の柱の形から外の面の角を取る（12-03：架構の線の向きの差で、角が約30ずれていた）
+                dv_ = rg.Vector3d(d_[0], d_[1], 0)
+                vs_ = []
+                for b_, bb_ in colgeo:
+                    if bb_.Max.Z - bb_.Min.Z < 800.0 or bb_.Min.Z > 500.0:
+                        continue
+                    cc_ = bb_.Center
+                    if math.hypot(cc_.X - pc.X, cc_.Y - pc.Y) > 700.0:
+                        continue
+                    vs_ += [v_.Location for v_ in b_.Vertices if v_.Location.Z < 2000.0]
+                if vs_:
+                    C0 = rg.Point3d(CX, CY, 0)
+                    r_out = max((rg.Point3d(q_.X, q_.Y, 0) - C0) * dv_ for q_ in vs_)
+                    us_ = [(rg.Point3d(q_.X, q_.Y, 0) - C0) * u for q_ in vs_]
+                    ca = C0 + dv_ * r_out + u * max(us_)
+                    cb = C0 + dv_ * r_out + u * min(us_)
             sa, sb = W.s_of(W.c.ClosestPoint(ca)[1]), W.s_of(W.c.ClosestPoint(cb)[1])
             if abs(sa - sb) > 1000.0:
                 continue                         # 継ぎ目をまたぐ柱は使わない
             if sa > sb:
                 sa, sb, ca, cb = sb, sa, cb, ca
             colsP.append((sa, sb, ca, cb))
+            if side == 'W':
+                wcl_.append((sa, sb, ca, cb))
     colsP.sort()
     segs2 = []                                   # (s0, s1, p0, p1)
     segs3 = []                                   # 曲がり：(s0, s1, 端のずれ0, 端のずれ1)
+    segs4 = []                                   # 曲がり：(s0, s1, 曲線)
+    curv_ = []
     for i_, (sa, sb, ca, cb) in enumerate(colsP):
         segs2.append((sa, sb, ca, cb))           # 柱の外の面
         if i_ + 1 < len(colsP):
@@ -150,15 +172,41 @@ def _col_plane(KB, W, ks, eD, wface=False):
                 if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
                     segs2.append((sb, sa2, cb, ca2))
                 elif wface:
-                    # 曲がりのあいだ：壁の線に沿い、両端で柱の外の面の角に合うよう、ずれを端から端へ少しずつ変える
-                    # （12-02、西の曲がり k14〜k15 で、胴差の端が柱の面から 4〜7 出ていた）
-                    def _dl(s_, q_):
-                        p_, T_, n_ = KB['Wall'].frame(W, s_)
-                        return (rg.Point3d(q_.X, q_.Y, 0) - rg.Point3d(p_.X, p_.Y, 0)) * n_
-                    segs3.append((sb, sa2, _dl(sb, cb), _dl(sa2, ca2)))
+                    curv_.append(i_)
+
+    # 西の曲がり（k14〜k16）：壁の線を忘れ、柱の外の面にツラになる曲線にする（ユーザー 12-03）。始まりは柱の外の面の
+    # 向きに沿って出て、終わりは次の柱の外の面の角へ。次の区間がまっすぐなら、その向きで入る（斜めの柱の所でなめらかに）
+    straight_ = set(i_ for i_, (s0_, s1_, p0_, p1_) in enumerate(segs2))
+    for i_ in curv_:
+        sa, sb, ca, cb = colsP[i_]
+        sa2, sb2, ca2, cb2 = colsP[i_ + 1]
+        T0 = rg.Vector3d(cb - ca)
+        T0.Unitize()
+        T1 = rg.Vector3d(cb2 - ca2)
+        if i_ + 2 < len(colsP) and (i_ + 1) not in curv_:
+            sa3, sb3, ca3, cb3 = colsP[i_ + 2]
+            if sa3 - sb2 < 6000.0 and f((sb2 + sa3) / 2.0) < -1.0:
+                T1 = rg.Vector3d(ca3 - cb2)
+        T1.Unitize()
+        L_ = cb.DistanceTo(ca2)
+        cps = [cb, cb + T0 * (L_ / 3.0), ca2 - T1 * (L_ / 3.0), ca2]
+        crv = rg.NurbsCurve.Create(False, 3, cps)
+        segs4.append((sb, sa2, crv))
 
     def frame2(s):
         s = s % W.L
+        for s0, s1, crv in segs4:
+            if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
+                ok_, t_ = crv.NormalizedLengthParameter((s - s0) / (s1 - s0))
+                p = crv.PointAt(t_)
+                T = crv.TangentAt(t_)
+                _, T0, n0 = KB['Wall'].frame(W, s)
+                n = rg.Vector3d(T.Y, -T.X, 0)
+                if n * n0 < 0:
+                    n = -n
+                if T * T0 < 0:
+                    T = -T
+                return rg.Point3d(p.X, p.Y, 0), T, n
         for s0, s1, p0, p1 in segs2:
             if s0 - 1e-6 <= s <= s1 + 1e-6 and s1 - s0 > 1.0:
                 t_ = (s - s0) / (s1 - s0)
@@ -189,6 +237,7 @@ def _col_plane(KB, W, ks, eD, wface=False):
             return p + n * f(s), T, n
     w2 = _WC(W)
     w2.off = f
+    w2.wcols = sorted(wcl_) if (wface and colgeo) else []   # 西の柱の外の面の角 (sa, sb, ca, cb)（端の小口を切る面に使う）
     return w2
 
 
@@ -255,7 +304,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     W = KB['Wall'](inner, seam)
     ks = sorted(ks)
     if P.get('colPlane', 0) > 0.5:
-        W = _col_plane(KB, W, ks, P['eD'], wface=True)   # 基礎・床（frame_curve）は今のまま：底板は切った
+        W = _col_plane(KB, W, ks, P['eD'], wface=True,
+                       colgeo=[(b_, b_.GetBoundingBox(True)) for b_ in obst])   # 基礎・床（frame_curve）は今のまま：底板は切った
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
     opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
@@ -394,19 +444,28 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             dd_ = ((kc_[0] - s_) + W.L / 2.0) % W.L - W.L / 2.0
             return (kc_, dd_) if abs(dd_) < lim else None
 
-        def _oblique(s_):
-            # 柱が壁に斜め（20°を超える）に当たる端：柱の側面でなく、柱の外の面や角に当たる（北西の k15〜k17、12-03）
-            r_ = _near_col(s_, 700.0)
-            if r_ is None:
+        def _wend(e_, sg_):
+            """西の柱の外の面の角を通る、柱の側面の平らな面（12-03、ユーザー：柱の角と面になるように、柱の角度で真っ直ぐ一回で切る）。
+            返す：(切る面（法線は柱の側）, 延ばす長さ) か None"""
+            wc_ = getattr(W, 'wcols', None) or []
+            best = None
+            for sa_, sb_, ca_, cb_ in wc_:
+                for sh in (0.0, W.L, -W.L):
+                    if sg_ < 0:
+                        dd = e_ - (sb_ + sh)
+                        if -300.0 < dd < 700.0 and (best is None or abs(dd) < abs(best[0])):
+                            best = (dd, cb_, ca_, cb_)
+                    else:
+                        dd = (sa_ + sh) - e_
+                        if -300.0 < dd < 700.0 and (best is None or abs(dd) < abs(best[0])):
+                            best = (dd, ca_, ca_, cb_)
+            if best is None:
                 return None
-            th_ = KB['theta'](r_[0][1])
-            nrm_ = rg.Vector3d(-math.sin(th_), math.cos(th_), 0.0)
-            _, T_, _ = W.frame(s_)
-            T_ = rg.Vector3d(T_.X, T_.Y, 0.0)
-            T_.Unitize()
-            c_ = abs(T_ * nrm_)
-            # 20〜70°。妻（壁が架構に沿う、約90°）は柱の表面に付けるので除く
-            return r_ if math.cos(math.radians(70.0)) < c_ < math.cos(math.radians(20.0)) else None
+            dd, q_, ca_, cb_ = best
+            uv = rg.Vector3d(cb_ - ca_)
+            uv.Unitize()
+            nrm_ = -uv if sg_ < 0 else uv
+            return rg.Plane(rg.Point3d(q_.X, q_.Y, 0.0), nrm_), max(0.0, dd) + 150.0
         # 斜めの柱の角が層の片側だけにかかって、柱の中に短い切れ端の区間ができる：作らない（12-03、ユーザー：k16の土台）
         _fr = [(a_, b_) for a_, b_ in _fr if not (b_ - a_ < 250.0 and _near_col((a_ + b_) / 2.0, 450.0))]
         for a_, b_ in _fr:
@@ -417,18 +476,20 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             eb = 200.0 if hit(b_ + 150.0, *zfn_(b_)) and not any(
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
-            oa, ob = _oblique(a_), _oblique(b_)
-            # 斜めの柱：端を柱の向こうまで延ばし、柱の形で引く（下の out2 で大きい方を残す）。斜めの所は層が柱の面に
-            # 沿って内へ寄るので、壁の線の s で測った柱の芯と端の前後が逆に見えることがある（k16、12-03）。向きで決めない
-            # 延ばす先に柱がある端だけ（開口の脇の端は延ばさない）
-            if oa and any(hit(a_ - d_, *zfn_(a_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0)):
-                ea = 500.0
+            # 西の柱：柱の外の面の角を通る柱の側面で切る（延ばす先に柱があり、梁などに当たっていない端だけ）
+            def _free_nc(e_):
+                return not any(KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)),
+                                                              W.at(e_, d_).X, W.at(e_, d_).Y), *zfn_(e_))
+                               for d_ in (3.0, eD - 3.0))
+            wa, wb = _wend(a_, -1.0), _wend(b_, 1.0)
+            if wa and _free_nc(a_ - 20.0) and any(hit(a_ - d_, *zfn_(a_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)):
+                ea = wa[1]
             else:
-                oa = None
-            if ob and any(hit(b_ + d_, *zfn_(b_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0)):
-                eb = 500.0
+                wa = None
+            if wb and _free_nc(b_ + 20.0) and any(hit(b_ + d_, *zfn_(b_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)):
+                eb = wb[1]
             else:
-                ob = None
+                wb = None
             x_ = KB['band_solid'](W, a_ - ea, b_ + eb, 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)))     # 延ばした所の高さは端の高さのまま
             if not x_:
@@ -437,10 +498,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if ea or eb:
                 # 柱の側面の平らな面（架構の線から柱の幅の半分、架構の線に平行）で切る。柱の芯と両面の層は外の角の形が
                 # 少しずつ違い、柱の形で引くと小口に段（薄い舌）が付いた（12-02）。鋼板挿入の小口は一枚の平らな面
-                for end_, sg_ in ((a_, -1.0) if ea and not oa else (None, 0),
-                                  (b_, 1.0) if eb and not ob else (None, 0)):
+                for end_, sg_ in ((a_, -1.0) if ea else (None, 0), (b_, 1.0) if eb else (None, 0)):
                     if end_ is None:
                         continue
+                    wpl_ = wa if sg_ < 0 else wb
                     kc = min(colk, key=lambda t_: abs(((t_[0] - end_) + W.L / 2.0) % W.L - W.L / 2.0))
                     th_ = KB['theta'](kc[1])
                     fd = rg.Vector3d(math.cos(th_), math.sin(th_), 0.0)          # 架構の線の向き
@@ -451,6 +512,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                         nrm = -nrm                                                # 材の側へ
                     org = rg.Point3d(pc_.X, pc_.Y, 0.0) + nrm * (P['colW'] / 2.0)
                     cutpl = rg.Plane(org, -nrm)                                   # 法線は柱の側：材の側が残る
+                    if wpl_:
+                        cutpl = wpl_[0]
                     nx_ = []
                     for p_ in pcs_:
                         # 柱の側の大きな箱を引く。前は平面で Trim して蓋をしていたが、曲がった壁の材で、柱の側の切れ端の方が
