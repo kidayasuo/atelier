@@ -953,7 +953,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             built[-1][3].append((0.0, 20000.0))     # 柱そのもの（作らない）
             continue
         oc = occ_v(s_, w_, kind)
-        ops = open_at(s_) if kind != '縦材' else []
+        # 縦材はそれ自身の開口の縁に立つので、開口の内側にはっきり入る所だけ避ける（12-03：2階の南の窓の縦材が、
+        # 下の南の入口の欄間の中に立っていた）
+        ops = open_at(s_) if kind != '縦材' else [(o0, o1, nm) for a, b, o0, o1, nm in opens if a + sW <= s_ <= b - sW]
         top = KB['roof_z'](roof, *(lambda q_: (q_.X, q_.Y))(W.at(s_, eD / 2.0)))
         # 横の材のあいだ（空き）
         gaps = []
