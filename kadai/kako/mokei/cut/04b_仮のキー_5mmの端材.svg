@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" viewBox="0 0 60 40">
+<!-- 12-02 セッション。仮のキーを、手元の5 mmの木の端材から。楕円の仕上がり3.5×5.1（OPPテープを1周巻くので、穴3.6×5.2より0.1小さく）を18枚（3枚＝長さ15で1本、6本）。外形は切り幅0.2の分大きく描いてある。赤＝切る、黒＝板の範囲（送る前に消す）。 -->
+<rect x="0" y="0" width="60" height="40" fill="none" stroke="#000000" stroke-width="0.1"/>
+<ellipse cx="6.00" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="14.50" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="23.00" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="31.50" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="40.00" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="48.50" cy="8.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="6.00" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="14.50" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="23.00" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="31.50" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="40.00" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="48.50" cy="18.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="6.00" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="14.50" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="23.00" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="31.50" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="40.00" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+<ellipse cx="48.50" cy="28.00" rx="1.850" ry="2.650" fill="none" stroke="#FF0000" stroke-width="0.01"/>
+</svg>
