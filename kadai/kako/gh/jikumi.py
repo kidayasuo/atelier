@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 12:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 12:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -404,7 +404,17 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 log.append('%s：s %.0f〜%.0f が不正な立体（直せない）' % (name, s0, s1))
             out_.append(b)
         return out_
-    dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'])
+    # 西の、2階の床梁（k8〜k12）や北の妻の耐風梁（k18）が柱の両脇を挟む所（k8〜k13、k17〜k18 のあいだ）では、
+    # 胴差を床梁の上の 3170〜3410 へ上げる：柱の側面が梁の上（3080〜4200）で空いていて、胴差の小口が柱に全面で付く
+    # （ユーザー 12-02：鋼板挿入のため）。ほかは 2930〜3170
+    def _ds_z(s_):
+        if P.get('colPlane', 0) > 0.5 and not in_east(s_):
+            q_ = W.at(s_, -W.off(s_) if hasattr(W, 'off') else 0.0)
+            k_ = KB['k_of'](q_.X, q_.Y)
+            if k_ < 13.0 or k_ > 17.0:
+                return (P['dsTop'], P['dsTop'] + P['dsH'])
+        return (P['dsTop'] - P['dsH'], P['dsTop'])
+    dosa = member('胴差', lambda s_: not in_gable(s_), P['dsTop'] - P['dsH'], P['dsTop'] + P['dsH'], zfn=_ds_z)
     # 3. 2本目の胴差：南北の妻のまっすぐな壁と東の壁
     dosa2 = member('2本目の胴差', lambda s_: in_gable(s_) or in_east(s_), P['ds2Top'] - P['dsH'], P['ds2Top'])
     # 4. 東の高窓の帯のまぐさ
@@ -587,6 +597,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 zb = max(below) if zb is None else max(zb, max(below))
         if za is None or za - o1 > 1.0:
             hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (240.0 if big else 105.0)
+            if cp_ and '2階の横長の窓' in nm:
+                hH = 150.0          # 屋根の梁が柱を挟む高さ（約4200）の下に収め、柱に全面で付ける（ユーザー 12-02）
             fill = za is not None and za - o1 <= 300.0
             if fill:
                 hH = za - o1
