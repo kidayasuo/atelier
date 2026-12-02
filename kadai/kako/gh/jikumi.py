@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 11:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 11:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -267,7 +267,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             # 返さず、東と北の分が落ちていた（12-01）。塊ごとに分ける
             lumps = list(b0.GetConnectedComponents() or []) or [b0]
             for b in lumps:
-                out += [x for x in notch(b, s0, s1) if x.GetVolume() > 600.0 * eD * 50.0]
+                out += [x for x in notch(b, s0, s1) if abs(x.GetVolume()) > 600.0 * eD * 50.0 or not x.IsSolid]
         hz = ('%d×%d、上端 %d' % (eD, z1 - z0, z1)) if zfn is None else ('%d×%d、上端は屋根の面' % (eD, zfn(rd[0][0])[1] - zfn(rd[0][0])[0] if rd else 0))
         log.append('%s %d 本（%s）、長さの計 %.1f m。開口で切った所 %.1f m。部材の欠き込み %d' % (
             name, len(out), hz, sum(b - a for a, b in rd) / 1000.0, n_op * STEP / 1000.0, cnt[0]))
