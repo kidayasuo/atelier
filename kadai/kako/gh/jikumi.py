@@ -391,6 +391,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             oa, ob = _oblique(a_), _oblique(b_)
+            if zfn_(a_)[0] < 1000.0 and (_near_col(a_, 900.0) or _near_col(b_, 900.0)):
+                _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
+                if 15.8 < _kq(a_) < 16.2 or 15.8 < _kq(b_) < 16.2:
+                    log.append('DBG end z%.0f a k%.3f b k%.3f na=%s nb=%s oa=%s ob=%s ea=%s eb=%s' % (zfn_(a_)[0], _kq(a_), _kq(b_), _near_col(a_, 900.0), _near_col(b_, 900.0), oa, ob, ea, eb))
             if oa and oa[1] < 0.0:
                 ea = -oa[1] + 50.0                 # 斜めの柱：柱の芯の先まで延ばし、柱の形で引く（下の out2）
             if ob and ob[1] > 0.0:
