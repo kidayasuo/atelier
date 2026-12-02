@@ -416,6 +416,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 KB['overlaps'](KB['blocked_at'](*((hard_b, hard_bb) if SOFT[0] else (nonc_b, nonc_bb)), W.at(b_ + 20.0, d_).X, W.at(b_ + 20.0, d_).Y), *zfn_(b_))
                 for d_ in (3.0, eD - 3.0)) else 0.0
             oa, ob = _oblique(a_), _oblique(b_)
+            _kq = lambda s__: KB['k_of'](W.at(s__, eD / 2.0).X, W.at(s__, eD / 2.0).Y)
+            if (15.7 < _kq(a_) < 16.3 or 15.7 < _kq(b_) < 16.3) and W.at(a_, 0).X < -20000:
+                log.append('DBG z%.0f a%.0f k%.3f b%.0f k%.3f na=%s nb=%s oa=%s ob=%s ea=%s eb=%s' % (zfn_(a_)[0], a_, _kq(a_), b_, _kq(b_), _near_col(a_, 900.0), _near_col(b_, 900.0), oa, ob, ea, eb))
             if oa and oa[1] < 0.0:
                 ea = -oa[1] + 50.0                 # 斜めの柱：柱の芯の先まで延ばし、柱の形で引く（下の out2）
             if ob and ob[1] > 0.0:
@@ -858,7 +861,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if below:
                 zb = max(below) if zb is None else max(zb, max(below))
         if za is None or za - o1 > 1.0:
-            hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (240.0 if big else 105.0)
+            hH = 60.0 if (nm.startswith('南の窓') and o1 < 2500.0) else (240.0 if big else 105.0)
             if '南の入口' in nm:
                 # 南の入口（ユーザー 12-03）：扉の上は無目60（力を受けない材）。欄間の上は、南の外の床梁の先を
                 # 南東の角の柱まで延ばしたもの（kakou）がまぐさを兼ねるので作らない
@@ -868,7 +871,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if cp_ and '2階の横長の窓' in nm:
                 hH = 120.0          # 屋根の梁が柱を挟む高さ（k12で4184）の下に収め、柱に全面で付ける（ユーザー 12-02 は150、梁にかかったので120）
             fill = za is not None and za - o1 <= 300.0 and '南の入口' not in nm   # 入口の無目は60のまま（床梁で埋めない）
-            if '南の窓' in nm and o1 < 2500.0:
+            if nm.startswith('南の窓') and o1 < 2500.0:
                 # 南の妻の1階の窓：まぐさ100×105を床梁の頭の膨らみの下に通し、柱から柱へ（柱の面に留める、ユーザー 12-03。
                 # 前は床梁の下にかい木で吊った60）
                 hH, fill = 105.0, False
