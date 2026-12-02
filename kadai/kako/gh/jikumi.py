@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-02 12:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-02 12:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -567,11 +567,17 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         mid = (a + b) / 2.0
         L0_, R0_ = jamb_span(a, b)
         big = w_ > 1200.0 or '倉庫の扉' in nm
-        oc = occ(mid, heads + sills)
-        above = [z0_ for z0_, z1_ in oc if z0_ >= o1 - 1.0]
-        below = [z1_ for z0_, z1_ in oc if z1_ <= o0 + 1.0]
-        za = min(above) if above else None
-        zb = max(below) if below else None
+        # 開口の上下の材は、開口の幅の何か所かで見る（柱の面で組むと、真ん中が柱の所に来て材が無く見え、
+        # 東の帯で胴差・帯のまぐさと重なる材を足していた、12-02）
+        za = zb = None
+        for f_ in (0.2, 0.35, 0.5, 0.65, 0.8):
+            oc = occ(a + (b - a) * f_, heads + sills)
+            above = [z0_ for z0_, z1_ in oc if z0_ >= o1 - 1.0]
+            below = [z1_ for z0_, z1_ in oc if z1_ <= o0 + 1.0]
+            if above:
+                za = min(above) if za is None else min(za, min(above))
+            if below:
+                zb = max(below) if zb is None else max(zb, max(below))
         if za is None or za - o1 > 1.0:
             hH = 60.0 if ('南の窓' in nm and o1 < 2500.0) else (240.0 if big else 105.0)
             fill = za is not None and za - o1 <= 300.0
