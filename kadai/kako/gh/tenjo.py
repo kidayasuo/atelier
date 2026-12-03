@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-12-04 00:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-12-04 00:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -56,6 +56,7 @@ V_EAST_OUT = 900.0          # 屋根の東の縁 v−0.9
 TOL = 0.1
 DEF = dict(bOut=250.0, pW=60.0, pH=150.0, pitch=455.0, tPly=24.0, eW=100.0,
            bandW=1600.0, slit=300.0, glZ=96.0, glT=28.0, straight=1.0, eIn=1.0)   # eIn：壁ぎわの縁の材を壁の内の面の線（柱の外の面）より内に（1）、外に（0）。12-02、壁を柱の面で組む
+K_STRAIGHT_RIDGE = (8.0, 15.0)   # 棟の側の線を架構のあいだごとに直線にする k の範囲（ユーザー 12-04：スパン14まで）
 END_TOL = 2.0               # 母屋の端が支えの面に載っているとみなすずれ（mm）
 
 
@@ -153,10 +154,30 @@ class Band:
         t = (k_ - kk[i]) / (kk[i + 1] - kk[i])
         return h[i] + (h[i + 1] - h[i]) * t
 
-    def r(self, k_, which):
+    def r_raw(self, k_, which):
         b = RW + V_EAST_OUT + self.hb(k_)
         e = b + self.P['slit']                     # スリットの西の縁＝棟の側の縁の材の東の面
         return {'band': b, 'stripE': e, 'stripM': e + self.P['eW'] / 2.0, 'stripW': e + self.P['eW']}[which]
+
+    def r(self, k_, which):
+        # スパン14（k15）までは、架構の線と架構の線のあいだを平面でまっすぐに（ユーザー 12-04：棟の側の縁の材は
+        # スパン14まで直線、それより北は曲線。前は円弧で、弦から3.9〜4.6）。ガラスの帯・スリット・天井の合板の縁も同じ線
+        k0_ = math.floor(k_)
+        if not (K_STRAIGHT_RIDGE[0] <= k_ < K_STRAIGHT_RIDGE[1]):
+            return self.r_raw(k_, which)
+        pts = []
+        for kk in (k0_, k0_ + 1.0):
+            th = theta(kk)
+            r_ = self.r_raw(kk, which)
+            pts.append((r_ * math.cos(th), r_ * math.sin(th)))
+        th = theta(k_)
+        dx, dy = math.cos(th), math.sin(th)
+        (x0, y0), (x1, y1) = pts
+        ex, ey = x1 - x0, y1 - y0
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-12:
+            return self.r_raw(k_, which)
+        return (x0 * ey - y0 * ex) / den
 
     def curve(self, which, k0, k1):
         pts = []
