@@ -1382,9 +1382,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             zt_ = bb_.Max.Z if zt_ is None else max(zt_, bb_.Max.Z)
         if zt_ is None:
             continue
-        zt_ = min(zt_, max([bb_.Max.Z for x_ in (dosa + dosa2 + band + heads + sills + noki + dodai)
+        # 高さは壁の下地の上の端まで（合板が付く所。間柱の頭まで）
+        zt_ = min(zt_, max([bb_.Max.Z for x_ in (dosa + dosa2 + band + heads + sills + noki + dodai + studs + ukezai)
                             for bb_ in [x_.GetBoundingBox(True)]
-                            if bb_.Min.X - 400 < pin.X < bb_.Max.X + 400 and bb_.Min.Y - 400 < pin.Y < bb_.Max.Y + 400] or [zt_]))
+                            if bb_.Min.X - 700 < pin.X < bb_.Max.X + 700 and bb_.Min.Y - 700 < pin.Y < bb_.Max.Y + 700] or [zt_]))
         pl_ = rg.PolylineCurve([pon, pin, pw, pon])
         ex_ = rg.Extrusion.Create(pl_, zt_, True)
         if ex_ is None:
