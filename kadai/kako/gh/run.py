@@ -257,18 +257,32 @@ def export_tsuppari(path=None):
         loc = [((q - o) * X, (q - o) * Y, q.Z) for q in vs]
         ys = [l[1] for l in loc]
         d = dict(name=name, k=round(kof(c.X, c.Y), 2), z=[round(bb.Min.Z), round(bb.Max.Z)], t=100)
-        if max(ys) - min(ys) > 100.0 + 20.0:
-            # 曲がった材（弦から20 mm 以上はずれる）：平面の外形（壁の線の側を s の順、内の側を逆順）
-            sd = sorted(zip(ss, vs), key=lambda x: x[0])
-            outer, inner = [], []
-            for s_, q in sd:
-                w0 = W.at(s_ % W.L, 0.0)
-                dd = rg.Point3d(q.X, q.Y, 0).DistanceTo(rg.Point3d(w0.X, w0.Y, 0))
-                (outer if dd < 50.0 else inner).append([round(q.X, 1), round(q.Y, 1)])
-            d['plan'] = outer + inner[::-1]
-            d['curved'] = True
-            d['length'] = round(s1 - s0)
-            return d
+        # 曲がった材か：鉛直の大きな面に平らでない面がある（12-03：頂点だけで見ると、壁の線から作った円弧の材が
+        # まっすぐに見え、西のまっすぐな材が曲がって見えていた）
+        h0_ = bb.Max.Z - bb.Min.Z
+        curved = False
+        for g in b.Faces:
+            ok, plg = g.TryGetPlane(0.5)
+            if ok:
+                continue
+            u_, v_ = g.Domain(0).Mid, g.Domain(1).Mid
+            nv = g.NormalAt(u_, v_)
+            if abs(nv.Z) < 0.3 and rg.AreaMassProperties.Compute(g).Area > 0.3 * 100.0 * h0_:
+                curved = True
+                break
+        if curved:
+            # 平面の外形：高さの真ん中で切った輪を、0.2 mm の細かさで点に
+            zm = (bb.Min.Z + bb.Max.Z) / 2.0
+            ok, cs_, ps_ = rg.Intersect.Intersection.BrepPlane(b, rg.Plane(rg.Point3d(0, 0, zm), rg.Vector3d.ZAxis), 0.01)
+            cs_ = list(rg.Curve.JoinCurves(cs_, 0.1)) if ok and cs_ else []
+            if cs_:
+                c_ = max(cs_, key=lambda x: x.GetLength())
+                pl_ = c_.ToPolyline(0.2, 0.02, 0.0, 0.0)
+                pts_ = list(pl_.ToPolyline()) if pl_ else []
+                d['plan'] = [[round(q.X, 1), round(q.Y, 1)] for q in pts_]
+                d['curved'] = True
+                d['length'] = round(s1 - s0)
+                return d
         # 立面：(弦の向きの座標, z) の外形（凸包）
         pts = sorted(set((round(l[0], 1), round(l[2], 1)) for l in loc))
 
