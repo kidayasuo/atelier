@@ -1745,6 +1745,11 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                     sq[k_] = _sq(plate_g[k_])
             g = region_2d(Cc['prims'], [[('poly', o0), Cc['band']] + ([sq['0']] if sq.get('0') else [])])
             wclip = None
+            if sHead_ is not None and j == 0:
+                # 南東の角の柱：床梁の頭の膨らみに沿った柱の芯・面の層が、東の面（外壁の面）より外へ出ないように（12-03）
+                from shapely.geometry import box as _boxC
+                wclip = _boxC(s - C / 2.0, -1e6, 1e6, 1e6)
+                g = g.intersection(wclip)
             if wcut is not None and j == len(sup) - 1:
                 # 西の柱も、外の面より外へ出る所（頭の膨らみに沿った柱の芯・面の層）を外の面で切る（12-02、ユーザー：柱の側の出っ張り）
                 from shapely.geometry import box as _boxC
