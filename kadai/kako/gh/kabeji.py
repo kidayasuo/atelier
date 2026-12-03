@@ -358,6 +358,13 @@ def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
                 if all(c_.PointAt(c_.ClosestPoint(W.at(sx, o))[1]).DistanceTo(W.at(sx, o)) < 0.5 for sx in samp):
                     c = c_
                     break
+        if c is None and sb - sa > 1500.0 and globals().get('DBG_FILE'):
+            try:
+                with open(DBG_FILE, 'a') as f_:
+                    f_.write('interp sa %.1f sb %.1f o %.1f lin %s pa %s pb %s\n' % (sa, sb, o, sub.IsLinear(0.5) if sub else None,
+                             W.at(sa, o), W.at(sb, o)))
+            except Exception:
+                pass
         if c is None:
             n_ = max(3, int(math.ceil((sb - sa) / 25.0)) + 1)
             pts = [W.at(sa + (sb - sa) * i / (n_ - 1.0), o) for i in range(n_)]

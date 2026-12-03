@@ -54,7 +54,7 @@ except Exception:
 def _kabeji():
     """kabeji.py の道具（Wall・band_solid・blocked_at など）を読み込む。入力を渡さないので kabeji 自身は走らない"""
     here = globals().get('HERE') or HERE_DEF
-    g = {'__name__': '__kabeji__'}
+    g = {'__name__': '__kabeji__', 'DBG_FILE': globals().get('DBG_FILE')}
     exec(compile(io.open(os.path.join(here, 'kabeji.py'), encoding='utf-8').read(), 'kabeji.py', 'exec'), g)
     return g
 
