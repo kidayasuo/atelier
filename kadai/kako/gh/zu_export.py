@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_export 2026-12-04 03:45'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_export 2026-12-04 08:20'     # 版（直すたびに、そのときの時刻に）
 """
 図面の線を Rhino から書き出す（12-04）。Rhino の中で：
 
@@ -70,11 +70,33 @@ def _vp(cam_dir, up, target=G.Point3d(-17000, -29000, 3000)):
     return vp
 
 
-def _hld(objs, vp, clip=None, tol=0.5):
+def _simple(tail, g):
+    """隠れ線の計算が止まる形を、見た目の同じ簡単な形に（12-04：外周の立ち上がり一つで止まった）。
+    立ち上がり：いちばん大きい上向きの平らな面（穴つき）を下へ押し出した立体"""
+    if tail != '基礎::立ち上がり':
+        return g
+    best = None
+    for f in g.Faces:
+        ok, pl = f.TryGetPlane(0.5)
+        if not ok or pl.Normal.Z < 0.9:
+            continue
+        a = G.AreaMassProperties.Compute(f).Area
+        if best is None or a > best[0]:
+            best = (a, f)
+    if best is None:
+        return g
+    bb = g.GetBoundingBox(True)
+    fb = best[1].DuplicateFace(False)
+    ztop = fb.GetBoundingBox(True).Max.Z
+    x = fb.Faces[0].CreateExtrusion(G.LineCurve(G.Point3d(0, 0, ztop), G.Point3d(0, 0, bb.Min.Z)), True)
+    return x if x is not None else g
+
+
+def _hld(objs, vp, clip=None, tol=0.5, hidden=False):
     hp = G.HiddenLineDrawingParameters()
     hp.AbsoluteTolerance = tol
     hp.IncludeTangentEdges = False
-    hp.IncludeHiddenCurves = False
+    hp.IncludeHiddenCurves = hidden
     hp.SetViewport(vp)
     if clip is not None:
         hp.AddClippingPlane(clip)
@@ -82,11 +104,12 @@ def _hld(objs, vp, clip=None, tol=0.5):
         g = o.Geometry
         if isinstance(g, G.Extrusion):
             g = g.ToBrep()
-        hp.AddGeometry(g, G.Transform.Identity, i)
+        hp.AddGeometry(_simple(tail, g), G.Transform.Identity, i)
     hld = G.HiddenLineDrawing.Compute(hp, True)
     lines = []
     for seg in hld.Segments:
-        if seg.SegmentVisibility != G.HiddenLineDrawingSegment.Visibility.Visible:
+        vis = seg.SegmentVisibility == G.HiddenLineDrawingSegment.Visibility.Visible
+        if not vis and not (hidden and seg.SegmentVisibility == G.HiddenLineDrawingSegment.Visibility.Hidden):
             continue
         crv = seg.CurveGeometry
         if crv is None:
@@ -107,7 +130,7 @@ def _hld(objs, vp, clip=None, tol=0.5):
         if pl is None:
             continue
         pts = [[round(p.X, 1), round(p.Y, 1)] for p in pl.ToPolyline()]
-        lines.append([idx, 1 if sect else 0, pts])
+        lines.append([idx, 1 if sect else 0, pts, 1 if vis else 0])
     return lines
 
 
@@ -151,7 +174,7 @@ def zu_export(name, **kw):
     if name in ('roof', 'floor2', 'found'):
         objs = _objs(SETS[name])
         vp = _vp(G.Vector3d(0, 0, -1), G.Vector3d(0, 1, 0))
-        res['lines'] = _hld(objs, vp)
+        res['lines'] = _hld(objs, vp, hidden=kw.get('hidden', name == 'floor2'))
         res['objs'] = _meta(objs)
         res['cols'] = _col_sections(kw.get('colz', COLZ[name]))
         res['grid'] = _grid()
@@ -166,10 +189,16 @@ def zu_export(name, **kw):
         y_ = vp.CameraY
         res['axes'] = [[x_.X, x_.Y, x_.Z], [y_.X, y_.Y, y_.Z]]
     elif name == 'sect':
-        objs = _objs(SETS['sect'])
-        # 架構の線 k（既定14）に沿って、架構の線の上で切り、北から南を見る
         o_ = kw['origin']
         n_ = kw['normal']
+        depth = kw.get('depth', 1700.0)
+        pn = G.Plane(G.Point3d(*o_), G.Vector3d(*n_))
+        objs = []
+        for tail, o in _objs(SETS['sect']):
+            bb = o.Geometry.GetBoundingBox(True)
+            ds = [pn.DistanceTo(c) for c in bb.GetCorners()]
+            if max(ds) >= -1.0 and min(ds) <= depth:
+                objs.append((tail, o))
         clip = G.Plane(G.Point3d(*o_), G.Vector3d(*n_))
         vp = _vp(G.Vector3d(*n_), G.Vector3d(0, 0, 1))
         res['lines'] = _hld(objs, vp, clip=clip, tol=0.5)
@@ -178,9 +207,10 @@ def zu_export(name, **kw):
         res['axes'] = [[x_.X, x_.Y, x_.Z], [0, 0, 1]]
         res['plane'] = [o_, n_]
     res['secs'] = round(time.time() - t0, 1)
-    with open(os.path.join(OUT, 'zu_%s.json' % name), 'w', encoding='utf-8') as f:
+    nm_ = kw.get('tag', name)
+    with open(os.path.join(OUT, 'zu_%s.json' % nm_), 'w', encoding='utf-8') as f:
         json.dump(res, f, ensure_ascii=False)
-    return '%s：線 %d、%.0f 秒' % (name, len(res.get('lines', [])), res['secs'])
+    return '%s：線 %d、%.0f 秒' % (nm_, len(res.get('lines', [])), res['secs'])
 
 
 MESH_LAYERS = ['架構::柱', '架構::梁', '架構::桁とキー', '架構::2階の床梁', '屋根::母屋', '屋根::縁の材',
