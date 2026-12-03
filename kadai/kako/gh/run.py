@@ -279,6 +279,21 @@ def export_tsuppari(path=None):
                 c_ = max(cs_, key=lambda x: x.GetLength())
                 pl_ = c_.ToPolyline(0.2, 0.02, 0.0, 0.0)
                 pts_ = list(pl_.ToPolyline()) if pl_ else []
+            else:
+                pts_ = []
+            # 模型でまっすぐと見てよいか：弦に直角の幅が 100＋10 以下（東の壁は半径約206 m、3 mで約4.5、模型で0.09 mm）
+            if pts_:
+                ip_, jp_ = max(((i_, j_) for i_ in range(len(pts_)) for j_ in range(i_ + 1, len(pts_))),
+                               key=lambda ij: pts_[ij[0]].DistanceTo(pts_[ij[1]]))
+                ax_ = rg.Vector3d(pts_[jp_] - pts_[ip_])
+                ax_.Z = 0.0
+                ax_.Unitize()
+                ny_ = rg.Vector3d(-ax_.Y, ax_.X, 0.0)
+                wy_ = [(q - pts_[ip_]) * ny_ for q in pts_]
+                if max(wy_) - min(wy_) < 110.0:
+                    curved = False
+        if curved and pts_:
+            if True:
                 d['plan'] = [[round(q.X, 1), round(q.Y, 1)] for q in pts_]
                 d['curved'] = True
                 d['length'] = round(s1 - s0)
