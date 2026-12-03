@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-04 00:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-04 00:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -319,6 +319,13 @@ def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
         sub = W.c.Trim(W.t(sa), W.t(sb))
         ms = (sa + sb) / 2.0
         c = None
+        if sub is not None and sub.IsLinear(0.5):
+            # 壁の線がまっすぐな所：W.at の点がまっすぐ並べば、そのまま線（12-04：南の妻の材の外の面が、ずらした線の
+            # 確かめに通らず細かい曲線になっていた）
+            qa_, qb_ = W.at(sa, o), W.at(sb, o)
+            ln_ = rg.Line(rg.Point3d(qa_.X, qa_.Y, 0.0), rg.Point3d(qb_.X, qb_.Y, 0.0))
+            if ln_.Length > 1.0 and all(ln_.DistanceTo(rg.Point3d(W.at(sx, o).X, W.at(sx, o).Y, 0.0), True) < 0.5 for sx in samp):
+                return rg.LineCurve(ln_)
         if sub is not None and not sub.IsLinear(0.5) and sb - sa > 300.0:
             # 東の壁（半径約206 mの円弧）は、柱と柱のあいだをまっすぐに：架構の線（柱の芯）の所で折れる折れ線
             # （ユーザー 12-03：直線であって欲しい。3 mで円弧とのずれ約4.5。前は細かい曲線で、面が細かく見えた）
