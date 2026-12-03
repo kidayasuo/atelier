@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-03 16:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-03 16:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -242,41 +242,55 @@ def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
     z0, z1 = zz
     if z1 - z0 < 1.0:
         return None
-    t0, t1 = W.t(s0), W.t(s1)
-    sub = W.c.Trim(t0, t1)
-    if sub is None:
-        return None
-    sub = sub.DuplicateCurve()
-    if abs(sub.GetLength() - (s1 - s0)) > 1.0:
-        return None
     pl = rg.Plane.WorldXY
-    ms = (s0 + s1) / 2.0
+    # 壁の線の区切り（直線・円弧の継ぎ目）で分ける
+    cuts = [s0, s1]
+    for a_, b_, k_ in W.segs:
+        for x_ in (a_, b_):
+            for sh in (0.0, W.L, -W.L, 2 * W.L):
+                if s0 + 1.0 < x_ + sh < s1 - 1.0:
+                    cuts.append(x_ + sh)
+    cuts = sorted(cuts)
 
-    samp = [s0 + (s1 - s0) * i / 6.0 for i in range(7)]
-
-    def off(o):
-        # 層は壁の線から f(s) ずれていることがある（柱の面で組む層、jikumi._col_plane）。W.at と同じ所を通る線を作り、
-        # 7点で確かめる。合わなければ None（区間の中でずれが変わる所は、これまでどおり断面を並べて作る）
-        p_, T_, n_ = Wall.frame(W, ms)
-        d = (W.at(ms, o) - p_) * n_
-        if abs(d) < 1e-6:
-            c = sub.DuplicateCurve()
-        else:
-            c = None
-            for sg in (1.0, -1.0):
-                r = sub.Offset(pl, sg * d, TOL / 10.0, rg.CurveOffsetCornerStyle.Sharp)
-                if r and len(r) == 1:
-                    ok, tt = r[0].ClosestPoint(W.at(ms, o))
-                    if r[0].PointAt(tt).DistanceTo(W.at(ms, o)) < 0.5:
-                        c = r[0]
-                        break
+    def piece(sa, sb, o):
+        """sa〜sb の、層の内の面から o の線。壁の線をずらした線で合えばそれ（直線は直線、円弧は円弧）、
+        合わなければ（ずれが変わる角の丸み）W.at を細かく通る滑らかな線"""
+        samp = [sa + (sb - sa) * i / 6.0 for i in range(7)]
+        sub = W.c.Trim(W.t(sa), W.t(sb))
+        ms = (sa + sb) / 2.0
+        c = None
+        if sub is not None and abs(sub.GetLength() - (sb - sa)) < 1.0:
+            p_, T_, n_ = Wall.frame(W, ms)
+            d = (W.at(ms, o) - p_) * n_
+            cands = [sub.DuplicateCurve()] if abs(d) < 1e-6 else \
+                [r[0] for r in (sub.Offset(pl, sg * d, TOL / 10.0, rg.CurveOffsetCornerStyle.Sharp) for sg in (1.0, -1.0))
+                 if r and len(r) == 1]
+            for c_ in cands:
+                if all(c_.PointAt(c_.ClosestPoint(W.at(sx, o))[1]).DistanceTo(W.at(sx, o)) < 0.5 for sx in samp):
+                    c = c_
+                    break
+        if c is None:
+            n_ = max(3, int(math.ceil((sb - sa) / 25.0)) + 1)
+            pts = [W.at(sa + (sb - sa) * i / (n_ - 1.0), o) for i in range(n_)]
+            pts = [rg.Point3d(q.X, q.Y, 0.0) for q in pts]
+            t0_ = W.frame(sa + 0.5)[1]
+            t1_ = W.frame(sb - 0.5)[1]
+            c = rg.Curve.CreateInterpolatedCurve(pts, 3, rg.CurveKnotStyle.ChordSquareRoot, t0_, t1_)
             if c is None:
                 return None
-        for sx in samp:
-            q = W.at(sx, o)
-            ok, tt = c.ClosestPoint(q)
-            if c.PointAt(tt).DistanceTo(q) > 0.5:
+        return c
+
+    def off(o):
+        cs = [piece(cuts[i], cuts[i + 1], o) for i in range(len(cuts) - 1) if cuts[i + 1] - cuts[i] > 0.5]
+        if not cs or any(x is None for x in cs):
+            return None
+        if len(cs) == 1:
+            c = cs[0]
+        else:
+            j = rg.Curve.JoinCurves(cs, 0.5)
+            if not j or len(j) != 1:
                 return None
+            c = j[0]
         for e_, end in ((ext0, rg.CurveEnd.Start), (ext1, rg.CurveEnd.End)):
             if e_ > 0.0:
                 c2 = c.Extend(end, e_, rg.CurveExtensionStyle.Line)
