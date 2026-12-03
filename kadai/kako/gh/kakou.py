@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-12-03 19:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-03 19:25'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1665,7 +1665,8 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                 hoffS = dict(hoffE) if hoffE else {}
                 if hoffF.get(len(sup) - 1 - j0) is not None:
                     hoffS[len(sup) - 1] = hoffF[len(sup) - 1 - j0]
-                BfS = beam_2d(P, (ztop, 0.0), sup, DlS, hoff=hoffS or None,
+                # せいはほかの床梁と同じ一定（ユーザー 12-03：k8もほかと同じ形に。前は600→300へ細くしていた）
+                BfS = beam_2d(P, (ztop, 0.0), sup, (lambda s: P['Df']), hoff=hoffS or None,
                               nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
                 if BfS['heads']:
                     gh0 = BfS['heads'][0]
@@ -1678,7 +1679,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
             if wcut is not None:
                 gS = gS.intersection(_boxW(-1e6, -1e6, wcut, 1e6))
             floor_gS[keyS] = floor_gS.get(keyS, []) + [gS]
-            log.append('%s：南の外の床梁の先を南東の角の柱の面まで（s %.0f、先のせい %d）' % (tag, eS, CANT_TIP))
+            log.append('%s：南の外の床梁を南東の角の柱まで（s %.0f、%s）' % (tag, eS, 'ほかの床梁と同じ形、頭の膨らみとキー' if P.get('fSouthHead', 1.0) > 0.5 else '先のせい %d、柱の面に突き付け' % CANT_TIP))
         for key in ('+', '-'):
             gk_ = gS if key == keyS else g
             out['floors'] += _slabs(F, gk_, pos[key], t, tol, tag + '床梁' + key, log, (BfS if key == keyS else Bf)['holes'])
