@@ -237,6 +237,46 @@ def _loft(secs):
     return b
 
 
+def _frame_ss(W, sa, sb):
+    """sa〜sb の中で、架構の線（k が整数）を横切る所の s"""
+    kf = lambda sx: k_of(W.at(sx, 0.0).X, W.at(sx, 0.0).Y)
+    ka_, kb_ = kf(sa), kf(sb)
+    out = []
+    for kk in range(int(math.floor(min(ka_, kb_))) + 1, int(math.ceil(max(ka_, kb_)))):
+        lo_, hi_ = sa, sb
+        for _i in range(40):
+            mid_ = (lo_ + hi_) / 2.0
+            if (kf(mid_) - kk) * (ka_ - kk) > 0:
+                lo_ = mid_
+            else:
+                hi_ = mid_
+        out.append((lo_ + hi_) / 2.0)
+    return sorted(out)
+
+
+def _east_chord(W, s0, s1):
+    """東の壁（半径100 mより大きい円弧）なら、柱と柱のあいだをまっすぐにした点の関数 (s, o)→点。ほかは None"""
+    if s1 - s0 < 300.0:
+        return None
+    sub = W.c.Trim(W.t(s0), W.t(s1))
+    if sub is None or sub.IsLinear(0.5):
+        return None
+    ch_ = rg.Line(sub.PointAtStart, sub.PointAtEnd)
+    dev_ = ch_.DistanceTo(sub.PointAt(sub.Domain.Mid), True)
+    if dev_ < 1e-6 or (s1 - s0) ** 2 / (8.0 * dev_) < 100000.0:
+        return None
+    ss_ = [s0] + _frame_ss(W, s0, s1) + [s1]
+
+    def f(s, o):
+        for i in range(len(ss_) - 1):
+            if s <= ss_[i + 1] + 1e-6 or i == len(ss_) - 2:
+                a_, b_ = ss_[i], ss_[i + 1]
+                t_ = (s - a_) / (b_ - a_) if b_ > a_ else 0.0
+                pa, pb = W.at(a_, o), W.at(b_, o)
+                return pa + (pb - pa) * t_
+    return f
+
+
 def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
     """band_solid の高さが一定のとき：壁の線の s0〜s1 を o0・o1 だけずらした2本の線で平面の形を作り、鉛直に押し出す"""
     z0, z1 = zz
@@ -380,6 +420,7 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
         if b_ is not None:
             return b_
     n_ = max(2, int(math.ceil((s1 - s0) / 200.0)) + 1)
+    chord_ = _east_chord(W, s0, s1)
     secs = []
     for i in range(n_):
         s = s0 + (s1 - s0) * i / (n_ - 1.0)
@@ -390,7 +431,7 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
         z0, z1 = zfn(s)
         if z1 - z0 < 1.0:
             return None
-        a, b = p + n * o0, p + n * o1
+        a, b = (chord_(s, o0), chord_(s, o1)) if chord_ else (p + n * o0, p + n * o1)
         secs.append(rg.PolylineCurve([a + rg.Vector3d(0, 0, z0), b + rg.Vector3d(0, 0, z0),
                                       b + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z1), a + rg.Vector3d(0, 0, z0)]))
     for e_, s_, first in ((ext0, s0, True), (ext1, s1, False)):
