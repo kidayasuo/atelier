@@ -179,3 +179,49 @@ def zu_export(name, **kw):
     with open(os.path.join(OUT, 'zu_%s.json' % name), 'w', encoding='utf-8') as f:
         json.dump(res, f, ensure_ascii=False)
     return '%s：線 %d、%.0f 秒' % (name, len(res.get('lines', [])), res['secs'])
+
+
+MESH_LAYERS = ['架構::柱', '架構::梁', '架構::桁とキー', '架構::2階の床梁', '屋根::母屋', '屋根::縁の材',
+               '2階の床::小梁と縁の材', '基礎::地中梁', '基礎::柱の台', '基礎::立ち上がり', '基礎::大引受け', '基礎::底板',
+               '外壁::土台', '外壁::胴差', '外壁::2本目の胴差', '外壁::東の帯のまぐさ', '外壁::東の軒桁',
+               '外壁::まぐさ', '外壁::窓台', '外壁::低い窓の帯の横材', '外壁::付け柱', '外壁::間柱と縦材',
+               '屋根::屋根の構造用合板', '2階の床::構造用合板']
+
+
+def zu_mesh(path=None, angle=15.0):
+    """構造の部材を粗いメッシュにして書く（12-04：HiddenLineDrawing は基礎で止まった。図はクラウドで描く）"""
+    t0 = time.time()
+    mp = G.MeshingParameters()
+    mp.SimplePlanes = True
+    mp.RefineGrid = False
+    mp.JaggedSeams = False
+    mp.MinimumEdgeLength = 5.0
+    mp.MaximumEdgeLength = 0.0
+    mp.GridAngle = angle * 3.14159 / 180.0
+    mp.Tolerance = 2.0
+    out = []
+    for tail, o in _objs(MESH_LAYERS):
+        g = o.Geometry
+        if isinstance(g, G.Extrusion):
+            g = g.ToBrep()
+        ms = G.Mesh.CreateFromBrep(g, mp)
+        if not ms:
+            continue
+        m = G.Mesh()
+        for x in ms:
+            m.Append(x)
+        m.Vertices.CombineIdentical(True, True)
+        vs = [[round(v.X), round(v.Y), round(v.Z)] for v in m.Vertices]
+        fs = []
+        for f in m.Faces:
+            fs.append([f.A, f.B, f.C] if f.IsTriangle else [f.A, f.B, f.C, f.D])
+        bb = g.GetBoundingBox(True)
+        out.append(dict(layer=tail, id=str(o.Id), v=vs, f=fs,
+                        bb=[round(v, 1) for v in (bb.Min.X, bb.Min.Y, bb.Min.Z, bb.Max.X, bb.Max.Y, bb.Max.Z)]))
+    res = dict(version=VERSION, objs=out, grid=_grid(), secs=round(time.time() - t0, 1))
+    path = path or os.path.join(OUT, 'zu_mesh.json')
+    if not os.path.isdir(os.path.dirname(path)):
+        os.makedirs(os.path.dirname(path))
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(res, f, ensure_ascii=False, separators=(',', ':'))
+    return 'mesh：%d 個、面 %d、%.0f 秒' % (len(out), sum(len(o['f']) for o in out), res['secs'])

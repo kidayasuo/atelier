@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+VERSION = 'zu_draw 2026-12-04 02:40'     # 版（直すたびに、そのときの時刻に）
+"""
+課題の図面（A2）を描く。線は Rhino の zu_export.py が書いた zu/data/zu_*.json。
+
+    python3 kadai/kako/zu/zu_draw.py [出力のフォルダ]
+
+紙の単位は mm。伏図は 1/100。文字の書体は SVG ではヒラギノ角ゴ（Mac で開くと）、PDF は Noto Sans CJK（クラウドで作るとき）。
+線の太さ（1/100 の構造図の慣例）：切断した柱 0.5（塗り）、見えの大梁 0.35、小梁・母屋 0.18、通り芯 0.13 の一点鎖線、寸法 0.13。
+"""
+import json, math, os, sys
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.patches import Polygon as MPoly, Circle, Rectangle
+from matplotlib import font_manager as fm
+import logging
+logging.getLogger('matplotlib.font_manager').setLevel(logging.ERROR)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, 'data')
+OUTD = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out')
+
+# 書体
+for f in fm.findSystemFonts():
+    if 'NotoSansCJK' in f.replace(' ', '') and 'Regular' in f:
+        fm.fontManager.addfont(f)
+plt.rcParams['font.family'] = ['Hiragino Kaku Gothic ProN', 'Noto Sans CJK JP', 'sans-serif']
+plt.rcParams['svg.fonttype'] = 'none'
+plt.rcParams['pdf.fonttype'] = 42
+
+# 架構の線（kabeji と同じ）
+CX, CY, RW = 194662.93237, -41348.26335, 205017.7
+TH_S = math.atan2(-65173.47495 - CY, -8965.4788 - CX) % (2 * math.pi)
+VIEW0 = (-17000.0, -29000.0)        # zu_export の平面の書き出しの原点（カメラの的）
+A2 = (594.0, 420.0)
+PT = 72.0 / 25.4                    # mm → pt（線の太さ）
+
+
+def theta(k):
+    return TH_S - (k - 1.0) * 3000.0 / RW
+
+
+def k_of(x, y):
+    t = math.atan2(y - CY, x - CX)
+    t = t + 2 * math.pi * round((TH_S - t) / (2 * math.pi))
+    return 1 + (TH_S - t) * RW / 3000.0
+
+
+def load(name):
+    with open(os.path.join(DATA, 'zu_%s.json' % name), encoding='utf-8') as f:
+        return json.load(f)
+
+
+class Sheet:
+    def __init__(self, title, no):
+        self.fig = plt.figure(figsize=(A2[0] / 25.4, A2[1] / 25.4))
+        self.ax = self.fig.add_axes([0, 0, 1, 1])
+        self.ax.set_xlim(0, A2[0])
+        self.ax.set_ylim(0, A2[1])
+        self.ax.set_aspect('equal')
+        self.ax.axis('off')
+        self.title, self.no = title, no
+        self._frame()
+
+    def _frame(self):
+        ax = self.ax
+        ax.add_patch(Rectangle((10, 10), A2[0] - 20, A2[1] - 20, fill=False, lw=0.5 * PT))
+        # 表題欄（右下）
+        x0, y0, w, h = A2[0] - 10 - 170, 10, 170, 22
+        ax.add_patch(Rectangle((x0, y0), w, h, fill=False, lw=0.35 * PT))
+        for xx in (x0 + 60, x0 + 135):
+            ax.plot([xx, xx], [y0, y0 + h], color='k', lw=0.18 * PT)
+        ax.plot([x0, x0 + 60], [y0 + 11, y0 + 11], color='k', lw=0.18 * PT)
+        ax.text(x0 + 2, y0 + 16.5, '建築設計実習Ⅱ 第4課題「架構と建築」', fontsize=6.0, va='center')
+        ax.text(x0 + 2, y0 + 5.5, 'こどもたちの育ち舎 西館 遊戯室', fontsize=6.0, va='center')
+        ax.text(x0 + 62, y0 + 11, self.title, fontsize=10.5, va='center', weight='bold')
+        ax.text(x0 + 137, y0 + 16.5, '図面番号  S-%02d' % self.no, fontsize=6.0, va='center')
+        ax.text(x0 + 137, y0 + 5.5, '2026-12-07  木田', fontsize=6.0, va='center')
+
+    def save(self, base):
+        os.makedirs(OUTD, exist_ok=True)
+        self.fig.savefig(os.path.join(OUTD, base + '.pdf'))
+        self.fig.savefig(os.path.join(OUTD, base + '.svg'))
+        plt.close(self.fig)
+
+
+class Plan:
+    """1/100 の伏図。world（mm）→ 紙（mm）：(x − ox)/100 を紙の (px, py) へ"""
+
+    def __init__(self, sheet, px, py, ox=-17000.0, oy=-29000.0, s=100.0):
+        self.sh, self.ax = sheet, sheet.ax
+        self.px, self.py, self.ox, self.oy, self.s = px, py, ox, oy, s
+
+    def P(self, x, y):
+        return (self.px + (x - self.ox) / self.s, self.py + (y - self.oy) / self.s)
+
+    def line(self, pts, lw=0.25, color='k', ls='-', z=2):
+        q = [self.P(x, y) for x, y in pts]
+        self.ax.plot([a for a, b in q], [b for a, b in q], color=color, lw=lw * PT, ls=ls, solid_capstyle='butt', zorder=z)
+
+    def poly(self, pts, fc='k', ec='k', lw=0.35, z=3, hatch=None):
+        q = [self.P(x, y) for x, y in pts]
+        self.ax.add_patch(MPoly(q, closed=True, fc=fc, ec=ec, lw=lw * PT, zorder=z, hatch=hatch))
+
+    def text(self, x, y, s, size=2.5, rot=0.0, ha='center', va='center', z=6, bg=True, **kw):
+        a, b = self.P(x, y)
+        t = self.ax.text(a, b, s, fontsize=size * PT, rotation=rot, ha=ha, va=va, zorder=z,
+                         rotation_mode='anchor', **kw)
+        if bg:
+            t.set_bbox(dict(fc='white', ec='none', pad=0.3))
+        return t
+
+    # 通り芯：架構の線 k8〜k18（一点鎖線、端に記号の丸）
+    def grid(self, ks=range(8, 19), r0=None, r1=None, bubble='west'):
+        r0 = r0 or RW - 1500.0
+        r1 = r1 or RW + 17500.0
+        for k in ks:
+            th = theta(k)
+            a = (CX + r0 * math.cos(th), CY + r0 * math.sin(th))
+            b = (CX + r1 * math.cos(th), CY + r1 * math.sin(th))
+            self.line([a, b], lw=0.13, ls=(0, (12, 2, 1.5, 2)), z=1)
+            for end in ((b,) if bubble == 'west' else (a, b)):
+                pa = self.P(*end)
+                d = (math.cos(th), math.sin(th))
+                c = (pa[0] + d[0] * 4.5, pa[1] + d[1] * 4.5)
+                self.ax.add_patch(Circle(c, 4.0, fill=False, lw=0.25 * PT, zorder=5))
+                self.ax.text(c[0], c[1], 'K%d' % k, fontsize=2.6 * PT, ha='center', va='center', zorder=6)
+
+    def dim_frames(self, ks=range(8, 19), r=RW - 2600.0, off=0.0):
+        """架構の間隔の寸法（東の柱の通りで3000）：弧の上の寸法線"""
+        pts = []
+        for k in ks:
+            th = theta(k)
+            pts.append((CX + r * math.cos(th), CY + r * math.sin(th)))
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            self.line([a, b], lw=0.13, z=4)
+            m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+            if ang > 90: ang -= 180
+            if ang < -90: ang += 180
+            self.text(m[0], m[1], '3,000', size=1.9, rot=ang, va='bottom', bg=False)
+        for a in pts:
+            q = self.P(*a)
+            self.ax.plot([q[0] - 0.9, q[0] + 0.9], [q[1] - 0.9, q[1] + 0.9], color='k', lw=0.25 * PT, zorder=4)
+
+    def north(self, x, y, size=12):
+        ax = self.ax
+        ax.add_patch(Circle((x, y), size / 2, fill=False, lw=0.25 * PT))
+        ax.add_patch(MPoly([(x, y + size / 2), (x - size / 6, y - size / 4), (x, y - size / 8)], closed=True, fc='k', ec='k', lw=0.2 * PT))
+        ax.add_patch(MPoly([(x, y + size / 2), (x + size / 6, y - size / 4), (x, y - size / 8)], closed=True, fc='white', ec='k', lw=0.2 * PT))
+        ax.text(x, y + size / 2 + 2.2, 'N', fontsize=3.0 * PT, ha='center')
+
+    def title(self, x, y, s, scale='1/100'):
+        t = self.ax.text(x, y, s, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
+        self.ax.text(x + 4.2 * len(s) + 3, y, scale, fontsize=3.0 * PT, ha='left', va='bottom')
+        self.ax.plot([x, x + 4.2 * len(s) + 16], [y - 1.2, y - 1.2], color='k', lw=0.35 * PT)
+
+    def notes(self, x, y, lines, size=2.3, head='特記なき限り下記とする'):
+        self.ax.text(x, y, head, fontsize=size * PT, ha='left', va='top')
+        for i, s in enumerate(lines):
+            self.ax.text(x + 2, y - (i + 1) * size * 1.55, '%d. %s' % (i + 1, s), fontsize=size * PT, ha='left', va='top')
+
+
+def draw_lines(pl, D, style):
+    """D['lines']：[obj の番号, 切り口か, 点]。style(layer)→(lw, ls)"""
+    objs = D['objs']
+    for idx, sect, pts in D['lines']:
+        lay = objs[idx]['layer'] if 0 <= idx < len(objs) else ''
+        lw, ls = style(lay)
+        if lw <= 0:
+            continue
+        w = [(x + VIEW0[0], y + VIEW0[1]) for x, y in pts]
+        pl.line(w, lw=lw, ls=ls)
+
+
+def draw_cols(pl, D, cut=True):
+    for poly in D['cols']:
+        pl.poly(poly, fc='k' if cut else 'none', lw=0.35, z=4)
