@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 17:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 16:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -549,7 +549,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if r_:
                 to_, ti_, qo_, qi_ = r_
                 vo, vi = (qo_ - sc_) * dout, (qi_ - sc_) * dout
-                if to_ > -60.0 and ti_ > -60.0 and -305.0 <= min(vo, vi) and max(vo, vi) <= 35.0:
+                if to_ > -60.0 and ti_ > -60.0 and -305.0 <= min(vo, vi) and max(vo, vi) <= 60.0:   # 柱の角より外の分は楔の付け柱に当たる（12-03、案B）
                     cands.append((rg.Plane(sc_, ns_), max(to_, ti_)))
             # 柱の外の面（大きな角度の柱）：法線は柱の内へ
             r_ = _hitpl(ca_, -dout)
@@ -1451,15 +1451,63 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         log.append('  広い：' + l_)
     for l_ in narrow[:20]:
         log.append('  狭い：' + l_)
+    # 西の柱の楔形の付け柱（ユーザー 12-03、案B）：柱は架構の向き（扇）に立ち、直線の壁に4〜8°斜め。外の角の一方だけが
+    # 壁の線に乗り、もう一方は内に入る（k9で約22→k14で約45）。その三角を付け柱で埋め、付け柱の外の面を壁の線にそろえる。
+    # 横材・合板・仕上げは壁の線のまま、材の端は付け柱の外の面とツラになる
+    tsuke = []
+    C0_ = rg.Point3d(KB['CX'], KB['CY'], 0.0)
+    for sa_, sb_, ca_, cb_ in (getattr(W, 'wcols', None) or []):
+        ds_ = []
+        for p_ in (ca_, cb_):
+            ok_, t_ = W.c.ClosestPoint(rg.Point3d(p_.X, p_.Y, 0.0))
+            ds_.append(W.c.PointAt(t_).DistanceTo(rg.Point3d(p_.X, p_.Y, 0.0)))
+        if max(ds_) < 2.0:
+            continue
+        pin, pon = (ca_, cb_) if ds_[0] > ds_[1] else (cb_, ca_)
+        pin, pon = rg.Point3d(pin.X, pin.Y, 0.0), rg.Point3d(pon.X, pon.Y, 0.0)
+        dv_ = rg.Vector3d(pin - C0_)
+        dv_.Unitize()
+        ln_ = rg.LineCurve(pin - dv_ * 500.0, pin + dv_ * 2000.0)
+        xs_ = rg.Intersect.Intersection.CurveCurve(W.c, ln_, KB['TOL'], KB['TOL'])
+        if not xs_ or xs_.Count == 0:
+            continue
+        pw = min((rg.Point3d(x_.PointA.X, x_.PointA.Y, 0.0) for x_ in xs_), key=lambda q_: q_.DistanceTo(pin))
+        if pw.DistanceTo(pin) > 80.0:
+            continue
+        zt_ = None
+        for b_ in obst:
+            bb_ = b_.GetBoundingBox(True)
+            if bb_.Max.Z - bb_.Min.Z < 800.0 or bb_.Min.Z > 500.0:
+                continue
+            if math.hypot(bb_.Center.X - pin.X, bb_.Center.Y - pin.Y) > 400.0:
+                continue
+            zt_ = bb_.Max.Z if zt_ is None else max(zt_, bb_.Max.Z)
+        if zt_ is None:
+            continue
+        zt_ = min(zt_, max([bb_.Max.Z for x_ in (dosa + dosa2 + band + heads + sills + noki + dodai)
+                            for bb_ in [x_.GetBoundingBox(True)]
+                            if bb_.Min.X - 400 < pin.X < bb_.Max.X + 400 and bb_.Min.Y - 400 < pin.Y < bb_.Max.Y + 400] or [zt_]))
+        pl_ = rg.PolylineCurve([pon, pin, pw, pon])
+        ex_ = rg.Extrusion.Create(pl_, zt_, True)
+        if ex_ is None:
+            continue
+        bx_ = ex_.ToBrep()
+        bbx = bx_.GetBoundingBox(True)
+        if bbx.Min.Z < -1.0:
+            bx_.Translate(rg.Vector3d(0, 0, -bbx.Min.Z))
+        tsuke.append(bx_)
+        log.append('  付け柱 k%.2f：厚さ %.0f、高さ 0〜%.0f' % (KB['k_of'](pin.X, pin.Y), pw.DistanceTo(pin), zt_))
+    log.append('西の柱の楔形の付け柱 %d' % len(tsuke))
+
     # 同じ平面の細かい面をまとめる（12-03：直線のはずの材が、細かい面の集まりに見えていた）
-    for l_ in (dodai, dosa, dosa2, obi, noki, band, heads, sills, ukezai, studs):
+    for l_ in (dodai, dosa, dosa2, obi, noki, band, heads, sills, ukezai, studs, tsuke):
         for x_ in (l_ or []):
             try:
                 x_.MergeCoplanarFaces(TOL)
             except Exception:
                 pass
     return dict(dodai=dodai, dosa=dosa, dosa2=dosa2, obi=obi, noki=noki, band=band, heads=heads, sills=sills,
-                ukezai=ukezai, studs=studs), log
+                ukezai=ukezai, studs=studs, tsuke=tsuke), log
 
 
 def _breps(v):
@@ -1476,6 +1524,7 @@ def _breps(v):
 log = VERSION + '\n入力 inner・roof・table が見えない'
 dodai, dosa, dosa2, obi, noki = [], [], [], [], []
 band, heads, sills, ukezai, studs = [], [], [], [], []
+tsuke = []
 if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'table')):
     try:
         _KB = _kabeji()
@@ -1486,6 +1535,7 @@ if _RHINO and all(globals().get(n_) is not None for n_ in ('inner', 'roof', 'tab
                          _KB['parse_table'](str(globals()['table'])), _ks, _op, _P)
         dodai, dosa, dosa2, obi, noki = _res['dodai'], _res['dosa'], _res['dosa2'], _res['obi'], _res['noki']
         band, heads, sills, ukezai, studs = _res['band'], _res['heads'], _res['sills'], _res['ukezai'], _res['studs']
+        tsuke = _res['tsuke']
         log = VERSION + '\n' + '\n'.join(_log)
     except Exception as ex:
         import traceback
