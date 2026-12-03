@@ -780,17 +780,20 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     def member(name, where, z0, z1, zfn=None):
         """壁の層に沿う横の材：where(s) の所で、開口に当たらない所。部材とは欠き込む。返す：立体の列。
         zfn(s)→(z0, z1) を渡すと高さは壁に沿って変わる（屋根の面に沿う軒桁）。開口の判定は z0・z1 で"""
-        def in_open(s_):
-            return any(a - 1 <= s_ <= b + 1 and o0 < z1 - 0.5 and o1 > z0 + 0.5 for a, b, o0, o1, nm in opens)
+        def in_open(s_, za=None, zb=None):
+            # 高さはその所の材の高さで（12-04：胴差の高さをスパンで変えたら、上端3170の大戸で胴差が切れた）
+            za = z0 if za is None else za
+            zb = z1 if zb is None else zb
+            return any(a - 1 <= s_ <= b + 1 and o0 < zb - 0.5 and o1 > za + 0.5 for a, b, o0, o1, nm in opens)
         out, n_op = [], 0
         ok = []
         cpm = P.get('colPlane', 0) > 0.5
         for i in range(n_s):
             w_ = where(S[i])
-            op_ = in_open(S[i])
+            za_, zb_ = zfn(S[i]) if zfn else (z0, z1)
+            op_ = in_open(S[i], za_, zb_)
             if w_ and op_:
                 n_op += 1
-            za_, zb_ = zfn(S[i]) if zfn else (z0, z1)
             # 柱の面で組むと、柱（と梁）が層を通る：そこで切って、柱と柱のあいだの材にする（12-02）
             bl_ = cpm and W.off(S[i]) < -1.0 and KB['overlaps'](blk[i], za_, zb_)
             ok.append(w_ and not op_ and not bl_)
