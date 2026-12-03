@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'laser_moya 2026-12-03 17:00'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'laser_moya 2026-12-04 00:30'     # 版（直すたびに、そのときの時刻に）
 """
 母屋をメープル1 mmの帯で切る（ユーザー 12-03：1×3のヒノキ角材が無い）。
 母屋は60×150 → 1.2×3。メープルの厚さ1.0で代える（0.2薄い）。模型で付けるのはスパン14〜17だけ（11-27、層の重ね方）。
@@ -91,7 +91,92 @@ def sheet(W=225.0, Hs=95.0, margin=1.5, gap=0.6):
     return rows, len(lanes), nmax
 
 
+# ---------------------------------------------------------------- 弓形の母屋（12-04）
+# スパン15の母屋は平面で直線、立面で上に緩く凸（../kettei.md 11-29）。11の帯はまっすぐに切ったので、
+# 上へ0.3 mm以上ふくらむ物を、上下の辺を弓形にした帯で切り直す（ユーザー 12-04）。スパン14の西の2本も同じくふくらむので入れる。
+# 形：Rhino の母屋を横から見た上の輪郭（両端と折れ目）を、なめらかにつないだ曲線（PCHIP）。下の辺は上の辺を3下げた物。両端は垂直。
+def bowed(min_bulge=0.3):
+    d = json.load(open(os.path.join(HERE, 'data', 'purlins.json')))
+    R = [np.array(r) for r in d['rays']]
+    def side(p, r):
+        a, b = r
+        v = b - a; w = p - a
+        return v[0] * w[1] - v[1] * w[0]
+    per = {}
+    for pp in d['purlins']:
+        a = np.array(pp['a']); b = np.array(pp['b']); m = (a[:2] + b[:2]) / 2
+        sg = [np.sign(side(m, r)) for r in R]
+        span = [8 + j for j in range(10) if sg[j] != sg[j + 1]][0]
+        if span not in SPANS:
+            continue
+        V = np.array(pp['v']); u = (b - a)[:2] / np.linalg.norm((b - a)[:2]); nrm = np.array([-u[1], u[0]])
+        t = (V[:, :2] - a[:2]) @ u; w = (V[:, :2] - a[:2]) @ nrm
+        hi = V[:, 2] > (V[:, 2].min() + V[:, 2].max()) / 2          # 上の面の点
+        Lr = float(np.linalg.norm((b - a)[:2]))
+        polys = []
+        for m_ in (hi & (w > w[hi].mean()), hi & (w <= w[hi].mean())):   # 上の面の2本の辺
+            q = np.array(sorted(zip(np.clip(t[m_], 0, Lr), V[m_, 2])))
+            polys.append(q)
+        # 横から見た上の輪郭＝2本の辺の高い方（屋根は横にも傾き、Rhino の母屋は片方の辺だけ折れている）
+        ts = np.unique(np.r_[polys[0][:, 0], polys[1][:, 0], 0.0, Lr])
+        zs = np.max([np.interp(ts, p_[:, 0], p_[:, 1]) for p_ in polys], axis=0)
+        top = np.c_[ts, zs]
+        per.setdefault(span, []).append((m[0], top))
+    out = []
+    for span, ps in per.items():
+        ps.sort(key=lambda q: -q[0])          # 東から西へ（11と同じ番号）
+        for i, (_, top) in enumerate(ps):
+            x = (top[:, 0] - top[0, 0]) * S; z = (top[:, 1] - top[0, 1]) * S
+            L = x[-1]
+            chord = z[0] + (z[-1] - z[0]) * x / L
+            if (z - chord).max() < min_bulge:
+                continue
+            from scipy.interpolate import PchipInterpolator      # 折れ目をなめらかに（行き過ぎない）
+            keep = np.r_[True, np.diff(x) > 0.05]
+            xs = np.linspace(0, L, 80)
+            zt = PchipInterpolator(x[keep], z[keep])(xs)
+            out.append((f'{span}-{i + 1}', L, float((z - chord).max()), np.c_[xs, zt]))
+    return out
+
+
+def bowed_sheet():
+    from shapely.geometry import Polygon
+    items = bowed()
+    gap, m = 0.8, lk.MARGIN_SHEET
+    geo = []
+    for lab, L, bul, top in items:
+        pts = list(map(tuple, top)) + [tuple(p) for p in (top - [0, H])[::-1]]
+        g = Polygon(pts)
+        x0, y0, _, _ = g.bounds
+        from shapely import affinity
+        geo.append((lab, affinity.translate(g, -x0, -y0), bul))
+    cols = 2
+    colw = max(g.bounds[2] for _, g, _ in geo) + gap
+    rowh = max(g.bounds[3] for _, g, _ in geo) + gap
+    rows = (len(geo) + cols - 1) // cols
+    W = round(2 * m + cols * colw - gap + 0.5); Hs = round(2 * m + rows * rowh - gap + 0.5)
+    s = lk.Sheet('17_母屋_弓形_スパン15ほか_メープル1', W, Hs,
+                 VERSION + f'。メープル1 mmの残り（{W}×{Hs}以上）。上に凸の母屋{len(geo)}本（スパン15と、スパン14の西の2本）を弓形の帯に。'
+                 '11で切ったまっすぐな同じ番号の物と置き換える。番号は部品の中（スパン-東からの順、11と同じ）。番号を読む向きで、上の辺が屋根の側、左の端が東（いちばん高い所は東から約1/3）', 'maple1')
+    s.add(box(0, 0, W, Hs), 'ref')
+    from shapely import affinity
+    for i, (lab, g, bul) in enumerate(geo):
+        gg = affinity.translate(g, m + (i % cols) * colw, Hs - m - (i // cols + 1) * rowh + gap)
+        s.add(lk.outline(gg), 'cut', tabs=True)
+        fl = lk.fit_label(lab, gg, hs=(2.0, 1.8, 1.6, 1.4), inset=0.4)
+        if fl is None:
+            print('番号が入らない', lab)
+        else:
+            s.add(unary_union(fl[0]), 'eng')
+    s.save()
+    return [(lab, round(g.bounds[2], 2), round(bul, 2)) for lab, g, bul in geo], W, Hs
+
+
 if __name__ == '__main__':
+    if '--bowed' in sys.argv:
+        r, W, Hs = bowed_sheet()
+        print(VERSION, '弓形', len(r), W, Hs, r)
+        sys.exit(0)
     rows, n, nmax = sheet()
     print(VERSION, '母屋', len(rows), '本、行', n, '／', nmax)
     with open(os.path.join(HERE, 'moya_nagasa.md'), 'w', encoding='utf-8') as f:
