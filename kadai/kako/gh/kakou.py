@@ -1631,6 +1631,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
     # 2階の床梁
     mid_heads = {j: [] for j in range(len(sup))}
     floor_g = []
+    sHead_ = None        # (側, 頭)：南東の角の柱の、片側だけの床梁の頭（案2）
     floor_gS = {}        # 南の外の床梁（k8、案2）の形。その側の柱の面の層の凹みに使う
     # 2階の床梁は内の柱から西の柱まで（東の柱と内の柱のあいだには作らない：東の柱の引張りを増やさず、
     # 東の帯の吹き抜けを残す、ユーザー 11-16）。内の柱が無い架構では柱から柱まで。
@@ -1692,6 +1693,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                 if BfS['heads']:
                     gh0 = BfS['heads'][0]
                     mid_heads[0].append(gh0)
+                    sHead_ = (keyS, gh0)
                     out['ptM'].append(F.P(gh0[0][0], gh0[0][1]))
             else:
                 BfS = beam_2d(P, (ztop, 0.0), sup[j0:], DlS, hoff=hoffF or None, extE=eS,
@@ -1751,11 +1753,14 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                 # 頭の上に細い切れ端が残った、11-11）
                 for k_, off_ in (('+', C / 2 - d), ('-', -C / 2)):
                     ok_ = [tuple(q) for q in list(plate_g[k_].exterior.coords)[:-1]]
-                    gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
-                    gf = trim_flares(gf, [(G, h)] + mid_heads[j], s, C, P['tipR'] * pl['De'])
+                    Cf, hf_ = Cc, [(G, h)] + mid_heads[j]
+                    if sHead_ is not None and j == 0 and k_ != sHead_[0]:
+                        # 床梁が片側（南）にしかない頭：反対の面の層には膨らみを作らない（12-03：凹みで隠れない膨らみの形が壊れた）
+                        hf_ = [(G, h)] + [mh for mh in mid_heads[j] if mh is not sHead_[1]]
+                        Cf = column_2d(s, C, P['FL'], z0 + m * s, hf_, G)
+                    gf = region_2d(Cf['prims'], [[('poly', ok_), Cf['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
+                    gf = trim_flares(gf, hf_, s, C, P['tipR'] * pl['De'])
                     gf = _open_touching(gf)
-                    if globals().get('DEBUG_WKT') and j == 0 and tag.startswith('k8'):
-                        open('/Users/kida/Developer/atelier/_k8col_%s.wkt' % ('p' if k_ == '+' else 'm'), 'w').write(gf.wkt)
                     if wclip is not None:
                         gf = gf.intersection(wclip)
                     out['cols'] += _slabs(F, gf, off_, d, tol, tag + '柱%d面%s' % (j, k_), log, Cc['holes'])
