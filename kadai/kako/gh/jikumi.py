@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 14:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 14:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -543,10 +543,6 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                                                               W.at(e_, d_).X, W.at(e_, d_).Y), *zfn_(e_))
                                for d_ in (3.0, eD - 3.0))
             wa, wb = _wend(a_, -1.0), _wend(b_, 1.0)
-            for e_, w_, sg_ in ((a_, wa, -1.0), (b_, wb, 1.0)):
-                if w_ and not (_free_nc(e_ + sg_ * 20.0) and any(hit(e_ + sg_ * d_, *zfn_(e_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0))):
-                    log.append('DBG 西の柱の角で切らない s%.0f z%.0f free=%s hit=%s dd=%.0f' % (e_, zfn_(e_)[0], _free_nc(e_ + sg_ * 20.0),
-                               [hit(e_ + sg_ * d_, *zfn_(e_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)], w_[2]))
             if wa and _free_nc(a_ - 20.0) and any(hit(a_ - d_, *zfn_(a_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)):
                 ea = wa[1]
             else:
@@ -573,9 +569,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             # 西の柱の角へは、層に沿わず端の向きへまっすぐ延ばす（層は柱の所で柱の面の向きに折れ、小口の近くがねじれていた、12-03）
             # 柱の角までは層に沿って延ばし（曲がりで端の向きへまっすぐ延ばすと、柱の所で外へ約30出た、12-03 k15の窓台）、
             # 角から先だけまっすぐ
-            x_ = KB['band_solid'](W, a_ - (wa[2] if wa else ea), b_ + (wb[2] if wb else eb), 0.0, eD,
+            # 角のちょうど上では層が柱の面の向きに折れるので、角の3 mm手前まで（12-03：斜めの柱で小口がねじれて外へ51出た）
+            x_ = KB['band_solid'](W, a_ - (max(0.0, wa[2] - 3.0) if wa else ea), b_ + (max(0.0, wb[2] - 3.0) if wb else eb), 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)),     # 延ばした所の高さは端の高さのまま
-                                  150.0 if wa else 0.0, 150.0 if wb else 0.0)
+                                  160.0 if wa else 0.0, 160.0 if wb else 0.0)
             if not x_:
                 continue
             pcs_ = list(x_.GetConnectedComponents() or []) or [x_]
