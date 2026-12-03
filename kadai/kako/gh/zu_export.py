@@ -112,13 +112,9 @@ def _hld(objs, vp, clip=None, tol=0.5):
 
 
 def _col_sections(z):
-    doc = _doc()
     out = []
     pl = G.Plane(G.Point3d(0, 0, z), G.Vector3d.ZAxis)
-    for o in doc.Objects:
-        L = doc.Layers[o.Attributes.LayerIndex]
-        if not o.Visible or not L.FullPath.endswith('架構::柱'):
-            continue
+    for tail, o in _objs(['架構::柱']):
         ok, cs, ps = G.Intersect.Intersection.BrepPlane(o.Geometry, pl, 0.05)
         for c in (cs or []):
             p_ = c.ToPolyline(0.1, 0.05, 0.0, 0.0)
@@ -270,3 +266,12 @@ def zu_faces(path=None, tol=2.0):
         json.dump(res, f, ensure_ascii=False, separators=(',', ':'))
     return 'faces：%d 個、面 %d、点 %d、%.0f 秒' % (len(out), sum(len(o['faces']) for o in out),
                                                sum(len(x[0]) for o in out for x in o['faces']), res['secs'])
+
+
+def zu_cols(zs=(300.0, 2000.0, 2800.0, 4000.0), path=None):
+    """柱を高さ z で切った切り口（伏図の柱）"""
+    res = dict(version=VERSION, cols={str(int(z)): _col_sections(z) for z in zs})
+    path = path or os.path.join(OUT, 'zu_cols.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(res, f, ensure_ascii=False, separators=(',', ':'))
+    return 'cols：' + '・'.join('%s:%d' % (k, len(v)) for k, v in res['cols'].items())
