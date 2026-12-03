@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'laser_moya 2026-12-03 16:50'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'laser_moya 2026-12-03 17:00'     # 版（直すたびに、そのときの時刻に）
 """
 母屋をメープル1 mmの帯で切る（ユーザー 12-03：1×3のヒノキ角材が無い）。
 母屋は60×150 → 1.2×3。メープルの厚さ1.0で代える（0.2薄い）。模型で付けるのはスパン14〜17だけ（11-27、層の重ね方）。
@@ -68,9 +68,13 @@ def sheet(W=225.0, Hs=95.0, margin=1.5, gap=0.6):
                  '厚さは1.0（決まりの1.2より0.2薄い）。縁は1.5しかないので、板はクリップかテープで押さえる。', 'maple1')
     s.add(box(0, 0, W, Hs), 'ref')
     rows = []
-    y = Hs - margin - H
+    # 板の真ん中に置く（ユーザー 12-03：上がぎりぎりで下が空いていた）
+    used_h = len(lanes) * H + (len(lanes) - 1) * gap
+    used_w = max(ln[0] for ln in lanes)
+    y = Hs - (Hs - used_h) / 2 - H
+    x0 = (W - used_w) / 2
     for ln in lanes:
-        x = margin
+        x = x0
         for lab, L in ln[1]:
             g = box(x, y, x + L, y + H)
             s.add(lk.outline(g), 'cut', tabs=True)
