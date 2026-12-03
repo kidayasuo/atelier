@@ -543,6 +543,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                                                               W.at(e_, d_).X, W.at(e_, d_).Y), *zfn_(e_))
                                for d_ in (3.0, eD - 3.0))
             wa, wb = _wend(a_, -1.0), _wend(b_, 1.0)
+            for e_, w_, sg_ in ((a_, wa, -1.0), (b_, wb, 1.0)):
+                if w_ and not (_free_nc(e_ + sg_ * 20.0) and any(hit(e_ + sg_ * d_, *zfn_(e_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0))):
+                    log.append('DBG 西の柱の角で切らない s%.0f z%.0f free=%s hit=%s dd=%.0f' % (e_, zfn_(e_)[0], _free_nc(e_ + sg_ * 20.0),
+                               [hit(e_ + sg_ * d_, *zfn_(e_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)], w_[2]))
             if wa and _free_nc(a_ - 20.0) and any(hit(a_ - d_, *zfn_(a_)) for d_ in (30.0, 100.0, 200.0, 300.0, 450.0, 600.0)):
                 ea = wa[1]
             else:
