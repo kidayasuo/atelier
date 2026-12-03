@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-04 04:15'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-04 08:40'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -114,7 +114,7 @@ def sheet1():
     pl = Plan(sh, 118, 218, OX, OY)
     plan_frame(pl)
     lw = lambda lay: LW_MAIN if lay in ('基礎::地中梁', '基礎::立ち上がり') else LW_SUB
-    top_view(pl, F, {'基礎::立ち上がり', '基礎::地中梁', '基礎::柱の台', '基礎::大引受け'}, lw, nofill={'基礎::立ち上がり'})
+    hld_plan(pl, 'found')
     put_cols(pl, cols(300.0))
     for o in objs('基礎::地中梁'):
         label_obj(pl, o, 'FG1', at=frame_mid(round(o['k']), 4200.0), rot=frame_ang(round(o['k'])))
@@ -136,8 +136,7 @@ def sheet1():
     plan_frame(pl2)
     outline_found(pl2)
     lw2 = lambda lay: LW_MAIN if lay in ('架構::2階の床梁', '架構::桁とキー') else LW_SUB
-    top_view(pl2, F, {'架構::2階の床梁', '2階の床::小梁と縁の材'}, lw2)
-    dashed_outline(pl2, F, {'架構::桁とキー'}, zclip=(2000, 3200))
+    hld_plan(pl2, 'floor2', hidden={'架構::桁とキー'})
     put_cols(pl2, cols(2000.0))
     label_pairs(pl2, '架構::2階の床梁', lambda k: '2G2' if k == 18 else '2G1', frac=0.55)
     for k in (8, 9, 10, 11):
@@ -202,7 +201,7 @@ def sheet2():
     outline_found(pl)
     put_cols(pl, cols(4000.0))
     lw = lambda lay: LW_MAIN if lay in ('架構::梁', '架構::桁とキー') else LW_SUB
-    top_view(pl, F, {'架構::梁', '架構::桁とキー', '屋根::母屋', '屋根::縁の材'}, lw)
+    hld_plan(pl, 'roof')
     label_pairs(pl, '架構::梁', 'RG1', frac=0.62, size=2.6)
     for k in (9, 12, 15):
         x, y = frame_mid(k + 0.5, 6500.0)
@@ -221,7 +220,7 @@ def sheet2():
                       'RB1：壁ぎわと棟の側（排気のスリットの西の縁）の縁の材。母屋の端を受け、梁の側面に留める',
                       '屋根の構造用合板 t24 を母屋・梁の上に4周釘打ち（水平構面）。■ は柱 C1（FL+4000 で切る）'])
     member_list(sh, 232, 392, part='high')
-    axon(sh, 405, 165, 0.0105)
+    hld_axon(sh, 405, 165, 0.0105) if os.path.exists(os.path.join(DATA, 'zu_axon.json')) else axon(sh, 405, 165, 0.0105)
     sh.ax.text(232, 300, '構造アクソメ（南西から見る）', fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
     sh.ax.plot([232, 232 + 4.2 * 15], [298.8, 298.8], color='k', lw=0.35 * PT)
     sh.ax.text(232, 294, '柱・梁・桁・母屋・2階の床・壁の枠（土台・胴差）・基礎。外壁の合板・仕上げは省く。'
@@ -362,8 +361,8 @@ def section(sh, k, px, py, depth=1700.0, s=100.0, title=None):
 
 def sheet3():
     sh = Sheet('構造断面図・構造システムの概要', 3)
-    section(sh, 14, 205, 245, title='構造断面図（K14、北を見る）')
-    section(sh, 10, 205, 85, title='構造断面図（K10、北を見る）')
+    hld_section(sh, 'sect14', 14, 205, 245, title='構造断面図（K14、北を見る）')
+    hld_section(sh, 'sect10', 10, 205, 85, title='構造断面図（K10、北を見る）')
     text_block(sh, 300, 392, w=272)
     sh.save('S-03_構造断面図_概要')
 
@@ -391,6 +390,111 @@ def text_block(sh, x, y, size=2.5, w=330):
             ax.text(x + (ind if j else 0), y, part, fontsize=size * PT, ha='left', va='top')
             y -= size * 1.6
     return y
+
+
+# ================================================================ Rhino の隠れ線（zu_export の HiddenLineDrawing）で描く
+TGT = np.array([-17000.0, -29000.0, 3000.0])
+MAIN = {'架構::柱', '架構::梁', '架構::2階の床梁', '架構::桁とキー', '基礎::地中梁', '基礎::立ち上がり'}
+JP = {'架構::柱': '柱', '架構::梁': '屋根の梁', '架構::2階の床梁': '2階の床梁', '架構::桁とキー': '桁とキー',
+      '屋根::母屋': '母屋', '屋根::縁の材': '縁の材', '2階の床::小梁と縁の材': '2階の小梁', '基礎::地中梁': '地中梁',
+      '基礎::柱の台': '柱の台', '基礎::立ち上がり': '立ち上がり', '基礎::大引受け': '大引受け', '基礎::底板': '底板'}
+
+
+def _lc(ax, segs, lw, gid, ls='-', z=3):
+    if not segs:
+        return
+    lc = LineCollection(segs, colors='k', linewidths=lw * PT, linestyles=ls, zorder=z, capstyle='butt')
+    lc.set_gid(gid)
+    ax.add_collection(lc)
+
+
+def hld_plan(pl, name, hidden=()):
+    """伏図の線：見える線は部材の種類ごとの太さ、hidden の層の隠れ線は破線"""
+    D = load(name)
+    objs_ = D['objs']
+    groups = {}
+    for ln in D['lines']:
+        idx, sec, pts = ln[0], ln[1], ln[2]
+        vis = ln[3] if len(ln) > 3 else 1
+        lay = objs_[idx]['layer'] if 0 <= idx < len(objs_) else ''
+        if not vis and lay not in hidden:
+            continue
+        key = (lay, vis)
+        groups.setdefault(key, []).append([pl.P(x + TGT[0], y + TGT[1]) for x, y in pts])
+    for (lay, vis), segs in groups.items():
+        lw = (LW_MAIN if lay in MAIN else LW_SUB) if vis else LW_THIN
+        _lc(pl.ax, segs, lw, '%s%s' % (JP.get(lay, lay), '' if vis else '（隠れ線）'),
+            ls='-' if vis else (0, (2.5, 1.2)), z=3 if vis else 4)
+
+
+def hld_axon(sh, cx, cy, sc):
+    D = load('axon')
+    objs_ = D['objs']
+    allp = np.array([p for ln in D['lines'] for p in ln[2]], float)
+    mid = (allp.min(0) + allp.max(0)) / 2.0
+    groups = {}
+    for ln in D['lines']:
+        idx = ln[0]
+        lay = objs_[idx]['layer'] if 0 <= idx < len(objs_) else ''
+        P = (np.array(ln[2], float) - mid) * sc + np.array([cx, cy])
+        groups.setdefault(lay, []).append(P)
+    for lay, segs in groups.items():
+        _lc(sh.ax, segs, 0.25 if lay in MAIN else 0.13, 'アクソメ_' + JP.get(lay, lay.split('::')[-1]))
+
+
+def hld_section(sh, name, k, px, py, title=None, s=100.0):
+    """断面（Rhino の切断面の隠れ線）。切り口は Rhino で切った輪を塗る（木は黒、コンクリートは灰）"""
+    D = load(name)
+    camx = np.array(D['axes'][0], float)
+    r0 = RW + 1050.0
+    th = theta(k)
+    PE = np.array([CX + r0 * math.cos(th), CY + r0 * math.sin(th), 0.0])
+    xE = (PE - TGT) @ camx
+    def M(x, y):
+        return (px + (x - xE) / s, py + (y + TGT[2]) / s)
+    def MW(P):
+        P = np.array(P, float)
+        return M((P - TGT) @ camx, P[2] - TGT[2])
+    ax = sh.ax
+    segs = [[M(x, y) for x, y in ln[2]] for ln in D['lines']]
+    _lc(ax, segs, 0.13, '断面_見えがかり')
+    objs_ = D['objs']
+    for idx, pts in D.get('cuts', []):
+        lay = objs_[idx]['layer']
+        q = [MW(p) for p in pts]
+        if len(q) < 3:
+            continue
+        pt = MPoly(q, closed=True, fc='#000000' if lay in WOOD else '#b4b4b4', ec='k', lw=0.25 * PT, zorder=6)
+        pt.set_gid('切り口')
+        ax.add_patch(pt)
+    # 高さの線
+    xa, xb = px - 178, px + 24
+    for z, nm in ((-300, 'GL'), (0, '1FL ±0')) + (((3260, '2FL +3,260'),) if k <= 12 else ()):
+        yy = py + z / s
+        ax.plot([xa, xb], [yy, yy], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=2)
+        ax.text(xb + 2, yy, nm, fontsize=2.2 * PT, va='center', ha='left')
+    if title:
+        ax.text(xa, py + 95, title, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
+        ax.text(xa + 4.2 * len(title) + 3, py + 95, '1/100', fontsize=3.0 * PT, ha='left', va='bottom')
+        ax.plot([xa, xa + 4.2 * len(title) + 16], [py + 93.8, py + 93.8], color='k', lw=0.35 * PT)
+    # 柱の通りと寸法
+    C = cols(300.0)
+    rs = sorted(math.hypot(g.centroid.x - CX, g.centroid.y - CY) for g in C if abs(k_of(g.centroid.x, g.centroid.y) - k) < 0.12)
+    yb = py - 300 / s - 13
+    xs = []
+    for i, rr in enumerate(rs):
+        x_ = MW([CX + rr * math.cos(th), CY + rr * math.sin(th), 0.0])[0]
+        xs.append(x_)
+        ax.plot([x_, x_], [yb + 2, py + 88], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=1)
+        nm = 'E' if i == 0 else ('W' if i == len(rs) - 1 else 'I')
+        ax.add_patch(Circle((x_, yb - 2.5), 3.2, fill=False, lw=0.25 * PT))
+        ax.text(x_, yb - 2.5, nm, fontsize=2.4 * PT, ha='center', va='center')
+    for i in range(len(rs) - 1):
+        a_, b_ = xs[i], xs[i + 1]
+        ax.plot([a_, b_], [yb + 4, yb + 4], color='k', lw=0.13 * PT)
+        ax.text((a_ + b_) / 2, yb + 4.6, '{:,}'.format(int(round(rs[i + 1] - rs[i], -1))), fontsize=2.0 * PT, ha='center', va='bottom')
+        for x_ in (a_, b_):
+            ax.plot([x_ - 0.8, x_ + 0.8], [yb + 3.2, yb + 4.8], color='k', lw=0.25 * PT)
 
 
 if __name__ == '__main__':
