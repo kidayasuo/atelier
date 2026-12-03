@@ -1077,11 +1077,12 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if not cs_:
             return None
         L_, R_ = cs_
+        rL = rR = False
         for ra_, rb_ in rounds_:
             if rb_ <= a + 1.0 and rb_ > L_:
-                L_ = rb_
+                L_, rL = rb_, True
             if ra_ >= b - 1.0 and ra_ < R_:
-                R_ = ra_
+                R_, rR = ra_, True
         for a2, b2, p0, p1, nm2 in opens:
             if (a2, b2) == (a, b) or not (p0 < z1 and p1 > z0):
                 continue
@@ -1093,6 +1094,10 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         if R_ - L_ > 8000.0:
             return None
         L0_, R0_ = jamb_span(a, b)
+        if rL:
+            L_ = L0_            # 丸みの手前は、開口の脇の縦材で止める（丸みの始まりには支えが無い）
+        if rR:
+            R_ = R0_
         return min(L_, L0_), max(R_, R0_)
 
     # 6c. 開口のまぐさと窓台。幅1.2 mを超える開口と東の倉庫の扉は、柱から柱へ渡す（11-30の決まり、ユーザー 12-02：案A）
