@@ -195,12 +195,22 @@ def dashed_outline(pl, D, layers, lw=0.18, zclip=None):
             continue
         if zclip and not (zclip[0] <= o['c'][2] <= zclip[1]):
             continue
-        ps = [SPoly([(p[0], p[1]) for p in pts]).buffer(0) for pts, n, f in o['faces'] if n[2] > 0.05 and len(pts) >= 3]
+        ps = [SPoly([(p[0], p[1]) for p in fc_[0]]).buffer(0) for fc_ in o['faces'] if fc_[1][2] > 0.05 and len(fc_[0]) >= 3]
         u = unary_union([p for p in ps if not p.is_empty])
         for g in (u.geoms if hasattr(u, 'geoms') else [u]):
             if g.is_empty or not hasattr(g, 'exterior'):
                 continue
             pl.line(list(g.exterior.coords), lw=lw, ls=(0, (2.5, 1.2)), z=8)
+
+
+def _patch(rings, fc, lw, z):
+    from matplotlib.path import Path
+    from matplotlib.patches import PathPatch
+    verts, codes = [], []
+    for r in rings:
+        verts += list(r) + [r[0]]
+        codes += [Path.MOVETO] + [Path.LINETO] * (len(r) - 1) + [Path.CLOSEPOLY]
+    return PathPatch(Path(verts, codes), fc=fc, ec='k', lw=lw * PT, zorder=z, joinstyle='miter')
 
 
 def top_view(pl, D, layers, lw_of, zclip=None, fill='white', nofill=()):
@@ -212,17 +222,17 @@ def top_view(pl, D, layers, lw_of, zclip=None, fill='white', nofill=()):
         if zclip and not (zclip[0] <= o['c'][2] <= zclip[1]):
             continue
         lw = lw_of(o['layer'])
-        for pts, n, flat in o['faces']:
+        for fc_ in o['faces']:
+            pts, n = fc_[0], fc_[1]
+            holes = fc_[3] if len(fc_) > 3 else []
             if n[2] < 0.05:
                 continue
             P = np.array(pts, float)
-            items.append((P[:, 2].mean(), [pl.P(x, y) for x, y, z in pts], lw, 'none' if o['layer'] in nofill else fill))
+            rings = [[pl.P(x, y) for x, y, z in pts]] + [[pl.P(x, y) for x, y, z in h] for h in holes]
+            items.append((P[:, 2].mean(), rings, lw, 'none' if o['layer'] in nofill else fill))
     items.sort(key=lambda t: t[0])
-    if not items:
-        return
-    pc = PolyCollection([t[1] for t in items], facecolors=[t[3] for t in items], edgecolors='k',
-                        linewidths=[t[2] * PT for t in items], zorder=2, joinstyle='miter')
-    pl.ax.add_collection(pc)
+    for i, (z_, rings, lw, fc) in enumerate(items):
+        pl.ax.add_patch(_patch(rings, fc, lw, 2 + i * 1e-5))
 
 
 def put_cols(pl, polys, label=None, size=2.0):
@@ -234,9 +244,9 @@ def put_cols(pl, polys, label=None, size=2.0):
 
 def obj_axis(o):
     """部材の平面の向き（上を向いた面の点の主軸、度）と長さ"""
-    P = np.array([p for pts, n, f in o['faces'] if n[2] > 0.05 for p in pts], float)
+    P = np.array([p for fc_ in o['faces'] if fc_[1][2] > 0.05 for p in fc_[0]], float)
     if len(P) < 3:
-        P = np.array([p for pts, n, f in o['faces'] for p in pts], float)
+        P = np.array([p for fc_ in o['faces'] for p in fc_[0]], float)
     xy = P[:, :2] - P[:, :2].mean(0)
     w, v = np.linalg.eigh(np.cov(xy.T))
     ax_ = v[:, 1]

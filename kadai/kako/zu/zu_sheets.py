@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-04 03:20'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-04 04:15'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -43,7 +43,7 @@ def label_pairs(pl, layer, s, cond=None, frac=0.5, size=2.6):
     for o in objs(layer, cond):
         by_k.setdefault(round(o['k']), []).append(o)
     for k, os_ in sorted(by_k.items()):
-        pts = [p for o in os_ for pts, n, f in o['faces'] if n[2] > 0.05 for p in pts]
+        pts = [p for o in os_ for fc_ in o['faces'] for pts, n in [(fc_[0], fc_[1])] if n[2] > 0.05 for p in pts]
         if not pts:
             continue
         th = theta(k)
@@ -56,7 +56,8 @@ def label_pairs(pl, layer, s, cond=None, frac=0.5, size=2.6):
 def outline_wall(pl, z=None):
     """外壁の線（壁の内の面）：土台の外形を細線で（伏図の目安）"""
     for o in objs('外壁::土台'):
-        for pts, n, f in o['faces']:
+        for fc_ in o['faces']:
+            pts, n = fc_[0], fc_[1]
             if n[2] > 0.5:
                 pl.line([(p[0], p[1]) for p in pts] + [(pts[0][0], pts[0][1])], lw=LW_THIN, ls=(0, (3, 1.5)), z=1)
 
@@ -64,7 +65,8 @@ def outline_wall(pl, z=None):
 def outline_found(pl):
     """建物の外形の目安：外周の立ち上がりの輪を細い線で"""
     for o in objs('基礎::立ち上がり'):
-        for pts, n, f in o['faces']:
+        for fc_ in o['faces']:
+            pts, n = fc_[0], fc_[1]
             if n[2] > 0.5:
                 pl.line([(p[0], p[1]) for p in pts] + [(pts[0][0], pts[0][1])], lw=LW_THIN, z=1)
 
@@ -119,8 +121,8 @@ def sheet1():
     for o in objs('基礎::柱の台'):
         x, y = frame_mid(round(o['k']), 1550.0)
         pl.text(x, y, 'F1', size=2.0, rot=frame_ang(round(o['k'])))
-    xw, yw = frame_mid(12.5, 14200.0)
-    pl.text(xw, yw, 'FW1', size=2.3)
+    xw, yw = frame_mid(12.5, 12880.0)
+    pl.text(xw, yw, 'FW1', size=2.3, rot=frame_ang(12.5) + 90 if frame_ang(12.5) < 0 else frame_ang(12.5) - 90)
     xs, ys = frame_mid(12.5, 8000.0)
     pl.text(xs, ys, 'FS1（ベタ基礎の底板 t200）', size=2.2, rot=frame_ang(12.5))
     pl.title(25, 395, '基礎伏図')
@@ -192,6 +194,207 @@ def member_list(sh, x, y, part=None, size=2.2):
     return y
 
 
+# ================================================================ S-02
+def sheet2():
+    sh = Sheet('構造伏図（2）屋根・構造アクソメ', 2)
+    pl = Plan(sh, 118, 218, OX, OY)
+    plan_frame(pl)
+    outline_found(pl)
+    put_cols(pl, cols(4000.0))
+    lw = lambda lay: LW_MAIN if lay in ('架構::梁', '架構::桁とキー') else LW_SUB
+    top_view(pl, F, {'架構::梁', '架構::桁とキー', '屋根::母屋', '屋根::縁の材'}, lw)
+    label_pairs(pl, '架構::梁', 'RG1', frac=0.62, size=2.6)
+    for k in (9, 12, 15):
+        x, y = frame_mid(k + 0.5, 6500.0)
+        a = frame_ang(k + 0.5)
+        pl.text(x, y, 'M1', size=2.2, rot=a)
+    for k in (10, 13):
+        x, y = frame_mid(k + 0.5, 1350.0)
+        a = frame_ang(k + 0.5)
+        pl.text(x, y, 'RB1', size=2.0, rot=a + 90 if a < 0 else a - 90)
+    x, y = frame_mid(16.5, 120.0)
+    pl.text(x, y, 'RK1', size=2.2, rot=frame_ang(16.5) + 90 if frame_ang(16.5) < 0 else frame_ang(16.5) - 90)
+    pl.title(25, 395, '屋根伏図')
+    pl.notes(25, 52, ['屋根は片流れ（東の梁の上端 FL+8050 → 西の軒 FL+4650 前後、架構ごとに勾配が異なる）',
+                      'RG1：対の屋根の梁（架構の線の両側に1本ずつ）。柱を両脇から挟み、頭の膨らみをキーで留める',
+                      '特記なき母屋は M1（杉 60×150、水平の間隔455）。上面は梁の上端とツラ、梁の側面に金物で留める',
+                      'RB1：壁ぎわと棟の側（排気のスリットの西の縁）の縁の材。母屋の端を受け、梁の側面に留める',
+                      '屋根の構造用合板 t24 を母屋・梁の上に4周釘打ち（水平構面）。■ は柱 C1（FL+4000 で切る）'])
+    member_list(sh, 232, 392, part='high')
+    axon(sh, 405, 165, 0.0105)
+    sh.ax.text(232, 300, '構造アクソメ（南西から見る）', fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
+    sh.ax.plot([232, 232 + 4.2 * 15], [298.8, 298.8], color='k', lw=0.35 * PT)
+    sh.ax.text(232, 294, '柱・梁・桁・母屋・2階の床・壁の枠（土台・胴差）・基礎。外壁の合板・仕上げは省く。'
+               '柱の足元は基礎の柱の台・外周の立ち上がりに金物で留める（支点）', fontsize=2.2 * PT, ha='left', va='top')
+    pl.north(215, 380)
+    sh.save('S-02_屋根伏図_構造アクソメ')
+
+
+AXON_SKIP = {'外壁::間柱と縦材', '屋根::屋根の構造用合板', '2階の床::構造用合板', '基礎::底板', '外壁::まぐさ',
+             '外壁::窓台', '外壁::低い窓の帯の横材', '外壁::付け柱'}
+
+
+def axon(sh, cx, cy, sc, d=(-1.0, 1.0, -0.82)):
+    """アクソメ（平行投影、裏を向いた面は描かない、遠い面から順に白で塗る）。sc：紙の mm／実物の mm"""
+    d = np.array(d, float)
+    d /= np.linalg.norm(d)
+    r = np.cross(d, [0, 0, 1.0])
+    r /= np.linalg.norm(r)
+    u = np.cross(r, d)
+    items = []
+    for o in F['objs']:
+        if o['layer'] in AXON_SKIP:
+            continue
+        lw = 0.25 if o['layer'] in ('架構::柱', '架構::梁', '架構::2階の床梁', '架構::桁とキー') else 0.13
+        for fc_ in o['faces']:
+            P = np.array(fc_[0], float)
+            if np.dot(fc_[1], d) > 0.05:
+                continue
+            items.append(((P @ d).mean(), np.c_[P @ r, P @ u], lw))
+    allp = np.vstack([t[1] for t in items])
+    mid = (allp.min(0) + allp.max(0)) / 2.0
+    items.sort(key=lambda t: -t[0])
+    polys = [(t[1] - mid) * sc + np.array([cx, cy]) for t in items]
+    pc = PolyCollection(polys, facecolors='white', edgecolors='k', linewidths=[t[2] * PT for t in items], zorder=3)
+    sh.ax.add_collection(pc)
+
+
+# ================================================================ S-03 断面
+WOOD = {'架構::柱', '架構::梁', '架構::桁とキー', '架構::2階の床梁', '屋根::母屋', '屋根::縁の材', '2階の床::小梁と縁の材',
+        '外壁::土台', '外壁::胴差', '外壁::2本目の胴差', '外壁::東の帯のまぐさ', '外壁::東の軒桁', '外壁::まぐさ',
+        '外壁::窓台', '外壁::低い窓の帯の横材', '外壁::付け柱', '外壁::間柱と縦材', '屋根::屋根の構造用合板', '2階の床::構造用合板'}
+CONC = {'基礎::地中梁', '基礎::柱の台', '基礎::立ち上がり', '基礎::大引受け', '基礎::底板'}
+
+
+def section(sh, k, px, py, depth=1700.0, s=100.0, title=None):
+    """"""
+    """架構の線 k で切って北を見る断面（1/100）。紙：x＝(東の柱の通りからの西への距離)を左へ、y＝z"""
+    th = theta(k)
+    dk = np.array([math.cos(th), math.sin(th), 0.0])          # 架構の線の向き（西へ＝r が増える）
+    nrm = np.array([-math.sin(th), math.cos(th), 0.0])
+    # 北（k が増える側）を見る
+    q = np.array([CX + (RW + 5000) * math.cos(theta(k + 0.5)), CY + (RW + 5000) * math.sin(theta(k + 0.5)), 0])
+    o = np.array([CX, CY, 0.0])
+    if np.dot(q - o, nrm) < 0:
+        nrm = -nrm
+    r0 = RW + 1050.0
+    def X(P):
+        rr = (P - o) @ dk
+        return px - (rr - r0) / s
+    def Y(P):
+        return py + P[..., 2] / s
+    ax = sh.ax
+    beyond, cuts = [], {}
+    for ob in F['objs']:
+        if ob['layer'] not in WOOD and ob['layer'] not in CONC:
+            continue
+        b = ob['bb']
+        for fc_ in ob['faces']:
+            P = np.array(fc_[0], float)
+            dd = (P - o) @ nrm
+            if dd.max() < -1.0 or dd.min() > depth:
+                continue
+            # 切り口：面の辺が平面をまたぐ所
+            if dd.min() < 0 < dd.max():
+                pts = []
+                n_ = len(P)
+                for i in range(n_):
+                    a, c = P[i], P[(i + 1) % n_]
+                    da, dc = dd[i], dd[(i + 1) % n_]
+                    if (da < 0) != (dc < 0):
+                        t = da / (da - dc)
+                        pts.append(a + (c - a) * t)
+                for i in range(0, len(pts) - 1, 2):
+                    cuts.setdefault(id(ob), (ob, []))[1].append((pts[i], pts[i + 1]))
+            if np.dot(fc_[1], nrm) > 0.05:
+                continue
+            keep = P[dd >= -0.5]
+            if len(keep) < 2:
+                continue
+            Q = np.c_[X(P), Y(P)]
+            # 平面の手前の点は平面へ寄せる（簡単に）
+            if dd.min() < 0:
+                Pc = P.copy()
+                for i in range(len(P)):
+                    if dd[i] < 0:
+                        Pc[i] = P[i] - nrm * dd[i]
+                Q = np.c_[X(Pc), Y(Pc)]
+            lw = 0.13
+            beyond.append((dd.mean(), Q, lw, '#ffffff'))
+    beyond.sort(key=lambda t: -t[0])
+    pc = PolyCollection([t[1] for t in beyond], facecolors=[t[3] for t in beyond], edgecolors='k',
+                        linewidths=[t[2] * PT for t in beyond], zorder=3)
+    ax.add_collection(pc)
+    from shapely.ops import polygonize
+    for key, (ob, segs) in cuts.items():
+        lines = [LineString([(X(a), Y(a)), (X(c), Y(c))]) for a, c in segs]
+        polys = list(polygonize(unary_union(lines)))
+        fc = '#000000' if ob['layer'] in WOOD else '#b0b0b0'
+        for g in polys:
+            ax.add_patch(MPoly(list(g.exterior.coords), closed=True, fc=fc, ec='k', lw=0.3 * PT, zorder=6))
+    # 高さの線（GL・1FL・2FL）
+    xa, xb = px - 175, px + 22
+    for z, nm in ((-300, 'GL'), (0, '1FL ±0')) + (((3260, '2FL +3,260'),) if k <= 12 else ()):
+        yy = py + z / s
+        ax.plot([xa, xb], [yy, yy], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=2)
+        ax.text(xb + 2, yy, nm, fontsize=2.2 * PT, va='center', ha='left')
+    if title:
+        ax.text(xa, py + 92, title, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
+        ax.text(xa + 4.2 * len(title) + 3, py + 92, '1/100', fontsize=3.0 * PT, ha='left', va='bottom')
+        ax.plot([xa, xa + 4.2 * len(title) + 16], [py + 90.8, py + 90.8], color='k', lw=0.35 * PT)
+    # 柱の通りと寸法（柱の芯）
+    C = cols(300.0)
+    rs = sorted(math.hypot(g.centroid.x - CX, g.centroid.y - CY) for g in C if abs(k_of(g.centroid.x, g.centroid.y) - k) < 0.12)
+    yb = py - 300 / s - 13
+    for i, rr in enumerate(rs):
+        x_ = px - (rr - r0) / s
+        ax.plot([x_, x_], [yb + 2, py + 85], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=1)
+        nm = 'E' if i == 0 else ('W' if i == len(rs) - 1 else 'I')
+        ax.add_patch(Circle((x_, yb - 2.5), 3.2, fill=False, lw=0.25 * PT))
+        ax.text(x_, yb - 2.5, nm, fontsize=2.4 * PT, ha='center', va='center')
+    for i in range(len(rs) - 1):
+        xa_, xb_ = px - (rs[i] - r0) / s, px - (rs[i + 1] - r0) / s
+        ax.plot([xa_, xb_], [yb + 4, yb + 4], color='k', lw=0.13 * PT)
+        ax.text((xa_ + xb_) / 2, yb + 4.6, '{:,}'.format(int(round(rs[i + 1] - rs[i], -1))), fontsize=2.0 * PT, ha='center', va='bottom')
+        for x_ in (xa_, xb_):
+            ax.plot([x_ - 0.8, x_ + 0.8], [yb + 3.2, yb + 4.8], color='k', lw=0.25 * PT)
+
+
+def sheet3():
+    sh = Sheet('構造断面図・構造システムの概要', 3)
+    section(sh, 14, 205, 245, title='構造断面図（K14、北を見る）')
+    section(sh, 10, 205, 85, title='構造断面図（K10、北を見る）')
+    text_block(sh, 300, 392, w=272)
+    sh.save('S-03_構造断面図_概要')
+
+
+def text_block(sh, x, y, size=2.5, w=330):
+    import textwrap
+    ax = sh.ax
+    T = open(os.path.join(HERE, 'gaiyou.md'), encoding='utf-8').read().strip().split('\n')
+    for line in T:
+        if line.startswith('# '):
+            ax.text(x, y, line[2:], fontsize=4.2 * PT, ha='left', va='top', weight='bold')
+            y -= 8
+            continue
+        if line.startswith('## '):
+            y -= 1.5
+            ax.text(x, y, line[3:], fontsize=3.0 * PT, ha='left', va='top', weight='bold')
+            y -= 5
+            continue
+        if not line.strip():
+            y -= 1.5
+            continue
+        ind = 3 if line.startswith('・') else 0
+        n = int(w / (size * 1.0)) - ind // 2
+        for j, part in enumerate([line[i:i + n] for i in range(0, len(line), n)]):
+            ax.text(x + (ind if j else 0), y, part, fontsize=size * PT, ha='left', va='top')
+            y -= size * 1.6
+    return y
+
+
 if __name__ == '__main__':
     sheet1()
+    sheet2()
+    sheet3()
     print('ok', OUTD)
