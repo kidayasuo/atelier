@@ -281,7 +281,7 @@ def export_tsuppari(path=None):
                 pts_ = list(pl_.ToPolyline()) if pl_ else []
             else:
                 pts_ = []
-            # 模型でまっすぐと見てよいか：弦に直角の幅が 100＋10 以下（東の壁は半径約206 m、3 mで約4.5、模型で0.09 mm）
+            # 模型でまっすぐと見てよいか：弦に直角の幅が 130 より小さい（東の壁は半径約206 m、3 mで約4.5、模型で0.09 mm）
             if pts_:
                 # 材の長さの向き：点の散らばりの主軸（対角の2点では、幅の分だけ傾いた）
                 mx_ = sum(q.X for q in pts_) / len(pts_)
@@ -292,7 +292,7 @@ def export_tsuppari(path=None):
                 an_ = 0.5 * _m.atan2(2.0 * sxy, sxx - syy)
                 ny_ = rg.Vector3d(-_m.sin(an_), _m.cos(an_), 0.0)
                 wy_ = [(q.X - mx_) * ny_.X + (q.Y - my_) * ny_.Y for q in pts_]
-                if max(wy_) - min(wy_) < 110.0:
+                if max(wy_) - min(wy_) < 130.0:
                     curved = False
         if curved and pts_:
             if True:
