@@ -72,7 +72,7 @@ def sheet():
             n += 1
         x = W        # スパンごとに行を変える
     used = Hs - y
-    s.note = s.note.replace('{0}', str(round(used + 2)))
+    s.note = s.note.replace('USED', str(round(used + 2)))
     s.save()
     return rows, used
 
