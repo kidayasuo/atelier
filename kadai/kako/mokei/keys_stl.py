@@ -1,6 +1,6 @@
 # キーと桁のSTL（模型 1/50、単位 mm）。版：keys 2026-12-03 08:40
 import numpy as np, os, struct
-VERSION='keys 2026-12-03 10:40'
+VERSION='keys 2026-12-03 12:00'
 OUT=os.environ.get('KEYS_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'keys')); os.makedirs(OUT,exist_ok=True)
 A,B=3.6,5.2          # 楕円（実物180×260）
 def rod(L,a=A,b=B,n=96):
@@ -54,9 +54,11 @@ def plate(name, groups, pitch_x=6.0, pitch_y=8.0, cols=12):
         half=max(half,h/2)
     save(name,out)
 R10,R9,R8=rod(10.0),rod(9.0),rod(8.0)
-plate('刷る1_いま_合わせの見本4と押し込み具3.stl',
-      [(rod(10.0,A+0.0,B+0.0),1,(A,B)),(rod(11.0,A+0.05,B+0.05),1,(A,B),True),(rod(12.0,A+0.10,B+0.10),1,(A,B),True),(rod(13.0,A+0.15,B+0.15),1,(A,B),True),
-       (box_(-7,-5,0,7,5,2)+boss,3,(14,10))])
-plate('刷る2_太さが決まってから_キー55と長い仮のキー10と桁の予備14.stl',
-      [(R10,37,(A,B)),(R9,5,(A,B)),(R8,13,(A,B)),(rod(30.0,A-0.05,B-0.05),10,(A,B)),(rod(52.4),10,(A,B)),(rod(53.0),4,(A,B))])
+# 向きを変える組ごとに別のファイル（ユーザー 12-03：Blueprintで組を分ける方法が分からない）
+plate('刷る1a_いま_合わせの見本4_縦に立てる.stl',
+      [(rod(10.0,A+0.0,B+0.0),1,(A,B)),(rod(11.0,A+0.05,B+0.05),1,(A,B),True),(rod(12.0,A+0.10,B+0.10),1,(A,B),True),(rod(13.0,A+0.15,B+0.15),1,(A,B),True)])
+plate('刷る1b_いま_押し込み具3_板を下に.stl', [(box_(-7,-5,0,7,5,2)+boss,3,(14,10))])
+plate('刷る2a_太さが決まってから_キー55と長い仮のキー10_縦に立てる.stl',
+      [(R10,37,(A,B)),(R9,5,(A,B)),(R8,13,(A,B)),(rod(30.0,A-0.05,B-0.05),10,(A,B))])
+plate('刷る2b_太さが決まってから_桁の予備14_傾けるか側面にも支え.stl', [(rod(52.4),10,(A,B)),(rod(53.0),4,(A,B))])
 print(sorted(os.listdir(OUT)))
