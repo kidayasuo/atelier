@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 16:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-04 00:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -1073,6 +1073,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     def ext_span(a, b, z0, z1, nm):
         """まぐさ・窓台を、理由のある所まで延ばす（ユーザー 12-03：窓の途中で理由なく止まる材は端まで）。
         左右それぞれ、いちばん近い（柱・角の丸みの始まり・高さ z0〜z1 が重なるほかの開口の縦材の外の縁）まで"""
+        if off_ is not None and abs(off_((a + b) / 2.0)) < 1.0:
+            return col_span(a, b, z0, z1)              # 南北の妻は前のとおり（端の柱の外の縁まで、ユーザー 12-03）
         cs_ = col_span(a, b, -1e9, -1e9 + 1.0)       # 柱の所（高さの重なりは下で見る）
         if not cs_:
             return None

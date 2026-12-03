@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-03 23:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-04 00:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -400,8 +400,12 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
         for sh in (0.0, W.L, -W.L, 2 * W.L):
             cc = c_ + sh
             if s0 + 1.0 < cc < s1 - 1.0:
-                a_ = band_solid(W, s0, cc, o0, o1, zfn, ext0, o1 if win == 'before' else 0.0)
-                b_ = band_solid(W, cc, s1, o0, o1, zfn, o1 if win == 'after' else 0.0, ext1)
+                # 勝つ側を角の外へ延ばす長さ：負ける側（東）の層の外の面まで。東の層が壁の線の内にある（jikumi の層、
+                # 東は −eD）ときは延ばさない（12-03：南の妻の材が東の壁の外へ96出ていた）
+                oth_ = getattr(W, 'off', None)
+                ew_ = max(0.0, o1 + (oth_(cc + (1.0 if win == 'before' else -1.0)) if oth_ else 0.0))
+                a_ = band_solid(W, s0, cc, o0, o1, zfn, ext0, ew_ if win == 'before' else 0.0)
+                b_ = band_solid(W, cc, s1, o0, o1, zfn, ew_ if win == 'after' else 0.0, ext1)
                 r_ = [x for x in (a_, b_) if x is not None]
                 if len(r_) == 2:
                     u = rg.Brep.CreateBooleanUnion(r_, TOL)
