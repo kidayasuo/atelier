@@ -1754,6 +1754,8 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                     gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
                     gf = trim_flares(gf, [(G, h)] + mid_heads[j], s, C, P['tipR'] * pl['De'])
                     gf = _open_touching(gf)
+                    if globals().get('DEBUG_WKT') and j == 0 and tag.startswith('k8'):
+                        open('/Users/kida/Developer/atelier/_k8col_%s.wkt' % ('p' if k_ == '+' else 'm'), 'w').write(gf.wkt)
                     if wclip is not None:
                         gf = gf.intersection(wclip)
                     out['cols'] += _slabs(F, gf, off_, d, tol, tag + '柱%d面%s' % (j, k_), log, Cc['holes'])
