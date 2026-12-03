@@ -87,7 +87,6 @@ def _hld(objs, vp, clip=None, tol=0.5):
             continue
         pc = seg.ParentCurve
         idx = -1
-        sil = False
         sect = False
         try:
             src = pc.SourceObject
@@ -95,11 +94,7 @@ def _hld(objs, vp, clip=None, tol=0.5):
         except Exception:
             pass
         try:
-            sil = pc.SilhouetteType != G.SilhouetteType.None
-        except Exception:
-            pass
-        try:
-            sect = pc.IsSceneSilhouette is False and pc.SilhouetteType == G.SilhouetteType.SectionCut
+            sect = str(pc.SilhouetteType) == 'SectionCut'
         except Exception:
             sect = False
         pl = crv.ToPolyline(0.2, 0.05, 0.0, 0.0)
