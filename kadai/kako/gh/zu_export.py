@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_export 2026-12-04 02:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_export 2026-12-04 03:45'     # 版（直すたびに、そのときの時刻に）
 """
 図面の線を Rhino から書き出す（12-04）。Rhino の中で：
 
@@ -256,7 +256,15 @@ def zu_faces(path=None, tol=2.0):
             if f.OrientationIsReversed:
                 n = -n
             ok, pln = f.TryGetPlane(0.5)
-            fs.append([pts, [round(n.X, 3), round(n.Y, 3), round(n.Z, 3)], 1 if ok else 0])
+            holes = []
+            for lp in f.Loops:
+                if lp.LoopType != G.BrepLoopType.Inner:
+                    continue
+                hc = lp.To3dCurve()
+                hp = hc.ToPolyline(tol, 0.08, 0.0, 0.0) if hc else None
+                if hp is not None:
+                    holes.append([[round(p.X), round(p.Y), round(p.Z)] for p in hp.ToPolyline()])
+            fs.append([pts, [round(n.X, 3), round(n.Y, 3), round(n.Z, 3)], 1 if ok else 0] + ([holes] if holes else []))
         bb = g.GetBoundingBox(True)
         out.append(dict(layer=tail, id=str(o.Id), faces=fs,
                         bb=[round(v, 1) for v in (bb.Min.X, bb.Min.Y, bb.Min.Z, bb.Max.X, bb.Max.Y, bb.Max.Z)]))

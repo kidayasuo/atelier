@@ -163,18 +163,98 @@ class Plan:
             self.ax.text(x + 2, y - (i + 1) * size * 1.55, '%d. %s' % (i + 1, s), fontsize=size * PT, ha='left', va='top')
 
 
-def draw_lines(pl, D, style):
-    """D['lines']：[obj の番号, 切り口か, 点]。style(layer)→(lw, ls)"""
-    objs = D['objs']
-    for idx, sect, pts in D['lines']:
-        lay = objs[idx]['layer'] if 0 <= idx < len(objs) else ''
-        lw, ls = style(lay)
-        if lw <= 0:
+
+# ---------------------------------------------------------------- 面のデータ（zu_export.zu_faces）
+import numpy as np
+from matplotlib.collections import PolyCollection, LineCollection
+from shapely.geometry import Polygon as SPoly, MultiPolygon, LineString
+from shapely.ops import unary_union
+
+
+def faces():
+    D = load('faces')
+    for o in D['objs']:
+        b = o['bb']
+        o['c'] = ((b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0, (b[2] + b[5]) / 2.0)
+        o['k'] = k_of(o['c'][0], o['c'][1])
+    return D
+
+
+def cols(z):
+    """柱の切り口を、柱ごとに一つの形にまとめる（芯と両面の層の3枚が重なっている）"""
+    C = load('cols')['cols'][str(int(z))]
+    ps = [SPoly(p).buffer(0) for p in C if len(p) >= 3]
+    u = unary_union([p.buffer(1.0) for p in ps]).buffer(-1.0)
+    return list(u.geoms) if isinstance(u, MultiPolygon) else [u]
+
+
+def dashed_outline(pl, D, layers, lw=0.18, zclip=None):
+    """下に隠れた部材の外形を破線で（上を向いた面の輪）"""
+    for o in D['objs']:
+        if o['layer'] not in layers:
             continue
-        w = [(x + VIEW0[0], y + VIEW0[1]) for x, y in pts]
-        pl.line(w, lw=lw, ls=ls)
+        if zclip and not (zclip[0] <= o['c'][2] <= zclip[1]):
+            continue
+        ps = [SPoly([(p[0], p[1]) for p in pts]).buffer(0) for pts, n, f in o['faces'] if n[2] > 0.05 and len(pts) >= 3]
+        u = unary_union([p for p in ps if not p.is_empty])
+        for g in (u.geoms if hasattr(u, 'geoms') else [u]):
+            if g.is_empty or not hasattr(g, 'exterior'):
+                continue
+            pl.line(list(g.exterior.coords), lw=lw, ls=(0, (2.5, 1.2)), z=8)
 
 
-def draw_cols(pl, D, cut=True):
-    for poly in D['cols']:
-        pl.poly(poly, fc='k' if cut else 'none', lw=0.35, z=4)
+def top_view(pl, D, layers, lw_of, zclip=None, fill='white', nofill=()):
+    """真上から：上を向いた面を、低い物から順に白で塗り、外形を線で。lw_of(layer)→線の太さ"""
+    items = []
+    for o in D['objs']:
+        if o['layer'] not in layers:
+            continue
+        if zclip and not (zclip[0] <= o['c'][2] <= zclip[1]):
+            continue
+        lw = lw_of(o['layer'])
+        for pts, n, flat in o['faces']:
+            if n[2] < 0.05:
+                continue
+            P = np.array(pts, float)
+            items.append((P[:, 2].mean(), [pl.P(x, y) for x, y, z in pts], lw, 'none' if o['layer'] in nofill else fill))
+    items.sort(key=lambda t: t[0])
+    if not items:
+        return
+    pc = PolyCollection([t[1] for t in items], facecolors=[t[3] for t in items], edgecolors='k',
+                        linewidths=[t[2] * PT for t in items], zorder=2, joinstyle='miter')
+    pl.ax.add_collection(pc)
+
+
+def put_cols(pl, polys, label=None, size=2.0):
+    for g in polys:
+        if g.is_empty:
+            continue
+        pl.poly(list(g.exterior.coords), fc='k', lw=0.3, z=7)
+
+
+def obj_axis(o):
+    """部材の平面の向き（上を向いた面の点の主軸、度）と長さ"""
+    P = np.array([p for pts, n, f in o['faces'] if n[2] > 0.05 for p in pts], float)
+    if len(P) < 3:
+        P = np.array([p for pts, n, f in o['faces'] for p in pts], float)
+    xy = P[:, :2] - P[:, :2].mean(0)
+    w, v = np.linalg.eigh(np.cov(xy.T))
+    ax_ = v[:, 1]
+    ang = math.degrees(math.atan2(ax_[1], ax_[0]))
+    if ang > 90: ang -= 180
+    if ang <= -90: ang += 180
+    L = float(np.ptp(xy @ ax_))
+    return ang, L
+
+
+def frame_mid(k, s):
+    """架構の線 k の上、東の柱の通り（RW+1050）から西へ s の点"""
+    th = theta(k)
+    r = RW + 1050.0 + s
+    return (CX + r * math.cos(th), CY + r * math.sin(th))
+
+
+def frame_ang(k):
+    th = theta(k)
+    a = math.degrees(th) % 180.0
+    return a - 180.0 if a > 90 else a
