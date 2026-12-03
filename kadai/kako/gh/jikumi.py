@@ -959,6 +959,11 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             jambs.append(x)
     j2 = []
     for x in jambs:
+        # 西の柱の外の面の角の近く（柱の面と壁の層が折れる所）に立つ縦材は、柱が縦材を兼ねる（12-03：k16の大戸の脇の
+        # 縦材が角をまたいで、足元が45°に折れていた）
+        if any(sa_ - sW - 150.0 < (x + sh_) < sb_ + sW + 150.0 for sa_, sb_, ca_, cb_ in (getattr(W, 'wcols', None) or [])
+               for sh_ in (0.0, W.L, -W.L)):
+            continue
         ce = col_edge(x)
         if ce is not None:
             clear = (ce[0] - (x + sW / 2.0)) if x < ce[0] else ((x - sW / 2.0) - ce[1])
