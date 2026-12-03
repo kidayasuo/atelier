@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-03 16:40'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-03 23:45'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -259,6 +259,28 @@ def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
         sub = W.c.Trim(W.t(sa), W.t(sb))
         ms = (sa + sb) / 2.0
         c = None
+        if sub is not None and not sub.IsLinear(0.5) and sb - sa > 300.0:
+            # 東の壁（半径約206 mの円弧）は、柱と柱のあいだをまっすぐに：架構の線（柱の芯）の所で折れる折れ線
+            # （ユーザー 12-03：直線であって欲しい。3 mで円弧とのずれ約4.5。前は細かい曲線で、面が細かく見えた）
+            pa_, pb_, pm_ = sub.PointAtStart, sub.PointAtEnd, sub.PointAt(sub.Domain.Mid)
+            ch_ = rg.Line(pa_, pb_)
+            dev_ = ch_.DistanceTo(pm_, True)
+            if dev_ > 1e-6 and (sb - sa) ** 2 / (8.0 * dev_) > 100000.0:
+                kf = lambda sx: k_of(W.at(sx, 0.0).X, W.at(sx, 0.0).Y)
+                ka_, kb_ = kf(sa), kf(sb)
+                ss_ = [sa]
+                for kk in range(int(math.floor(min(ka_, kb_))) + 1, int(math.ceil(max(ka_, kb_)))):
+                    lo_, hi_ = sa, sb
+                    for _i in range(40):
+                        mid_ = (lo_ + hi_) / 2.0
+                        if (kf(mid_) - kk) * (ka_ - kk) > 0:
+                            lo_ = mid_
+                        else:
+                            hi_ = mid_
+                    ss_.append((lo_ + hi_) / 2.0)
+                ss_.append(sb)
+                pts_ = [W.at(sx, o) for sx in sorted(ss_)]
+                return rg.PolylineCurve([rg.Point3d(q.X, q.Y, 0.0) for q in pts_])
         if sub is not None and abs(sub.GetLength() - (sb - sa)) < 1.0:
             p_, T_, n_ = Wall.frame(W, ms)
             d = (W.at(ms, o) - p_) * n_
