@@ -315,16 +315,18 @@ def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
     def piece(sa, sb, o):
         """sa〜sb の、層の内の面から o の線。壁の線をずらした線で合えばそれ（直線は直線、円弧は円弧）、
         合わなければ（ずれが変わる角の丸み）W.at を細かく通る滑らかな線"""
-        samp = [sa + (sb - sa) * i / 6.0 for i in range(7)]
+        # 確かめの点は両端の少し内側で（ちょうど角の s では、W.at が角の向こうの壁の向きになる、12-04）
+        samp = [min(max(sa + (sb - sa) * i / 6.0, sa + 0.5), sb - 0.5) for i in range(7)]
         sub = W.c.Trim(W.t(sa), W.t(sb))
         ms = (sa + sb) / 2.0
         c = None
         if sub is not None and sub.IsLinear(0.5):
             # 壁の線がまっすぐな所：W.at の点がまっすぐ並べば、そのまま線（12-04：南の妻の材の外の面が、ずらした線の
             # 確かめに通らず細かい曲線になっていた）
-            qa_, qb_ = W.at(sa, o), W.at(sb, o)
+            qa_, qb_ = W.at(samp[0], o), W.at(samp[-1], o)
             ln_ = rg.Line(rg.Point3d(qa_.X, qa_.Y, 0.0), rg.Point3d(qb_.X, qb_.Y, 0.0))
             if ln_.Length > 1.0 and all(ln_.DistanceTo(rg.Point3d(W.at(sx, o).X, W.at(sx, o).Y, 0.0), True) < 0.5 for sx in samp):
+                ln_.Extend(samp[0] - sa, sb - samp[-1])     # 両端の0.5を延ばして、sa〜sb いっぱいに
                 return rg.LineCurve(ln_)
         if sub is not None and not sub.IsLinear(0.5) and sb - sa > 300.0:
             # 東の壁（半径約206 mの円弧）は、柱と柱のあいだをまっすぐに：架構の線（柱の芯）の所で折れる折れ線
