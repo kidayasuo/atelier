@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-03 15:10'
+VERSION = 'laser_kako 2026-12-03 22:55'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -581,6 +581,8 @@ def beam_sheet(beams, floors, cols, W=841.0, H=594.0, use_h=240.0, name='03_梁�
               f'しなベニヤ3 A1（841×594）の上の帯 約{use_h:g} mm を使う（残りは底板のためにあけておく）。'
               f'屋根の梁22・2階の床梁10・耐風梁2・柱の台8（遊戯室の中の内の柱、k11〜k18）・コの字のブロック4・長い当て2。'
               f'梁の番号は部品の、柱の凹みに入って隠れる所に彫る（ユーザー 12-01）。彫った面を柱の側に向けて組む', 'shina3')
+    if note:
+        s.note = note + '。梁の番号は部品の、柱の凹みに入って隠れる所に彫る。彫った面を柱の側に向けて組む'
     s.add(box(0, 0, W, H), 'ref')
     if y_off:
         s.add(box(0, H - 290.0, W, H - 235.0), 'ref')     # 11-30 の板の、03 と 06 のあいだの残りの帯
@@ -730,6 +732,14 @@ if __name__ == '__main__':
         fs = [f for f in floors if f['k'] == 8 and f['side'] == 'S' and f['kind'] == '2階の床梁']
         t, f = beam_sheet([], fs, cols, W=220.0, H=40.0, use_h=40.0, name='10_切り直し_k8南の2階の床梁_しなベニヤ3', extras=False)
         print('k8南の床梁', t, f)
+        sys.exit(0)
+    if '--recut-beams-1203' in sys.argv:
+        # 12-03（ユーザー）：03（11-30に最初に切った梁）は出力が弱く、切れていない所があった。A1の半分くらいの予備で切り直す。
+        # ついでに西の頭の出っ張り（kakou 12-02 10:30で梁の頭の膨らみを無くした）も直る。今の架構（kakou 2026-12-03 19:50）の梁22・床梁10・耐風梁2を全部
+        for W_, H_, tag in ((841.0, 297.0, '841x297'), (420.0, 594.0, '420x594')):
+            t, f = beam_sheet(beams, floors, cols, W=W_, H=H_, use_h=H_, name=f'14_梁の切り直し_全部_しなベニヤ3_{tag}', extras=False,
+                              note=f'しなベニヤ3、A1の半分（{tag}）。11-30に切った03の梁が切れきらなかったので、全部を今の架構（{D.get("version")}）で切り直す（ユーザー 12-03）。西の頭の膨らみは無くなった')
+            print(tag, '入った', len(t), '入らない', f)
         sys.exit(0)
     if '--recut' in sys.argv:
         recut(beams, floors, cols)
