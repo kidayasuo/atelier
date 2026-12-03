@@ -1352,7 +1352,9 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     # 横の材の両端の支え（12-02、ユーザー：横材が支えられていないのに気づいていない）。小口のすぐ先（6 mm）の、
     # 壁の厚さの手前・真ん中・奥 × 高さの下・真ん中・上の 9 点のうち、架構の部材かほかの壁の材の中にある点の数
     # 外壁の外の面より外へ出た横の材を、外の面で切る（12-04：南の妻の材が南東の角で東の壁の外へ96出ていた）
-    env_pts = [W.at(W.L * i / 1200.0, eD) for i in range(1200)]
+    ss_env = sorted(set([W.L * i / 1200.0 for i in range(1200)] +
+                        [(c_ + d_) % W.L for c_, w_ in getattr(W, 'corners', []) for d_ in (-0.01, 0.01)]))
+    env_pts = [W.at(sx_, eD) for sx_ in ss_env]
     env_ = rg.PolylineCurve([rg.Point3d(q.X, q.Y, 0.0) for q in env_pts + [env_pts[0]]])
     nclip = 0
     if env_.IsClosed:
@@ -1370,16 +1372,47 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     outside = False
                     # 材の頂点のどれかが外の面の外にあるか
                     vs_ = [v_.Location for v_ in x_.Vertices]
+                    far_ = None
                     for v_ in vs_:
                         q_ = rg.Point3d(v_.X, v_.Y, 0.0)
                         if env_.Contains(q_, rg.Plane.WorldXY, 0.5) == rg.PointContainment.Outside:
                             ok_, t_ = env_.ClosestPoint(q_)
-                            if env_.PointAt(t_).DistanceTo(q_) > 3.0:     # 外の面の折れ線の近似（角の丸み）の分は見ない
-                                outside = True
-                                break
-                    if not outside:
+                            d_ = env_.PointAt(t_).DistanceTo(q_)
+                            if d_ > 3.0 and (far_ is None or d_ > far_[0]):     # 角の丸みの折れ線の近似の分は見ない
+                                far_ = (d_, t_)
+                    if far_ is None:
                         continue
-                    r_ = rg.Brep.CreateBooleanIntersection(x_, envb, TOL)
+                    # いちばん外へ出た頂点が、どの外の面の線（近くの折れ線の辺）のいちばん外にあるかを見て、その線で切る
+                    # （一つの平面。角では、越えた側の面で切る。丸みの材を細かく切らない）
+                    qv_ = env_.PointAt(far_[1])
+                    qf_ = None
+                    for v_ in vs_:
+                        q_ = rg.Point3d(v_.X, v_.Y, 0.0)
+                        if q_.DistanceTo(qv_) < far_[0] + 1.0:
+                            qf_ = q_
+                            break
+                    best_ = None
+                    pts_ = [env_.Point(i) for i in range(env_.PointCount)]
+                    ccw_ = env_.ClosedCurveOrientation(rg.Plane.WorldXY) == rg.CurveOrientation.CounterClockwise
+                    for i in range(len(pts_) - 1):
+                        a_, b_ = pts_[i], pts_[i + 1]
+                        if a_.DistanceTo(qf_) > 600.0 and b_.DistanceTo(qf_) > 600.0:
+                            continue
+                        tv = rg.Vector3d(b_ - a_)
+                        if tv.Length < 1e-6:
+                            continue
+                        tv.Unitize()
+                        no_ = rg.Vector3d(tv.Y, -tv.X, 0.0) if ccw_ else rg.Vector3d(-tv.Y, tv.X, 0.0)   # 外向き
+                        sd_ = (qf_ - a_) * no_
+                        if best_ is None or sd_ > best_[0]:
+                            best_ = (sd_, a_, tv, no_)
+                    if best_ is None or best_[0] < 3.0:
+                        continue
+                    pl_ = rg.Plane(best_[1], best_[2], rg.Vector3d.ZAxis)
+                    if pl_.Normal * best_[3] < 0:
+                        pl_ = rg.Plane(best_[1], -best_[2], rg.Vector3d.ZAxis)
+                    cut_ = rg.Box(pl_, rg.Interval(-3000, 3000), rg.Interval(-1000, 12000), rg.Interval(0, 3000)).ToBrep()
+                    r_ = rg.Brep.CreateBooleanDifference(x_, cut_, TOL)
                     if r_ and len(r_) >= 1:
                         lst_[i_] = max(r_, key=lambda b_: b_.GetVolume())
                         nclip += 1
