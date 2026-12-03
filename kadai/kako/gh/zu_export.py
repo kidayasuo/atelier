@@ -231,3 +231,42 @@ def zu_mesh(path=None, angle=15.0):
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(res, f, ensure_ascii=False, separators=(',', ':'))
     return 'mesh：%d 個、面 %d、%.0f 秒' % (len(out), sum(len(o['f']) for o in out), res['secs'])
+
+
+def zu_faces(path=None, tol=2.0):
+    """部材の面ごとに、外の輪（折れ線）と法線を書く（メッシュは梁・柱で三角が多すぎた、12-04）"""
+    t0 = time.time()
+    out = []
+    for tail, o in _objs(MESH_LAYERS):
+        g = o.Geometry
+        if isinstance(g, G.Extrusion):
+            g = g.ToBrep()
+        fs = []
+        for f in g.Faces:
+            try:
+                c = f.OuterLoop.To3dCurve()
+            except Exception:
+                continue
+            if c is None:
+                continue
+            pl = c.ToPolyline(tol, 0.08, 0.0, 0.0)
+            if pl is None:
+                continue
+            pts = [[round(p.X), round(p.Y), round(p.Z)] for p in pl.ToPolyline()]
+            if len(pts) < 3:
+                continue
+            u, v = f.Domain(0).Mid, f.Domain(1).Mid
+            n = f.NormalAt(u, v)
+            if f.OrientationIsReversed:
+                n = -n
+            ok, pln = f.TryGetPlane(0.5)
+            fs.append([pts, [round(n.X, 3), round(n.Y, 3), round(n.Z, 3)], 1 if ok else 0])
+        bb = g.GetBoundingBox(True)
+        out.append(dict(layer=tail, id=str(o.Id), faces=fs,
+                        bb=[round(v, 1) for v in (bb.Min.X, bb.Min.Y, bb.Min.Z, bb.Max.X, bb.Max.Y, bb.Max.Z)]))
+    res = dict(version=VERSION, objs=out, grid=_grid(), secs=round(time.time() - t0, 1))
+    path = path or os.path.join(OUT, 'zu_faces.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(res, f, ensure_ascii=False, separators=(',', ':'))
+    return 'faces：%d 個、面 %d、点 %d、%.0f 秒' % (len(out), sum(len(o['faces']) for o in out),
+                                               sum(len(x[0]) for o in out for x in o['faces']), res['secs'])
