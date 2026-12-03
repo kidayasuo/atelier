@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-03 15:05'
+VERSION = 'laser_kako 2026-12-03 15:10'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -669,7 +669,7 @@ def head_pieces(cols, sets=2):
     return len(E) * len(rows)
 
 
-def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note=''):
+def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note='', x_off=0.0):
     """柱の一部の層だけを切り直す（12-03、ユーザー：1回目の板がエアで動いてずれた）。
     items：[(k, pos, 層)]。層 1＝外の層の下（裏返す）、2〜5＝芯（どれも同じ形）、6＝外の層の上。
     番号は足の所（FL−1.4〜−8.6、立ち上がりに隠れる）に彫る。芯にも彫る（重ねると隠れる）"""
@@ -693,18 +693,18 @@ def recut_layers(cols, items, name, sheetW=585.0, sheetH=95.0, note=''):
             continue
         k, pos, li, _ = key
         tt = t[key]
-        placed = [tf(g, tt) for g in parts_]
+        placed = [affinity.translate(tf(g, tt), x_off, 0) for g in parts_]
         mir = lambda g: g
         for g, g0 in zip(placed, parts_):
             s.add(mir(outline(g)), 'cut', tabs=True)
             if g0.bounds[1] < -FOOT + 0.5:
                 if li in (1, 6):    # 柱脚の線
                     x0, _, x1, _ = g0.intersection(box(-1e6, -0.05, 1e6, 0.05)).bounds
-                    s.add(mir(tf(LineString([(x0 + 0.3, 0), (x1 - 0.3, 0)]), tt)), 'eng')
+                    s.add(affinity.translate(tf(LineString([(x0 + 0.3, 0), (x1 - 0.3, 0)]), tt), x_off, 0), 'eng')
                 lab = f'{k}-{LABEL[pos]}'
                 fl = fit_label(lab, g0.intersection(box(-1e6, -8.6, 1e6, -1.4)), hs=(2.4, 2.1, 1.8, 1.6, 1.4, 1.2), inset=0.5)
                 if fl:
-                    s.add(mir(tf(unary_union(fl[0]), tt)), 'eng')
+                    s.add(affinity.translate(tf(unary_union(fl[0]), tt), x_off, 0), 'eng')
     s.save()
     return t, fail
 
@@ -719,7 +719,7 @@ if __name__ == '__main__':
         items = items + items          # 予備を1組（入らなければ予備だけ減る）
         t, fail = recut_layers(cols, items, '09_柱の切り直し_芯13と14-1の1枚目_メープル1',
                                note='メープル1 mm の M 1枚（95×585）。1回目で使えなかった片と置き換えたい片（と、入るだけの予備）：芯13（番号は足の所に彫った、重ねると隠れる）と、14-1 の 1枚目（外の層の下、裏返す。柱脚の線つき）。'
-                                    '板は1枚だけで切る。長い辺の外にペグを当て、エアアシストを弱める')
+                                    '板は1枚だけで切る。長い辺の外にペグを当て、エアアシストを弱める。左の端はクリップで止めるので、部品を5右へずらした（ユーザー 12-03）', x_off=5.0)
         print('切り直し', len(t), '入らない', fail)
         sys.exit(0)
     if '--heads' in sys.argv:
