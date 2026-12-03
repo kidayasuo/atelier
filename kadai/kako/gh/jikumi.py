@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 16:45'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -1412,6 +1412,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         log.append('  広い：' + l_)
     for l_ in narrow[:20]:
         log.append('  狭い：' + l_)
+    # 同じ平面の細かい面をまとめる（12-03：直線のはずの材が、細かい面の集まりに見えていた）
+    for l_ in (dodai, dosa, dosa2, obi, noki, band, heads, sills, ukezai, studs):
+        for x_ in (l_ or []):
+            try:
+                x_.MergeCoplanarFaces(TOL)
+            except Exception:
+                pass
     return dict(dodai=dodai, dosa=dosa, dosa2=dosa2, obi=obi, noki=noki, band=band, heads=heads, sills=sills,
                 ukezai=ukezai, studs=studs), log
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-03 09:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-03 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -237,6 +237,68 @@ def _loft(secs):
     return b
 
 
+def _band_exact(W, s0, s1, o0, o1, zz, ext0, ext1):
+    """band_solid の高さが一定のとき：壁の線の s0〜s1 を o0・o1 だけずらした2本の線で平面の形を作り、鉛直に押し出す"""
+    z0, z1 = zz
+    if z1 - z0 < 1.0:
+        return None
+    t0, t1 = W.t(s0), W.t(s1)
+    sub = W.c.Trim(t0, t1)
+    if sub is None:
+        return None
+    sub = sub.DuplicateCurve()
+    if abs(sub.GetLength() - (s1 - s0)) > 1.0:
+        return None
+    pl = rg.Plane.WorldXY
+    ms = (s0 + s1) / 2.0
+
+    def off(o):
+        if abs(o) < 1e-6:
+            c = sub.DuplicateCurve()
+        else:
+            want = W.at(ms, o)
+            best = None
+            for sg in (1.0, -1.0):
+                r = sub.Offset(pl, sg * o, TOL / 10.0, rg.CurveOffsetCornerStyle.Sharp)
+                if not r or len(r) != 1:
+                    continue
+                ok, tt = r[0].ClosestPoint(want)
+                d = r[0].PointAt(tt).DistanceTo(want)
+                if best is None or d < best[0]:
+                    best = (d, r[0])
+            if best is None or best[0] > 1.0:
+                return None
+            c = best[1]
+        for e_, end in ((ext0, rg.CurveEnd.Start), (ext1, rg.CurveEnd.End)):
+            if e_ > 0.0:
+                c2 = c.Extend(end, e_, rg.CurveExtensionStyle.Line)
+                if c2 is None:
+                    return None
+                c = c2
+        return c
+    a, b = off(o0), off(o1)
+    if a is None or b is None:
+        return None
+    for c in (a, b):
+        c.Translate(rg.Vector3d(0, 0, z0 - c.PointAtStart.Z))
+    b.Reverse()
+    pc = rg.PolyCurve()
+    for c in (a, rg.LineCurve(a.PointAtEnd, b.PointAtStart), b, rg.LineCurve(b.PointAtEnd, a.PointAtStart)):
+        pc.Append(c)
+    if not pc.IsClosed:
+        return None
+    fl = rg.Brep.CreatePlanarBreps(pc, TOL)
+    if not fl or len(fl) != 1:
+        return None
+    x = fl[0].Faces[0].CreateExtrusion(rg.LineCurve(rg.Point3d(0, 0, z0), rg.Point3d(0, 0, z1)), True)
+    if x is None or not x.IsSolid:
+        return None
+    if x.SolidOrientation == rg.BrepSolidOrientation.Inward:
+        x.Flip()
+    x.MergeCoplanarFaces(TOL)
+    return x
+
+
 def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
     """壁に沿って s0〜s1、壁の内の面から o0〜o1、高さは zfn(s)→(z0, z1)。断面は鉛直の長方形。
     角をまたぐときは角で二つに分け、勝つ側（南北の妻）を角の外へ o1 だけまっすぐ延ばす（11-30）。
@@ -265,6 +327,14 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
                     m.Append(r_[1])
                     return m
                 return r_[0] if r_ else None
+    zs_ = set()
+    for i in range(7):
+        z_ = zfn(s0 + (s1 - s0) * i / 6.0)
+        zs_.add((round(z_[0], 1), round(z_[1], 1)))
+    if len(zs_) == 1:                                # 高さが一定なら、壁の線そのもの（直線は直線、円弧は円弧）から作る（12-03：直線の材が細かい面の集まりだった）
+        b_ = _band_exact(W, s0, s1, o0, o1, list(zs_)[0], ext0, ext1)
+        if b_ is not None:
+            return b_
     n_ = max(2, int(math.ceil((s1 - s0) / 200.0)) + 1)
     secs = []
     for i in range(n_):
