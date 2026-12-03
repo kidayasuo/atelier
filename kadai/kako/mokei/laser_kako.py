@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-03 02:30'
+VERSION = 'laser_kako 2026-12-03 15:05'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -724,6 +724,12 @@ if __name__ == '__main__':
         sys.exit(0)
     if '--heads' in sys.argv:
         print('頭の片', head_pieces(cols))
+        sys.exit(0)
+    if '--recut-k8s-floor' in sys.argv:
+        # 12-03（ユーザー）：k8 の 2階の床梁の対のうち南の側の先を、南東の角の柱の面まで延ばした（kakou 2026-12-03 09:30）。この1枚だけ切り直す
+        fs = [f for f in floors if f['k'] == 8 and f['side'] == 'S' and f['kind'] == '2階の床梁']
+        t, f = beam_sheet([], fs, cols, W=220.0, H=40.0, use_h=40.0, name='10_切り直し_k8南の2階の床梁_しなベニヤ3', extras=False)
+        print('k8南の床梁', t, f)
         sys.exit(0)
     if '--recut' in sys.argv:
         recut(beams, floors, cols)
