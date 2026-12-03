@@ -1701,6 +1701,9 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
             gS = region_2d(BfS['prims'], [[BfS['clip']]])
             if wcut is not None:
                 gS = gS.intersection(_boxW(-1e6, -1e6, wcut, 1e6))
+            if P.get('fSouthHead', 1.0) > 0.5:
+                from shapely.geometry import box as _boxE
+                gS = gS.intersection(_boxE(sup[0] - C / 2.0, -1e6, 1e6, 1e6))   # 頭は角の柱の東の面（外壁の面）で平らに
             floor_gS[keyS] = floor_gS.get(keyS, []) + [gS]
             log.append('%s：南の外の床梁を南東の角の柱まで（s %.0f、%s）' % (tag, eS, 'ほかの床梁と同じ形、頭の膨らみとキー' if P.get('fSouthHead', 1.0) > 0.5 else '先のせい %d、柱の面に突き付け' % CANT_TIP))
         for key in ('+', '-'):
