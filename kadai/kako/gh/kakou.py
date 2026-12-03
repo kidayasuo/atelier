@@ -489,6 +489,27 @@ def cap_pts(G, a, Ht, m, seg=4.0):
              G[1] + math.sin(math.pi * i / n) * (H + m * a * math.cos(math.pi * i / n))) for i in range(n + 1)]
 
 
+def _open_touching(g):
+    """穴の輪が外の輪に点で触れていると平らな面が作れない（12-03、k8の南東の角の柱：床梁の凹みが柱の外形に触れた）。
+    触れている穴だけ、ごく少し縮めて広げ、外とつながった凹みにする"""
+    from shapely.geometry import Polygon, MultiPolygon, LinearRing
+    polys = list(g.geoms) if isinstance(g, MultiPolygon) else [g]
+    out = []
+    hit = False
+    for p_ in polys:
+        if p_.is_empty or not hasattr(p_, 'interiors'):
+            out.append(p_)
+            continue
+        if any(LinearRing(i.coords).intersects(p_.exterior) for i in p_.interiors):
+            hit = True
+            p_ = p_.buffer(-0.05, join_style=2).buffer(0.05, join_style=2)
+        out.append(p_)
+    if not hit:
+        return g
+    from shapely.ops import unary_union
+    return unary_union(out)
+
+
 def notch_cut(beam_g, heads, clr=None):
     """柱の面の層から抜く凹み：梁の外形のまわりに clr（NOTCH_CLR）の遊び。ただし頭の下半分（赤道より下）は遊び0：
     頭の下の縁が柱の肩にじかに載って、鉛直の力を伝える（ユーザー 11-11）"""
@@ -1732,6 +1753,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
                     ok_ = [tuple(q) for q in list(plate_g[k_].exterior.coords)[:-1]]
                     gf = region_2d(Cc['prims'], [[('poly', ok_), Cc['band']] + ([sq[k_]] if sq.get(k_) else [])]).difference(cut[k_])
                     gf = trim_flares(gf, [(G, h)] + mid_heads[j], s, C, P['tipR'] * pl['De'])
+                    gf = _open_touching(gf)
                     if wclip is not None:
                         gf = gf.intersection(wclip)
                     out['cols'] += _slabs(F, gf, off_, d, tol, tag + '柱%d面%s' % (j, k_), log, Cc['holes'])
