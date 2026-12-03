@@ -39,16 +39,22 @@ def _doc():
 
 
 def _objs(names):
+    """claude::モデル の下の、名前（後ろの2段）が names の層の物。層が隠れていても取る（12-04：基礎・床の層は隠してある）"""
     doc = _doc()
     out = []
-    for o in doc.Objects:
-        L = doc.Layers[o.Attributes.LayerIndex]
-        if not L.IsVisible or not o.Visible:
+    for i in range(doc.Layers.Count):
+        L = doc.Layers[i]
+        if L is None or L.IsDeleted:
             continue
-        fp = L.FullPath
+        fp = L.FullPath or ''
+        if not fp.startswith('claude::'):
+            continue
         tail = '::'.join(fp.split('::')[-2:])
-        if tail in names and isinstance(o.Geometry, (G.Brep, G.Extrusion)):
-            out.append((tail, o))
+        if tail not in names:
+            continue
+        for o in (doc.Objects.FindByLayer(L) or []):
+            if isinstance(o.Geometry, (G.Brep, G.Extrusion)):
+                out.append((tail, o))
     return out
 
 
