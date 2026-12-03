@@ -203,6 +203,19 @@ def zu_export(name, **kw):
         vp = _vp(G.Vector3d(*n_), G.Vector3d(0, 0, 1))
         res['lines'] = _hld(objs, vp, clip=clip, tol=0.5)
         res['objs'] = _meta(objs)
+        # 切り口（塗る形）：平面で切った輪を世界の座標で
+        cuts = []
+        for i, (tail, o) in enumerate(objs):
+            g = o.Geometry
+            if isinstance(g, G.Extrusion):
+                g = g.ToBrep()
+            ok, cs, ps = G.Intersect.Intersection.BrepPlane(g, pn, 0.05)
+            for c in (cs or []):
+                p_ = c.ToPolyline(0.2, 0.05, 0.0, 0.0)
+                if p_ is not None:
+                    cuts.append([i, [[round(q.X, 1), round(q.Y, 1), round(q.Z, 1)] for q in p_.ToPolyline()]])
+        res['cuts'] = cuts
+        res['target'] = [-17000.0, -29000.0, 3000.0]
         x_ = vp.CameraX
         res['axes'] = [[x_.X, x_.Y, x_.Z], [0, 0, 1]]
         res['plane'] = [o_, n_]
