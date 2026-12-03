@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'laser_moya 2026-12-04 00:30'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'laser_moya 2026-12-04 01:00'     # 版（直すたびに、そのときの時刻に）
 """
 母屋をメープル1 mmの帯で切る（ユーザー 12-03：1×3のヒノキ角材が無い）。
 母屋は60×150 → 1.2×3。メープルの厚さ1.0で代える（0.2薄い）。模型で付けるのはスパン14〜17だけ（11-27、層の重ね方）。
@@ -93,9 +93,9 @@ def sheet(W=225.0, Hs=95.0, margin=1.5, gap=0.6):
 
 # ---------------------------------------------------------------- 弓形の母屋（12-04）
 # スパン15の母屋は平面で直線、立面で上に緩く凸（../kettei.md 11-29）。11の帯はまっすぐに切ったので、
-# 上へ0.3 mm以上ふくらむ物を、上下の辺を弓形にした帯で切り直す（ユーザー 12-04）。スパン14の西の2本も同じくふくらむので入れる。
-# 形：Rhino の母屋を横から見た上の輪郭（両端と折れ目）を、なめらかにつないだ曲線（PCHIP）。下の辺は上の辺を3下げた物。両端は垂直。
-def bowed(min_bulge=0.3):
+# 上下の辺を弓形にした帯で切り直す（ユーザー 12-04）。tenjo 2026-12-04 00:35 で、スパン14・15の母屋は全部が上に凸（模型で0.1〜1.0 mm）。
+# 形：Rhino の母屋の上面の芯の線（tenjo の lines）を、なめらかにつないだ曲線（PCHIP）。下の辺は上の辺を3下げた物。両端は垂直。
+def bowed(min_bulge=0.0, spans=(14, 15)):
     d = json.load(open(os.path.join(HERE, 'data', 'purlins.json')))
     R = [np.array(r) for r in d['rays']]
     def side(p, r):
@@ -107,20 +107,21 @@ def bowed(min_bulge=0.3):
         a = np.array(pp['a']); b = np.array(pp['b']); m = (a[:2] + b[:2]) / 2
         sg = [np.sign(side(m, r)) for r in R]
         span = [8 + j for j in range(10) if sg[j] != sg[j + 1]][0]
-        if span not in SPANS:
+        if span not in spans:
             continue
         V = np.array(pp['v']); u = (b - a)[:2] / np.linalg.norm((b - a)[:2]); nrm = np.array([-u[1], u[0]])
         t = (V[:, :2] - a[:2]) @ u; w = (V[:, :2] - a[:2]) @ nrm
-        hi = V[:, 2] > (V[:, 2].min() + V[:, 2].max()) / 2          # 上の面の点
         Lr = float(np.linalg.norm((b - a)[:2]))
-        polys = []
-        for m_ in (hi & (w > w[hi].mean()), hi & (w <= w[hi].mean())):   # 上の面の2本の辺
-            q = np.array(sorted(zip(np.clip(t[m_], 0, Lr), V[m_, 2])))
-            polys.append(q)
-        # 横から見た上の輪郭＝2本の辺の高い方（屋根は横にも傾き、Rhino の母屋は片方の辺だけ折れている）
-        ts = np.unique(np.r_[polys[0][:, 0], polys[1][:, 0], 0.0, Lr])
-        zs = np.max([np.interp(ts, p_[:, 0], p_[:, 1]) for p_ in polys], axis=0)
-        top = np.c_[ts, zs]
+        if 'line' in pp:          # 母屋の上面の芯の線（tenjo の lines、12-04 から書き出す）
+            Lp = np.array(pp['line'])
+            top = np.array(sorted(zip(np.clip((Lp[:, :2] - a[:2]) @ u, 0, Lr), Lp[:, 2])))
+        else:
+            hi = V[:, 2] > (V[:, 2].min() + V[:, 2].max()) / 2
+            polys = []
+            for m_ in (hi & (w > w[hi].mean()), hi & (w <= w[hi].mean())):
+                polys.append(np.array(sorted(zip(np.clip(t[m_], 0, Lr), V[m_, 2]))))
+            ts = np.unique(np.r_[polys[0][:, 0], polys[1][:, 0], 0.0, Lr])
+            top = np.c_[ts, np.max([np.interp(ts, p_[:, 0], p_[:, 1]) for p_ in polys], axis=0)]
         per.setdefault(span, []).append((m[0], top))
     out = []
     for span, ps in per.items():
@@ -129,7 +130,7 @@ def bowed(min_bulge=0.3):
             x = (top[:, 0] - top[0, 0]) * S; z = (top[:, 1] - top[0, 1]) * S
             L = x[-1]
             chord = z[0] + (z[-1] - z[0]) * x / L
-            if (z - chord).max() < min_bulge:
+            if (z - chord).max() < min_bulge - 1e-9:
                 continue
             from scipy.interpolate import PchipInterpolator      # 折れ目をなめらかに（行き過ぎない）
             keep = np.r_[True, np.diff(x) > 0.05]
@@ -142,7 +143,7 @@ def bowed(min_bulge=0.3):
 def bowed_sheet():
     from shapely.geometry import Polygon
     items = bowed()
-    gap, m = 0.8, lk.MARGIN_SHEET
+    gap, m = 0.6, 1.5          # 11 と同じ：あき0.6・縁1.5（メープルの95の幅に入れる）
     geo = []
     for lab, L, bul, top in items:
         pts = list(map(tuple, top)) + [tuple(p) for p in (top - [0, H])[::-1]]
@@ -150,14 +151,14 @@ def bowed_sheet():
         x0, y0, _, _ = g.bounds
         from shapely import affinity
         geo.append((lab, affinity.translate(g, -x0, -y0), bul))
-    cols = 2
+    cols = 3
     colw = max(g.bounds[2] for _, g, _ in geo) + gap
     rowh = max(g.bounds[3] for _, g, _ in geo) + gap
     rows = (len(geo) + cols - 1) // cols
     W = round(2 * m + cols * colw - gap + 0.5); Hs = round(2 * m + rows * rowh - gap + 0.5)
-    s = lk.Sheet('17_母屋_弓形_スパン15ほか_メープル1', W, Hs,
-                 VERSION + f'。メープル1 mmの残り（{W}×{Hs}以上）。上に凸の母屋{len(geo)}本（スパン15と、スパン14の西の2本）を弓形の帯に。'
-                 '11で切ったまっすぐな同じ番号の物と置き換える。番号は部品の中（スパン-東からの順、11と同じ）。番号を読む向きで、上の辺が屋根の側、左の端が東（いちばん高い所は東から約1/3）', 'maple1')
+    s = lk.Sheet('17_母屋_弓形_スパン14と15_メープル1', W, Hs,
+                 VERSION + f'。メープル1 mmの残り（{W}×{Hs}以上）。上に凸の母屋{len(geo)}本（スパン14・15の全部、tenjo 2026-12-04 00:35）を弓形の帯に。縁は1.5なので、板はクリップかテープで押さえる。'
+                 '11で切ったまっすぐな同じ番号の物と置き換える。番号は部品の中（スパン-東からの順、11と同じ）。番号を読む向きで、上の辺が屋根の側、左の端が東（いちばん高い所は真ん中）', 'maple1')
     s.add(box(0, 0, W, Hs), 'ref')
     from shapely import affinity
     for i, (lab, g, bul) in enumerate(geo):

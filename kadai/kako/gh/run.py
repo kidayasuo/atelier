@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-02 13:45'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-04 01:10'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -218,15 +218,16 @@ def export_flat(path=None):
         os.path.basename(path), len(out['plates']), len(out['floors']), len(out['cols']), len(gs), len(out['rays']), out['version'])
 
 
-def export_tsuppari(path=None):
+def export_tsuppari(path=None, tsuma=False):
     """模型係の data/tsuppari_flat.json（12-02）：東と西の壁の、柱と柱のあいだのツッパリ（柱の外の面とツラの横材）。
     胴差・2本目の胴差・東の帯のまぐさ・東の軒桁・西の低い帯の横材・柱から柱の窓台とまぐさ（長さ1.8 m 以上）。南北の妻の材は除く。
     部品ごとに：name・k（真ん中の架構の位置）・z（下端・上端）・t（壁の厚さの向きの幅＝板の厚さ）・
     まっすぐな材は立面の外形 elev（弦の向きの座標, z。origin・X が弦の始まりと向き）と、両端の小口の平面の角度 ends
-    （0＝直角。柱の面に合わせて斜めに切る所）。曲がった材は平面の輪 plan（x, y）"""
+    （0＝直角。柱の面に合わせて斜めに切る所）。曲がった材は平面の輪 plan（x, y）
+    tsuma=True：南北の妻の層の材だけを data/tsuppari_tsuma.json に（12-04、ユーザー：構造を伝える横材は南も北も作る）"""
     import json
     import math as _m
-    path = path or os.path.join(HERE, '..', 'mokei', 'data', 'tsuppari_flat.json')
+    path = path or os.path.join(HERE, '..', 'mokei', 'data', 'tsuppari_tsuma.json' if tsuma else 'tsuppari_flat.json')
     r = build(['jikumi'])
     J = r['jikumi']
     KB = J['_kabeji']()
@@ -241,8 +242,8 @@ def export_tsuppari(path=None):
         b = getattr(b, 'Value', b)
         bb = b.GetBoundingBox(True)
         c = bb.Center
-        if W.off(sof(c)) > -1.0:
-            return None                                   # 妻の層の材
+        if (W.off(sof(c)) > -1.0) != bool(tsuma):
+            return None                                   # 妻の層の材（tsuma のときは妻の層の材だけ）
         vs = [v.Location for v in b.Vertices]
         # 材の向き：両端（壁に沿った s の最小・最大）の点を結ぶ弦
         ss = [sof(q) for q in vs]
