@@ -1,6 +1,6 @@
 # キーと桁のSTL（模型 1/50、単位 mm）。版：keys 2026-12-03 08:40
 import numpy as np, os, struct
-VERSION='keys 2026-12-03 09:05'
+VERSION='keys 2026-12-03 10:40'
 OUT=os.environ.get('KEYS_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'keys')); os.makedirs(OUT,exist_ok=True)
 A,B=3.6,5.2          # 楕円（実物180×260）
 def rod(L,a=A,b=B,n=96):
@@ -37,4 +37,26 @@ def box_(x0,y0,z0,x1,y1,z1):
     return t
 boss=[tuple((x,y,z+2.0) for x,y,z in tr) for tr in rod(1.0,A-0.1,B-0.1)]
 save('押し込み具_深さ1mm.stl', box_(-7,-5,0,7,5,2)+boss)
+# 一度に刷る物を1つのSTLにまとめる（ユーザー 12-03）。棒は軸を縦に立てて並べる
+def place(tris,dx,dy):
+    return [tuple((x+dx,y+dy,z) for x,y,z in tr) for tr in tris]
+def plate(name, groups, pitch_x=6.0, pitch_y=8.0, cols=12):
+    out=[]; y=None; half=0.0
+    for g in groups:
+        tris,n,(w,h)=g[:3]; same_row=len(g)>3 and g[3]
+        if not same_row:
+            col=0
+            y = 0.0 if y is None else y+half+2.5+h/2     # 前の行の半分＋あき＋この行の半分
+            half=h/2
+        for _ in range(n):
+            if col==cols: col=0; y+=half*2+2.5
+            out+=place(tris,col*max(pitch_x,w+2.5),y); col+=1
+        half=max(half,h/2)
+    save(name,out)
+R10,R9,R8=rod(10.0),rod(9.0),rod(8.0)
+plate('刷る1_いま_合わせの見本4と押し込み具3.stl',
+      [(rod(10.0,A+0.0,B+0.0),1,(A,B)),(rod(11.0,A+0.05,B+0.05),1,(A,B),True),(rod(12.0,A+0.10,B+0.10),1,(A,B),True),(rod(13.0,A+0.15,B+0.15),1,(A,B),True),
+       (box_(-7,-5,0,7,5,2)+boss,3,(14,10))])
+plate('刷る2_太さが決まってから_キー55と長い仮のキー10と桁の予備14.stl',
+      [(R10,37,(A,B)),(R9,5,(A,B)),(R8,13,(A,B)),(rod(30.0,A-0.05,B-0.05),10,(A,B)),(rod(52.4),10,(A,B)),(rod(53.0),4,(A,B))])
 print(sorted(os.listdir(OUT)))
