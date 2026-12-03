@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'kakou 2026-12-03 09:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kakou 2026-12-03 19:05'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「架構」部品（遊戯室の架構、第4課題「架構と建築」）　2026-11-09夜に作り直し
 版：VERSION（下の定数）。log の1行目にも出る。直すたびに日時を書き換える。
@@ -1608,6 +1608,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
     # 2階の床梁
     mid_heads = {j: [] for j in range(len(sup))}
     floor_g = []
+    floor_gS = {}        # 南の外の床梁（k8、案2）の形。その側の柱の面の層の凹みに使う
     # 2階の床梁は内の柱から西の柱まで（東の柱と内の柱のあいだには作らない：東の柱の引張りを増やさず、
     # 東の帯の吹き抜けを残す、ユーザー 11-16）。内の柱が無い架構では柱から柱まで。
     # midsE が True の架構（k18、北の妻の耐風梁、ユーザー 11-27）では東の柱から：東の柱にも頭の膨らみと楕円の穴ができる
@@ -1655,12 +1656,26 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
             keyS = '+' if (F.d[0] * F.p[1] - F.d[1] * F.p[0]) > 0 else '-'
             eS = sup[0] + C / 2.0
             DlS = (lambda s, eS=eS, s1=sup[1], D0_=P['Df']: D0_ if s >= s1 else
-                   CANT_TIP + (D0_ - CANT_TIP) * (s - eS) / (s1 - eS))
-            BfS = beam_2d(P, (ztop, 0.0), sup[j0:], DlS, hoff=hoffF or None, extE=eS,
-                          nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
+                   max(CANT_TIP, CANT_TIP + (D0_ - CANT_TIP) * (s - eS) / (s1 - eS)))
+            if P.get('fSouthHead', 1.0) > 0.5:
+                # 南東の角の柱との取り合いは、図面とRhinoでは本来の形：東の柱にも頭の膨らみとキーの穴（k18の耐風梁と同じ）。
+                # 模型は柱を作り直す材料が無いので、梁だけ作り直して柱の面に突き付ける（ユーザー 12-03、案2）
+                hoffS = dict(hoffE) if hoffE else {}
+                if hoffF.get(len(sup) - 1 - j0) is not None:
+                    hoffS[len(sup) - 1] = hoffF[len(sup) - 1 - j0]
+                BfS = beam_2d(P, (ztop, 0.0), sup, DlS, hoff=hoffS or None,
+                              nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
+                if BfS['heads']:
+                    gh0 = BfS['heads'][0]
+                    mid_heads[0].append(gh0)
+                    out['ptM'].append(F.P(gh0[0][0], gh0[0][1]))
+            else:
+                BfS = beam_2d(P, (ztop, 0.0), sup[j0:], DlS, hoff=hoffF or None, extE=eS,
+                              nodes=[tuple(n_[1:2]) + tuple(n_[3:]) for n_ in nF])
             gS = region_2d(BfS['prims'], [[BfS['clip']]])
             if wcut is not None:
                 gS = gS.intersection(_boxW(-1e6, -1e6, wcut, 1e6))
+            floor_gS[keyS] = floor_gS.get(keyS, []) + [gS]
             log.append('%s：南の外の床梁の先を南東の角の柱の面まで（s %.0f、先のせい %d）' % (tag, eS, CANT_TIP))
         for key in ('+', '-'):
             gk_ = gS if key == keyS else g
@@ -1674,7 +1689,7 @@ def geom_one(pl, P, showcol, mids, tol, log, midsE=False, nodes=None):
         o0 = outline_2d(B0['prims'], [[B0['clip']]])
         z0, m, _ = tops['0']
         all_heads = list(heads) + [gh for j_ in mid_heads for gh in mid_heads[j_]]
-        cut = {k_: notch_cut(unary_union([plate_g[k_]] + floor_g), all_heads) for k_ in plate_g}
+        cut = {k_: notch_cut(unary_union([plate_g[k_]] + floor_g + floor_gS.get(k_, [])), all_heads) for k_ in plate_g}
         for j, s in enumerate(sup):
             G, h = heads[j]
             Cc = column_2d(s, C, P['FL'], z0 + m * s, [(G, h)] + mid_heads[j], G)
