@@ -1041,10 +1041,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             # 柱の面で組むとき：芯から芯を渡し、sq_band が柱（と梁）の面で四角に止める。南北の妻の両端の柱では、
             # 柱の外の縁まで延ばす（12-03、ユーザー：妻の2階の窓の窓台と2本目の胴差の長さが違った。柱の表面に留める）
             L2_, R2_ = max(lo), min(hi)
+            crs_ = [c_ + sh for c_, w_ in getattr(W, 'corners', []) for sh in (0.0, W.L, -W.L)]
             if any(abs(((L2_ - g_) + W.L / 2.0) % W.L - W.L / 2.0) < 2.0 for g_ in gend_s):
-                L2_ -= colW / 2.0
+                n_ = L2_ - colW / 2.0
+                L2_ = max([n_] + [c_ for c_ in crs_ if n_ <= c_ <= L2_])     # 妻の角（丸みの始まり）を越えない
             if any(abs(((R2_ - g_) + W.L / 2.0) % W.L - W.L / 2.0) < 2.0 for g_ in gend_s):
-                R2_ += colW / 2.0
+                n_ = R2_ + colW / 2.0
+                R2_ = min([n_] + [c_ for c_ in crs_ if R2_ <= c_ <= n_])
             return L2_, R2_
         if a < L_ + 1.0:
             L_ = max(lo) - colW / 2.0          # 開口が受け材の下まで来る（南の入口の角の柱）：受け材の下も通す
