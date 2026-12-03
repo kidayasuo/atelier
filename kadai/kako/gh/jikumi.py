@@ -1351,6 +1351,38 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     log.append('間隔：内のり400を超える所 %d・100未満の所 %d' % (len(wide), len(narrow)))
     # 横の材の両端の支え（12-02、ユーザー：横材が支えられていないのに気づいていない）。小口のすぐ先（6 mm）の、
     # 壁の厚さの手前・真ん中・奥 × 高さの下・真ん中・上の 9 点のうち、架構の部材かほかの壁の材の中にある点の数
+    # 外壁の外の面より外へ出た横の材を、外の面で切る（12-04：南の妻の材が南東の角で東の壁の外へ96出ていた）
+    env_pts = [W.at(W.L * i / 1200.0, eD) for i in range(1200)]
+    env_ = rg.PolylineCurve([rg.Point3d(q.X, q.Y, 0.0) for q in env_pts + [env_pts[0]]])
+    nclip = 0
+    if env_.IsClosed:
+        exv = rg.Extrusion.Create(env_, 12000.0, True)
+        envb = exv.ToBrep() if exv else None
+        if envb is not None:
+            bbz = envb.GetBoundingBox(True)
+            if bbz.Min.Z > -1.0:
+                envb.Translate(rg.Vector3d(0, 0, -1000.0))
+            else:
+                envb.Translate(rg.Vector3d(0, 0, -1000.0 - bbz.Min.Z))
+            for lst_ in (dodai, dosa, dosa2, obi, noki, band, heads, sills):
+                for i_, x_ in enumerate(lst_):
+                    bbx_ = x_.GetBoundingBox(True)
+                    outside = False
+                    # 材の頂点のどれかが外の面の外にあるか
+                    vs_ = [v_.Location for v_ in x_.Vertices]
+                    for v_ in vs_:
+                        if env_.Contains(rg.Point3d(v_.X, v_.Y, 0.0), rg.Plane.WorldXY, 0.5) == rg.PointContainment.Outside:
+                            outside = True
+                            break
+                    if not outside:
+                        continue
+                    r_ = rg.Brep.CreateBooleanIntersection(x_, envb, TOL)
+                    if r_ and len(r_) >= 1:
+                        lst_[i_] = max(r_, key=lambda b_: b_.GetVolume())
+                        nclip += 1
+    log.append('外壁の外の面より外へ出ていて切った横の材 %d' % nclip)
+    members = list(dodai) + list(dosa) + list(dosa2) + list(obi) + list(noki)
+
     # 西の柱の楔形の付け柱（ユーザー 12-03、案B）：柱は架構の向き（扇）に立ち、直線の壁に4〜8°斜め。外の角の一方だけが
     # 壁の線に乗り、もう一方は内に入る（k9で約22→k14で約45）。その三角を付け柱で埋め、付け柱の外の面を壁の線にそろえる。
     # 横材・合板・仕上げは壁の線のまま、材の端は付け柱の外の面とツラになる
