@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 15:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 16:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -954,6 +954,13 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if v_ is not None:
                 cols_s.append(v_)
     cols_s = sorted(set(round(c_, 0) for c_ in cols_s))
+    gend_s = []                                  # 南北の妻の両端の柱（妻の材はその柱の外の縁まで、12-03）
+    for k_ in (kS, kN):
+        v_l = sup.get(k_, [])
+        for v0 in ([min(v_l), max(v_l)] if v_l else []):
+            v_ = s_on_face(k_, v0)
+            if v_ is not None:
+                gend_s.append(round(v_, 0))
 
     def near_col(s_, pad=0.0):
         return any(abs(s_ - c_) < colW / 2.0 + pad or abs(s_ + W.L - c_) < colW / 2.0 + pad or abs(s_ - W.L - c_) < colW / 2.0 + pad
@@ -1031,7 +1038,14 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             return None
         L_, R_ = max(lo) + colW / 2.0, min(hi) - colW / 2.0
         if cp_:
-            return max(lo), min(hi)            # 柱の面で組むとき：芯から芯を渡し、sq_band が柱（と梁）の面で四角に止める
+            # 柱の面で組むとき：芯から芯を渡し、sq_band が柱（と梁）の面で四角に止める。南北の妻の両端の柱では、
+            # 柱の外の縁まで延ばす（12-03、ユーザー：妻の2階の窓の窓台と2本目の胴差の長さが違った。柱の表面に留める）
+            L2_, R2_ = max(lo), min(hi)
+            if any(abs(((L2_ - g_) + W.L / 2.0) % W.L - W.L / 2.0) < 2.0 for g_ in gend_s):
+                L2_ -= colW / 2.0
+            if any(abs(((R2_ - g_) + W.L / 2.0) % W.L - W.L / 2.0) < 2.0 for g_ in gend_s):
+                R2_ += colW / 2.0
+            return L2_, R2_
         if a < L_ + 1.0:
             L_ = max(lo) - colW / 2.0          # 開口が受け材の下まで来る（南の入口の角の柱）：受け材の下も通す
         if b > R_ - 1.0:
