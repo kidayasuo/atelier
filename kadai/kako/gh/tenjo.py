@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-12-02 10:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-12-04 00:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -204,6 +204,24 @@ def drape(roof, a, b, step=200.0):
     return c
 
 
+def _straighten(secs, tol=2.0):
+    """断面の中心がまっすぐ（ずれ tol 以下）に並ぶなら、始めの断面をそのまま終わりの中心へ平行に移した2枚に：
+    材は直線で、面は平ら（12-04、ユーザー：母屋や西の縁の材の直線の部分は直線に）。曲がっていれば secs のまま"""
+    if len(secs) < 3:
+        return secs, False
+    cs = []
+    for c in secs:
+        ok, pl = c.TryGetPolyline()
+        q = list(pl)[:-1]
+        cs.append(rg.Point3d(sum(v.X for v in q) / len(q), sum(v.Y for v in q) / len(q), sum(v.Z for v in q) / len(q)))
+    ln = rg.Line(cs[0], cs[-1])
+    if max(ln.DistanceTo(c, True) for c in cs) > tol:
+        return secs, False
+    last = secs[0].DuplicateCurve()
+    last.Translate(cs[-1] - cs[0])
+    return [secs[0], last], True
+
+
 def purlin_brep(roof, seg, w, h):
     n_ = max(2, int(seg.GetLength() / 400.0) + 1)
     secs = []
@@ -216,6 +234,7 @@ def purlin_brep(roof, seg, w, h):
         g.Unitize()
         a, b = p + g * (w / 2), p - g * (w / 2)
         secs.append(rg.PolylineCurve([a, b, b - n * h, a - n * h, a]))
+    secs, _ = _straighten(secs)
     return _loft_solid(secs)
 
 
@@ -238,6 +257,7 @@ def edge_brep(roof, path, w, h):
             q.append(rg.Point3d(x, y, z))
         a, b = q
         secs.append(rg.PolylineCurve([a, b, b - rg.Vector3d(0, 0, h), a - rg.Vector3d(0, 0, h), a]))
+    secs, _ = _straighten(secs)
     return _loft_solid(secs)
 
 
