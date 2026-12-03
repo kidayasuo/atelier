@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 14:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 15:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -151,9 +151,12 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
                 continue                         # 継ぎ目をまたぐ柱は使わない
             if sa > sb:
                 sa, sb, ca, cb = sb, sa, cb, ca
-            colsP.append((sa, sb, ca, cb))
-            if side == 'W':
+            if side == 'W' and wface:
+                # 西（12-03、ユーザー）：材の外の面は、柱の外の角を通る線（壁の線。軒桁＝壁ぎわの縁の材もこの線）にツラ。
+                # 柱は壁の線の内にあり、いちばん外の角で壁の線に接する（kakou の柱の外の面の決め方）。層は壁の線のまま
                 wcl_.append((sa, sb, ca, cb))
+                continue
+            colsP.append((sa, sb, ca, cb))
     colsP.sort()
     segs2 = []                                   # (s0, s1, p0, p1)
     segs3 = []                                   # 曲がり：(s0, s1, 端のずれ0, 端のずれ1)
@@ -197,8 +200,8 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
                 if dev < 40.0:                   # まっすぐな壁のあいだだけ弦に（曲がり・角は壁の線のまま）
                     segs2.append((sb, sa2, cb, ca2))
 
-    if wface and wcl_:
-        # 西の柱のあいだ（12-03、ユーザー）：壁の線がまっすぐなら、柱の外の面の角と角を結ぶまっすぐな材。曲がりなら、
+    if False:
+        # 西の柱のあいだ（12-03、ユーザー、やめた：壁の線のままにする）：壁の線がまっすぐなら、柱の外の面の角と角を結ぶまっすぐな材。曲がりなら、
         # 壁の線を忘れて、柱の外の面にツラになる曲線（端の向きは、隣がまっすぐならその向き、でなければ柱の外の面の向き）。
         # 継ぎ目をまたぐあいだも同じに扱う
         wl = sorted(wcl_)
@@ -506,27 +509,59 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             return (kc_, dd_) if abs(dd_) < lim else None
 
         def _wend(e_, sg_):
-            """西の柱の外の面の角を通る、柱の側面の平らな面（12-03、ユーザー：柱の角と面になるように、柱の角度で真っ直ぐ一回で切る）。
-            返す：(切る面（法線は柱の側）, 延ばす長さ) か None"""
+            """西の柱に当たる端（12-03、ユーザー：材の外の面は柱の外の角を通る壁の線にツラ。柱の角度にまっすぐ一回で切る）。
+            材が当たる柱の面（材の側の側面か、柱の外の面）を選ぶ。返す：(切る面（法線は柱の側）, まっすぐ延ばす長さ, 0) か None"""
             wc_ = getattr(W, 'wcols', None) or []
             best = None
             for sa_, sb_, ca_, cb_ in wc_:
                 for sh in (0.0, W.L, -W.L):
-                    if sg_ < 0:
-                        dd = e_ - (sb_ + sh)
-                        if -300.0 < dd < 700.0 and (best is None or abs(dd) < abs(best[0])):
-                            best = (dd, cb_, ca_, cb_)
-                    else:
-                        dd = (sa_ + sh) - e_
-                        if -300.0 < dd < 700.0 and (best is None or abs(dd) < abs(best[0])):
-                            best = (dd, ca_, ca_, cb_)
+                    dd = (e_ - (sb_ + sh)) if sg_ < 0 else ((sa_ + sh) - e_)
+                    if -400.0 < dd < 900.0 and (best is None or abs(dd) < abs(best[0])):
+                        best = (dd, ca_, cb_)
             if best is None:
                 return None
-            dd, q_, ca_, cb_ = best
+            dd, ca_, cb_ = best
             uv = rg.Vector3d(cb_ - ca_)
             uv.Unitize()
-            nrm_ = -uv if sg_ < 0 else uv
-            return rg.Plane(rg.Point3d(q_.X, q_.Y, 0.0), nrm_), max(0.0, dd) + 150.0, max(0.0, dd)
+            _, T0_, n0_ = W.frame(e_ % W.L)
+            dout = rg.Vector3d(-uv.Y, uv.X, 0.0)
+            if dout * rg.Vector3d(n0_.X, n0_.Y, 0.0) < 0:
+                dout = -dout
+            T_ = rg.Vector3d(T0_.X * sg_, T0_.Y * sg_, 0.0)
+            T_.Unitize()
+            po = W.at(e_ % W.L, eD)
+            pi = W.at(e_ % W.L, 0.0)
+            po = rg.Point3d(po.X, po.Y, 0.0)
+            pi = rg.Point3d(pi.X, pi.Y, 0.0)
+
+            def _hitpl(org_, nrm_):
+                den = T_ * nrm_
+                if abs(den) < 1e-6:
+                    return None
+                to_ = ((org_ - po) * nrm_) / den
+                ti_ = ((org_ - pi) * nrm_) / den
+                return to_, ti_, po + T_ * to_, pi + T_ * ti_
+            cands = []
+            # 材の側の側面（小さい角度の柱）：法線は柱の側
+            sc_ = cb_ if sg_ < 0 else ca_
+            ns_ = -uv if sg_ < 0 else uv
+            r_ = _hitpl(sc_, ns_)
+            if r_:
+                to_, ti_, qo_, qi_ = r_
+                vo, vi = (qo_ - sc_) * dout, (qi_ - sc_) * dout
+                if to_ > -60.0 and ti_ > -60.0 and -305.0 <= min(vo, vi) and max(vo, vi) <= 35.0:
+                    cands.append((rg.Plane(sc_, ns_), max(to_, ti_)))
+            # 柱の外の面（大きな角度の柱）：法線は柱の内へ
+            r_ = _hitpl(ca_, -dout)
+            if r_:
+                to_, ti_, qo_, qi_ = r_
+                wo, wi = (qo_ - ca_) * uv, (qi_ - ca_) * uv
+                if to_ > -60.0 and ti_ > -60.0 and -35.0 <= min(wo, wi) and max(wo, wi) <= 335.0:
+                    cands.append((rg.Plane(ca_, -dout), max(to_, ti_)))
+            if not cands:
+                return None
+            pl_, ext_ = cands[0]
+            return pl_, max(0.0, ext_) + 30.0, 0.0
         # 斜めの柱の角が層の片側だけにかかって、柱の中に短い切れ端の区間ができる：作らない（12-03、ユーザー：k16の土台）
         _fr = [(a_, b_) for a_, b_ in _fr if not (b_ - a_ < 250.0 and _near_col((a_ + b_) / 2.0, 450.0))]
         for a_, b_ in _fr:
@@ -572,7 +607,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             # 角のちょうど上では層が柱の面の向きに折れるので、角の3 mm手前まで（12-03：斜めの柱で小口がねじれて外へ51出た）
             x_ = KB['band_solid'](W, a_ - (max(0.0, wa[2] - 3.0) if wa else ea), b_ + (max(0.0, wb[2] - 3.0) if wb else eb), 0.0, eD,
                                   lambda q_, a_=a_, b_=b_: zfn_(min(max(q_, a_), b_)),     # 延ばした所の高さは端の高さのまま
-                                  160.0 if wa else 0.0, 160.0 if wb else 0.0)
+                                  wa[1] if wa else 0.0, wb[1] if wb else 0.0)
             if not x_:
                 continue
             pcs_ = list(x_.GetConnectedComponents() or []) or [x_]
