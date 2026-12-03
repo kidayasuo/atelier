@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-03 16:45'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-03 17:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -1062,6 +1062,39 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 return None
         return L_, R_
 
+    # 角の丸み（層のずれが変わる所）。まぐさ・窓台は丸みに入らない（ユーザー 12-03：南西の角の丸みを邪魔しない）
+    rounds_ = []
+    off_ = getattr(W, 'off', None)
+    if off_ is not None:
+        for ra_, rb_, k_ in W.segs:
+            if rb_ - ra_ > 2.0 and abs(off_(ra_ + 1.0) - off_(rb_ - 1.0)) > 1.0:
+                rounds_ += [(ra_ + sh, rb_ + sh) for sh in (0.0, W.L, -W.L)]
+
+    def ext_span(a, b, z0, z1, nm):
+        """まぐさ・窓台を、理由のある所まで延ばす（ユーザー 12-03：窓の途中で理由なく止まる材は端まで）。
+        左右それぞれ、いちばん近い（柱・角の丸みの始まり・高さ z0〜z1 が重なるほかの開口の縦材の外の縁）まで"""
+        cs_ = col_span(a, b, -1e9, -1e9 + 1.0)       # 柱の所（高さの重なりは下で見る）
+        if not cs_:
+            return None
+        L_, R_ = cs_
+        for ra_, rb_ in rounds_:
+            if rb_ <= a + 1.0 and rb_ > L_:
+                L_ = rb_
+            if ra_ >= b - 1.0 and ra_ < R_:
+                R_ = ra_
+        for a2, b2, p0, p1, nm2 in opens:
+            if (a2, b2) == (a, b) or not (p0 < z1 and p1 > z0):
+                continue
+            for sh in (0.0, W.L, -W.L):
+                if b2 + sh <= a + 1.0 and b2 + sh + sW > L_:
+                    L_ = b2 + sh + sW
+                if a2 + sh >= b - 1.0 and a2 + sh - sW < R_:
+                    R_ = a2 + sh - sW
+        if R_ - L_ > 8000.0:
+            return None
+        L0_, R0_ = jamb_span(a, b)
+        return min(L_, L0_), max(R_, R0_)
+
     # 6c. 開口のまぐさと窓台。幅1.2 mを超える開口と東の倉庫の扉は、柱から柱へ渡す（11-30の決まり、ユーザー 12-02：案A）
     heads, sills, hs_log = [], [], []
     for a, b, o0, o1, nm in sorted(opens):
@@ -1097,7 +1130,8 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                 hH, fill = 105.0, False
             if fill:
                 hH = za - o1
-            cs2 = col_span(a, b, o1, o1 + hH) if big and not fill else None
+            cs2 = None if fill else ((col_span(a, b, o1, o1 + hH) if big else None) if '南の入口' in nm
+                                     else ext_span(a, b, o1, o1 + hH, nm))
             L_, R_ = cs2 if cs2 else (L0_, R0_)
             hbs = sq_band(L_, R_, lambda s_, o1=o1, hH=hH: (o1, o1 + hH))
             heads += hbs
@@ -1109,7 +1143,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             fill = zb is not None and o0 - zb <= 300.0
             if fill:
                 sH = o0 - zb
-            cs2 = col_span(a, b, o0 - sH, o0) if big and not fill else None
+            cs2 = None if fill else ext_span(a, b, o0 - sH, o0, nm)
             L_, R_ = cs2 if cs2 else (L0_, R0_)
             sbs = sq_band(L_, R_, lambda s_, o0=o0, sH=sH: (o0 - sH, o0))
             sills += sbs
