@@ -549,7 +549,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
             if r_:
                 to_, ti_, qo_, qi_ = r_
                 vo, vi = (qo_ - sc_) * dout, (qi_ - sc_) * dout
-                if to_ > -60.0 and ti_ > -60.0 and -305.0 <= min(vo, vi) and max(vo, vi) <= 60.0:   # 柱の角より外の分は楔の付け柱に当たる（12-03、案B）
+                if to_ > -60.0 and ti_ > -60.0 and -305.0 <= min(vo, vi) and max(vo, vi) <= 80.0:   # 柱の角より外の分は楔の付け柱に当たる（12-03、案B）
                     cands.append((rg.Plane(sc_, ns_), max(to_, ti_)))
             # 柱の外の面（大きな角度の柱）：法線は柱の内へ
             r_ = _hitpl(ca_, -dout)
@@ -1349,7 +1349,55 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     log.append('間隔：内のり400を超える所 %d・100未満の所 %d' % (len(wide), len(narrow)))
     # 横の材の両端の支え（12-02、ユーザー：横材が支えられていないのに気づいていない）。小口のすぐ先（6 mm）の、
     # 壁の厚さの手前・真ん中・奥 × 高さの下・真ん中・上の 9 点のうち、架構の部材かほかの壁の材の中にある点の数
-    allw = [(b_, b_.GetBoundingBox(True)) for b_ in list(obst) + members + band + heads + sills + ukezai + studs]
+    # 西の柱の楔形の付け柱（ユーザー 12-03、案B）：柱は架構の向き（扇）に立ち、直線の壁に4〜8°斜め。外の角の一方だけが
+    # 壁の線に乗り、もう一方は内に入る（k9で約22→k14で約45）。その三角を付け柱で埋め、付け柱の外の面を壁の線にそろえる。
+    # 横材・合板・仕上げは壁の線のまま、材の端は付け柱の外の面とツラになる
+    tsuke = []
+    C0_ = rg.Point3d(KB['CX'], KB['CY'], 0.0)
+    for sa_, sb_, ca_, cb_ in (getattr(W, 'wcols', None) or []):
+        ds_ = []
+        for p_ in (ca_, cb_):
+            ok_, t_ = W.c.ClosestPoint(rg.Point3d(p_.X, p_.Y, 0.0))
+            ds_.append(W.c.PointAt(t_).DistanceTo(rg.Point3d(p_.X, p_.Y, 0.0)))
+        if max(ds_) < 2.0:
+            continue
+        pin, pon = (ca_, cb_) if ds_[0] > ds_[1] else (cb_, ca_)
+        pin, pon = rg.Point3d(pin.X, pin.Y, 0.0), rg.Point3d(pon.X, pon.Y, 0.0)
+        dv_ = rg.Vector3d(pin - C0_)
+        dv_.Unitize()
+        ln_ = rg.LineCurve(pin - dv_ * 500.0, pin + dv_ * 2000.0)
+        xs_ = rg.Intersect.Intersection.CurveCurve(W.c, ln_, KB['TOL'], KB['TOL'])
+        if not xs_ or xs_.Count == 0:
+            continue
+        pw = min((rg.Point3d(x_.PointA.X, x_.PointA.Y, 0.0) for x_ in xs_), key=lambda q_: q_.DistanceTo(pin))
+        if pw.DistanceTo(pin) > 80.0:
+            continue
+        zt_ = None
+        for b_ in obst:
+            bb_ = b_.GetBoundingBox(True)
+            if bb_.Max.Z - bb_.Min.Z < 800.0 or bb_.Min.Z > 500.0:
+                continue
+            if math.hypot(bb_.Center.X - pin.X, bb_.Center.Y - pin.Y) > 400.0:
+                continue
+            zt_ = bb_.Max.Z if zt_ is None else max(zt_, bb_.Max.Z)
+        if zt_ is None:
+            continue
+        zt_ = min(zt_, max([bb_.Max.Z for x_ in (dosa + dosa2 + band + heads + sills + noki + dodai)
+                            for bb_ in [x_.GetBoundingBox(True)]
+                            if bb_.Min.X - 400 < pin.X < bb_.Max.X + 400 and bb_.Min.Y - 400 < pin.Y < bb_.Max.Y + 400] or [zt_]))
+        pl_ = rg.PolylineCurve([pon, pin, pw, pon])
+        ex_ = rg.Extrusion.Create(pl_, zt_, True)
+        if ex_ is None:
+            continue
+        bx_ = ex_.ToBrep()
+        bbx = bx_.GetBoundingBox(True)
+        if bbx.Min.Z < -1.0:
+            bx_.Translate(rg.Vector3d(0, 0, -bbx.Min.Z))
+        tsuke.append(bx_)
+        log.append('  付け柱 k%.2f：厚さ %.0f、高さ 0〜%.0f' % (KB['k_of'](pin.X, pin.Y), pw.DistanceTo(pin), zt_))
+    log.append('西の柱の楔形の付け柱 %d' % len(tsuke))
+
+    allw = [(b_, b_.GetBoundingBox(True)) for b_ in list(obst) + members + band + heads + sills + ukezai + studs + tsuke]
 
     def inside_any(p_, self_):
         for b_, bb_ in allw:
@@ -1451,54 +1499,6 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
         log.append('  広い：' + l_)
     for l_ in narrow[:20]:
         log.append('  狭い：' + l_)
-    # 西の柱の楔形の付け柱（ユーザー 12-03、案B）：柱は架構の向き（扇）に立ち、直線の壁に4〜8°斜め。外の角の一方だけが
-    # 壁の線に乗り、もう一方は内に入る（k9で約22→k14で約45）。その三角を付け柱で埋め、付け柱の外の面を壁の線にそろえる。
-    # 横材・合板・仕上げは壁の線のまま、材の端は付け柱の外の面とツラになる
-    tsuke = []
-    C0_ = rg.Point3d(KB['CX'], KB['CY'], 0.0)
-    for sa_, sb_, ca_, cb_ in (getattr(W, 'wcols', None) or []):
-        ds_ = []
-        for p_ in (ca_, cb_):
-            ok_, t_ = W.c.ClosestPoint(rg.Point3d(p_.X, p_.Y, 0.0))
-            ds_.append(W.c.PointAt(t_).DistanceTo(rg.Point3d(p_.X, p_.Y, 0.0)))
-        if max(ds_) < 2.0:
-            continue
-        pin, pon = (ca_, cb_) if ds_[0] > ds_[1] else (cb_, ca_)
-        pin, pon = rg.Point3d(pin.X, pin.Y, 0.0), rg.Point3d(pon.X, pon.Y, 0.0)
-        dv_ = rg.Vector3d(pin - C0_)
-        dv_.Unitize()
-        ln_ = rg.LineCurve(pin - dv_ * 500.0, pin + dv_ * 2000.0)
-        xs_ = rg.Intersect.Intersection.CurveCurve(W.c, ln_, KB['TOL'], KB['TOL'])
-        if not xs_ or xs_.Count == 0:
-            continue
-        pw = min((rg.Point3d(x_.PointA.X, x_.PointA.Y, 0.0) for x_ in xs_), key=lambda q_: q_.DistanceTo(pin))
-        if pw.DistanceTo(pin) > 80.0:
-            continue
-        zt_ = None
-        for b_ in obst:
-            bb_ = b_.GetBoundingBox(True)
-            if bb_.Max.Z - bb_.Min.Z < 800.0 or bb_.Min.Z > 500.0:
-                continue
-            if math.hypot(bb_.Center.X - pin.X, bb_.Center.Y - pin.Y) > 400.0:
-                continue
-            zt_ = bb_.Max.Z if zt_ is None else max(zt_, bb_.Max.Z)
-        if zt_ is None:
-            continue
-        zt_ = min(zt_, max([bb_.Max.Z for x_ in (dosa + dosa2 + band + heads + sills + noki + dodai)
-                            for bb_ in [x_.GetBoundingBox(True)]
-                            if bb_.Min.X - 400 < pin.X < bb_.Max.X + 400 and bb_.Min.Y - 400 < pin.Y < bb_.Max.Y + 400] or [zt_]))
-        pl_ = rg.PolylineCurve([pon, pin, pw, pon])
-        ex_ = rg.Extrusion.Create(pl_, zt_, True)
-        if ex_ is None:
-            continue
-        bx_ = ex_.ToBrep()
-        bbx = bx_.GetBoundingBox(True)
-        if bbx.Min.Z < -1.0:
-            bx_.Translate(rg.Vector3d(0, 0, -bbx.Min.Z))
-        tsuke.append(bx_)
-        log.append('  付け柱 k%.2f：厚さ %.0f、高さ 0〜%.0f' % (KB['k_of'](pin.X, pin.Y), pw.DistanceTo(pin), zt_))
-    log.append('西の柱の楔形の付け柱 %d' % len(tsuke))
-
     # 同じ平面の細かい面をまとめる（12-03：直線のはずの材が、細かい面の集まりに見えていた）
     for l_ in (dodai, dosa, dosa2, obi, noki, band, heads, sills, ukezai, studs, tsuke):
         for x_ in (l_ or []):
