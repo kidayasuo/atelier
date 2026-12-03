@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'kabeji 2026-12-04 00:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'kabeji 2026-12-04 00:20'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「壁の下地」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm、z＝0 が FL。
 
@@ -237,6 +237,24 @@ def _loft(secs):
     return b
 
 
+def _rounds(W):
+    """壁の線の、短い曲がりの区間（角の丸み）の (s の始め, 終わり)。一度だけ作って W に持たせる"""
+    r_ = getattr(W, '_rounds_', None)
+    if r_ is None:
+        r_ = []
+        s0 = 0.0
+        for sg in Wall._pieces(W.c):
+            ln = sg.GetLength()
+            if not sg.IsLinear(0.5) and ln < 6000.0:
+                r_.append((s0, s0 + ln))
+            s0 += ln
+        try:
+            W._rounds_ = r_
+        except Exception:
+            pass
+    return r_
+
+
 def _frame_ss(W, sa, sb):
     """sa〜sb の中で、架構の線（k が整数）を横切る所の s"""
     kf = lambda sx: k_of(W.at(sx, 0.0).X, W.at(sx, 0.0).Y)
@@ -266,6 +284,7 @@ def _east_chord(W, s0, s1):
     if dev_ < 1e-6 or (s1 - s0) ** 2 / (8.0 * dev_) < 100000.0:
         return None
     ss_ = [s0] + _frame_ss(W, s0, s1) + [s1]
+    ss_ = [x for i, x in enumerate(ss_) if i == 0 or x - ss_[i - 1] > 1.0]
 
     def f(s, o):
         for i in range(len(ss_) - 1):
@@ -274,6 +293,7 @@ def _east_chord(W, s0, s1):
                 t_ = (s - a_) / (b_ - a_) if b_ > a_ else 0.0
                 pa, pb = W.at(a_, o), W.at(b_, o)
                 return pa + (pb - pa) * t_
+    f.ss = ss_
     return f
 
 
@@ -415,6 +435,15 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
                     m.Append(r_[1])
                     return m
                 return r_[0] if r_ else None
+    # 端が角の丸み（短い曲がりの区間）に300より短く入るだけなら、丸みの始まりで止めて、その先はまっすぐ延ばす
+    # （12-04、ユーザー：南の妻の材は直線であるべき。端の柱が丸みに84かかり、材の長い面が曲面になっていた）
+    for ra_, rb_ in _rounds(W):
+        for sh in (0.0, W.L, -W.L):
+            a_, b_ = ra_ + sh, rb_ + sh
+            if a_ < s0 < b_ and b_ - s0 < 300.0 and s1 > b_ + 300.0:
+                ext0, s0 = ext0 + (b_ - s0), b_
+            if a_ < s1 < b_ and s1 - a_ < 300.0 and s0 < a_ - 300.0:
+                ext1, s1 = ext1 + (s1 - a_), a_
     zs_ = set()
     for i in range(7):
         z_ = zfn(s0 + (s1 - s0) * i / 6.0)
@@ -425,9 +454,11 @@ def band_solid(W, s0, s1, o0, o1, zfn, ext0=0.0, ext1=0.0):
             return b_
     n_ = max(2, int(math.ceil((s1 - s0) / 200.0)) + 1)
     chord_ = _east_chord(W, s0, s1)
+    sl_ = list(chord_.ss) if chord_ else [s0 + (s1 - s0) * i / (n_ - 1.0) for i in range(n_)]
+    n_ = len(sl_)     # 東のまっすぐな材は、柱の所（折れ）と両端だけに断面：上下の面も平らに（12-04）
     secs = []
     for i in range(n_):
-        s = s0 + (s1 - s0) * i / (n_ - 1.0)
+        s = sl_[i]
         p, T, n = W.frame(s)
         # 端の断面の向きは、端の少し内側の向きで（端が角にあると、角の向こうの壁の向きになり、端が斜めに切れた、11-30）
         if i == 0 or i == n_ - 1:
