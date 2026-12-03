@@ -1371,9 +1371,12 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
                     # 材の頂点のどれかが外の面の外にあるか
                     vs_ = [v_.Location for v_ in x_.Vertices]
                     for v_ in vs_:
-                        if env_.Contains(rg.Point3d(v_.X, v_.Y, 0.0), rg.Plane.WorldXY, 0.5) == rg.PointContainment.Outside:
-                            outside = True
-                            break
+                        q_ = rg.Point3d(v_.X, v_.Y, 0.0)
+                        if env_.Contains(q_, rg.Plane.WorldXY, 0.5) == rg.PointContainment.Outside:
+                            ok_, t_ = env_.ClosestPoint(q_)
+                            if env_.PointAt(t_).DistanceTo(q_) > 3.0:     # 外の面の折れ線の近似（角の丸み）の分は見ない
+                                outside = True
+                                break
                     if not outside:
                         continue
                     r_ = rg.Brep.CreateBooleanIntersection(x_, envb, TOL)
