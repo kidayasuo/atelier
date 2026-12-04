@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'jikumi 2026-12-04 00:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'jikumi 2026-12-04 10:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 外壁の軸組（12-01から。kettei.md「次に直すこと」11-30、ユーザー：胴縁と間柱を全部消して組み直す。全部を間柱にそろえる）。
 単位は mm、z＝0 が FL。run.py から走らせる（Grasshopper は使わない、ユーザー 12-01）。
@@ -307,9 +307,10 @@ def _col_plane(KB, W, ks, eD, wface=False, colgeo=None):
 
 def frame_curve(inner, ks, d, eD=100.0, step=50.0):
     """柱の面で組んだ壁の下地の層の、壁の内の面の線から d の所の閉じた線（d＝0 が層の内の面、eD が外の面）。
-    基礎（kiso）と2階の床（yuka）が使う（12-02）"""
+    基礎（kiso）と2階の床（yuka）が使う（12-02）。
+    西は壁の材と同じく壁の線のまま（wface、12-04、ユーザー：基礎の西の外の線が柱の所で折れていた。12-03の案Bに合わせる）"""
     KB = _kabeji()
-    W = _col_plane(KB, KB['Wall'](inner), sorted(ks), eD)
+    W = _col_plane(KB, KB['Wall'](inner), sorted(ks), eD, wface=True)
     n_ = max(8, int(W.L // step))
     pts = [W.at(W.L * i / n_, d) for i in range(n_)]
     pts = [rg.Point3d(q.X, q.Y, 0.0) for q in pts]
@@ -369,7 +370,7 @@ def run(inner, roof, obst, sup, ks, opens_txt, P, seam=None):
     ks = sorted(ks)
     if P.get('colPlane', 0) > 0.5:
         W = _col_plane(KB, W, ks, P['eD'], wface=True,
-                       colgeo=[(b_, b_.GetBoundingBox(True)) for b_ in obst])   # 基礎・床（frame_curve）は今のまま：底板は切った
+                       colgeo=[(b_, b_.GetBoundingBox(True)) for b_ in obst])   # 基礎・床（frame_curve）も西は壁の線（12-04）
     eD, dH = P['eD'], P['dH']
     STEP = KB['STEP']
     opens, wraps, s_on_radial, s_on_face = place_openings(KB, W, ks, opens_txt, log)
