@@ -54,8 +54,13 @@
         for (var i = 0; i < texts.length; i++) texts[i].move(layerOf(doc, '文字'), ElementPlacement.PLACEATEND);
         // 空になった最初のレイヤーを消す
         try { if (top.pageItems.length === 0 && doc.layers.length > 1) top.remove(); } catch (e) {}
-        // 切り口と文字を上に
-        try { layerOf(doc, '切り口').zOrder(ZOrderMethod.BRINGTOFRONT); } catch (e) {}
-        try { layerOf(doc, '文字').zOrder(ZOrderMethod.BRINGTOFRONT); } catch (e) {}
+        // 切り口・柱・文字を上に、空のレイヤーは消す
+        var front = ['柱', '切り口', '文字'];
+        for (var i = 0; i < front.length; i++) {
+            try { doc.layers.getByName(front[i]).zOrder(ZOrderMethod.BRINGTOFRONT); } catch (e) {}
+        }
+        for (var i = doc.layers.length - 1; i >= 0; i--) {
+            try { if (doc.layers[i].pageItems.length === 0 && doc.layers.length > 1) doc.layers[i].remove(); } catch (e) {}
+        }
     }
 })();

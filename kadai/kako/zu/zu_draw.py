@@ -95,13 +95,17 @@ class Plan:
     def P(self, x, y):
         return (self.px + (x - self.ox) / self.s, self.py + (y - self.oy) / self.s)
 
-    def line(self, pts, lw=0.25, color='k', ls='-', z=2):
+    def line(self, pts, lw=0.25, color='k', ls='-', z=2, gid=None):
         q = [self.P(x, y) for x, y in pts]
-        self.ax.plot([a for a, b in q], [b for a, b in q], color=color, lw=lw * PT, ls=ls, solid_capstyle='butt', zorder=z)
+        ln, = self.ax.plot([a for a, b in q], [b for a, b in q], color=color, lw=lw * PT, ls=ls, solid_capstyle='butt', zorder=z)
+        if gid:
+            ln.set_gid(gid)
 
-    def poly(self, pts, fc='k', ec='k', lw=0.35, z=3, hatch=None):
+    def poly(self, pts, fc='k', ec='k', lw=0.35, z=3, hatch=None, gid=None):
         q = [self.P(x, y) for x, y in pts]
-        self.ax.add_patch(MPoly(q, closed=True, fc=fc, ec=ec, lw=lw * PT, zorder=z, hatch=hatch))
+        pt = self.ax.add_patch(MPoly(q, closed=True, fc=fc, ec=ec, lw=lw * PT, zorder=z, hatch=hatch))
+        if gid:
+            pt.set_gid(gid)
 
     def text(self, x, y, s, size=2.5, rot=0.0, ha='center', va='center', z=6, bg=True, **kw):
         a, b = self.P(x, y)
@@ -119,12 +123,12 @@ class Plan:
             th = theta(k)
             a = (CX + r0 * math.cos(th), CY + r0 * math.sin(th))
             b = (CX + r1 * math.cos(th), CY + r1 * math.sin(th))
-            self.line([a, b], lw=0.13, ls=(0, (12, 2, 1.5, 2)), z=1)
+            self.line([a, b], lw=0.13, ls=(0, (12, 2, 1.5, 2)), z=1, gid='通り芯')
             for end in ((b,) if bubble == 'west' else (a, b)):
                 pa = self.P(*end)
                 d = (math.cos(th), math.sin(th))
                 c = (pa[0] + d[0] * 4.5, pa[1] + d[1] * 4.5)
-                self.ax.add_patch(Circle(c, 4.0, fill=False, lw=0.25 * PT, zorder=5))
+                self.ax.add_patch(Circle(c, 4.0, fill=False, lw=0.25 * PT, zorder=5)).set_gid('通り芯')
                 self.ax.text(c[0], c[1], 'K%d' % k, fontsize=2.6 * PT, ha='center', va='center', zorder=6)
 
     def dim_frames(self, ks=range(8, 19), r=RW - 2600.0, off=0.0):
@@ -239,7 +243,7 @@ def put_cols(pl, polys, label=None, size=2.0):
     for g in polys:
         if g.is_empty:
             continue
-        pl.poly(list(g.exterior.coords), fc='k', lw=0.3, z=7)
+        pl.poly(list(g.exterior.coords), fc='k', lw=0.3, z=7, gid='柱')
 
 
 def obj_axis(o):
