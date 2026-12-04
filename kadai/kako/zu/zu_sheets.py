@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-04 08:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-04 10:10'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -72,8 +72,7 @@ def outline_found(pl):
 
 
 def plan_frame(pl, ks=range(8, 19)):
-    pl.grid(ks, r0=RW - 1200.0, r1=RW + 17800.0)
-    pl.dim_frames(ks, r=RW - 600.0)
+    pl.grid(ks, r0=RW - 1500.0, r1=RW + 17800.0)
 
 
 def span_table(sheet, x, y, size=2.2):
@@ -116,6 +115,7 @@ def sheet1():
     lw = lambda lay: LW_MAIN if lay in ('基礎::地中梁', '基礎::立ち上がり') else LW_SUB
     hld_plan(pl, 'found')
     put_cols(pl, cols(300.0))
+    plan_dims(pl, full=False)
     for o in objs('基礎::地中梁'):
         label_obj(pl, o, 'FG1', at=frame_mid(round(o['k']), 4200.0), rot=frame_ang(round(o['k'])))
     for o in objs('基礎::柱の台'):
@@ -130,7 +130,8 @@ def sheet1():
                       '地中梁 FG1 の上端は FL−148（大引を載せる）',
                       '外周の立ち上がり FW1 の上端は FL±0',
                       '■ は柱 C1 の足元（FL+300 で切る）。内の柱は柱の台 F1 に載る',
-                      '南北の端の架構（K8・K18）の柱は外周の立ち上がりに載る'])
+                      '南北の端の架構（K8・K18）の柱は外周の立ち上がりに載る',
+                      '東の寸法は東の柱の列の円弧の長さ。ほかの寸法は屋根伏図・2階床伏図による'])
     # 2階床伏図（右）
     pl2 = Plan(sh, 332, 218, OX, OY)
     plan_frame(pl2)
@@ -138,6 +139,7 @@ def sheet1():
     lw2 = lambda lay: LW_MAIN if lay in ('架構::2階の床梁', '架構::桁とキー') else LW_SUB
     hld_plan(pl2, 'floor2', hidden={'架構::桁とキー'})
     put_cols(pl2, cols(2000.0))
+    plan_dims(pl2)
     label_pairs(pl2, '架構::2階の床梁', lambda k: '2G2' if k == 18 else '2G1', frac=0.55)
     for k in (8, 9, 10, 11):
         x, y = frame_mid(k + 0.5, 6000.0)
@@ -149,10 +151,9 @@ def sheet1():
                         '2G1：対の床梁（架構の線の両側に1本ずつ）。柱を両脇から挟み、キーで留める',
                         '2b1 の上に構造用合板 t24 を4周釘打ち（剛床）',
                         '2K1：内の柱の通りの桁（K8〜K12）。2G2：北の妻の耐風梁（K18）',
-                        '■ は柱 C1（FL+2000 で切る）'])
-    span_table(sh, 448, 392)
-    member_list(sh, 448, 300, part='low')
-    pl.north(560, 375)
+                        '■ は柱 C1（FL+2000 で切る）'] + NOTE_DIM)
+    member_list(sh, 448, 392, part='low')
+    pl.north(570, 320)
     sh.save('S-01_基礎伏図_2階床伏図')
 
 
@@ -202,6 +203,7 @@ def sheet2():
     put_cols(pl, cols(4000.0))
     lw = lambda lay: LW_MAIN if lay in ('架構::梁', '架構::桁とキー') else LW_SUB
     hld_plan(pl, 'roof')
+    plan_dims(pl)
     label_pairs(pl, '架構::梁', 'RG1', frac=0.62, size=2.6)
     for k in (9, 12, 15):
         x, y = frame_mid(k + 0.5, 6500.0)
@@ -218,7 +220,7 @@ def sheet2():
                       'RG1：対の屋根の梁（架構の線の両側に1本ずつ）。柱を両脇から挟み、頭の膨らみをキーで留める',
                       '特記なき母屋は M1（杉 60×150、水平の間隔455）。上面は梁の上端とツラ、梁の側面に金物で留める',
                       'RB1：壁ぎわと棟の側（排気のスリットの西の縁）の縁の材。母屋の端を受け、梁の側面に留める',
-                      '屋根の構造用合板 t24 を母屋・梁の上に4周釘打ち（水平構面）。■ は柱 C1（FL+4000 で切る）'])
+                      '屋根の構造用合板 t24 を母屋・梁の上に4周釘打ち（水平構面）。■ は柱 C1（FL+4000 で切る）'] + NOTE_DIM)
     member_list(sh, 232, 392, part='high')
     hld_axon(sh, 405, 165, 0.0105) if os.path.exists(os.path.join(DATA, 'zu_axon.json')) else axon(sh, 405, 165, 0.0105)
     sh.ax.text(232, 300, '構造アクソメ（南西から見る）', fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
@@ -495,6 +497,157 @@ def hld_section(sh, name, k, px, py, title=None, s=100.0):
         ax.text((a_ + b_) / 2, yb + 4.6, '{:,}'.format(int(round(rs[i + 1] - rs[i], -1))), fontsize=2.0 * PT, ha='center', va='bottom')
         for x_ in (a_, b_):
             ax.plot([x_ - 0.8, x_ + 0.8], [yb + 3.2, yb + 4.8], color='k', lw=0.25 * PT)
+
+
+# ================================================================ 寸法（12-04、ユーザー）
+# 東：東の柱の列の円弧の長さ（二段：架構の間隔・全長）。西：柱の芯々の直線距離、二本の柱を結ぶ線に平行。
+# 各通り：柱の芯々（二段：一本ずつ・全長）。曲線の壁には R と範囲。
+R_ECOL = RW + 1200.0
+
+
+def col_rows():
+    rows = {}
+    for g in cols(300.0):
+        c = g.centroid
+        k = k_of(c.x, c.y)
+        if abs(k - round(k)) < 0.12:
+            rows.setdefault(int(round(k)), []).append((math.hypot(c.x - CX, c.y - CY), (c.x, c.y)))
+    return {k: sorted(v) for k, v in rows.items()}
+
+
+def _fmt(v):
+    return '{:,}'.format(int(round(v)))
+
+
+class Dims:
+    def __init__(self, pl):
+        self.pl, self.segs, self.ticks = pl, [], []
+
+    def _paper(self, w):
+        return np.array(self.pl.P(*w), float)
+
+    def _tick(self, q, t):
+        d = (t + np.array([-t[1], t[0]])) / math.sqrt(2.0) * 0.8
+        self.ticks.append([tuple(q - d), tuple(q + d)])
+
+    def _text(self, q, t, u, txt, size=1.9):
+        a = math.degrees(math.atan2(t[1], t[0]))
+        if a > 90.0: a -= 180.0
+        if a <= -90.0: a += 180.0
+        q = q + u * (0.35 + size * 0.38)
+        self.pl.ax.text(q[0], q[1], txt, fontsize=size * PT, ha='center', va='center', rotation=a,
+                        rotation_mode='anchor', zorder=7, bbox=dict(fc='white', ec='none', pad=0.15))
+
+    def line(self, a, b, offv, txt, ext=True):
+        """直線の寸法。a, b（world）、offv（world の mm のずらし）"""
+        a, b, offv = np.array(a, float), np.array(b, float), np.array(offv, float)
+        u_w = offv / np.linalg.norm(offv)
+        A, B = self._paper(a), self._paper(b)
+        A2, B2 = self._paper(a + offv), self._paper(b + offv)
+        u = (A2 - A) / max(np.linalg.norm(A2 - A), 1e-9)
+        if ext:
+            for P0, P2 in ((A, A2), (B, B2)):
+                self.segs.append([tuple(P0 + u * 1.0), tuple(P2 + u * 1.2)])
+        self.segs.append([tuple(A2), tuple(B2)])
+        t = (B2 - A2) / np.linalg.norm(B2 - A2)
+        self._tick(A2, t); self._tick(B2, t)
+        self._text((A2 + B2) / 2, t, u, txt)
+
+    def arc(self, k0, k1, r, txt, r_from=None):
+        th0, th1 = theta(k0), theta(k1)
+        n = max(8, int(abs(th1 - th0) * r / 300.0))
+        pts = [self._paper((CX + r * math.cos(th0 + (th1 - th0) * i / n), CY + r * math.sin(th0 + (th1 - th0) * i / n))) for i in range(n + 1)]
+        self.segs.append([tuple(q) for q in pts])
+        for th, q, q2 in ((th0, pts[0], pts[1]), (th1, pts[-1], pts[-2])):
+            t = (q2 - q) / np.linalg.norm(q2 - q)
+            self._tick(q, t)
+            if r_from is not None:
+                a = self._paper((CX + (r_from - 150.0) * math.cos(th), CY + (r_from - 150.0) * math.sin(th)))
+                u = (q - a) / np.linalg.norm(q - a)
+                self.segs.append([tuple(a), tuple(q + u * 1.2)])
+        m = pts[len(pts) // 2]
+        t = (pts[len(pts) // 2 + 1] - m)
+        t = t / np.linalg.norm(t)
+        out = self._paper((CX + (r - 500.0) * math.cos((th0 + th1) / 2), CY + (r - 500.0) * math.sin((th0 + th1) / 2))) - m
+        self._text(m, t, out / np.linalg.norm(out), txt)
+
+    def draw(self):
+        ax = self.pl.ax
+        lc = LineCollection(self.segs, colors='k', linewidths=0.13 * PT, zorder=7)
+        lc.set_gid('寸法線')
+        ax.add_collection(lc)
+        lc = LineCollection(self.ticks, colors='k', linewidths=0.3 * PT, zorder=7)
+        lc.set_gid('寸法線')
+        ax.add_collection(lc)
+
+
+def dims_east(D, rows):
+    ks = sorted(rows)
+    for k in ks[:-1]:
+        D.arc(k, k + 1, RW - 300.0, _fmt(3000.0 * R_ECOL / RW), r_from=R_ECOL)
+    D.arc(ks[0], ks[-1], RW - 1100.0, _fmt(3000.0 * (ks[-1] - ks[0]) * R_ECOL / RW), r_from=RW - 300.0)
+
+
+def dims_west(D, rows, ctr):
+    ks = sorted(rows)
+    for k in ks[:-1]:
+        a, b = np.array(rows[k][-1][1]), np.array(rows[k + 1][-1][1])
+        t = (b - a) / np.linalg.norm(b - a)
+        n = np.array([-t[1], t[0]])
+        if n @ ((a + b) / 2 - ctr) < 0:
+            n = -n
+        D.line(a, b, n * 1400.0, _fmt(np.linalg.norm(b - a)))
+
+
+def dims_frames(D, rows):
+    for k, rs in sorted(rows.items()):
+        th = theta(k)
+        rad = np.array([math.cos(th), math.sin(th)])
+        tn = np.array([math.sin(th), -math.cos(th)])        # θ が減る向き＝k が増える向き（北）
+        if k == 18:
+            tn = -tn                                         # K18 は南へ（外の北には妻の壁）
+        P = [np.array(p) for r_, p in rs]
+        for i in range(len(P) - 1):
+            D.line(P[i], P[i + 1], tn * 550.0, _fmt(rs[i + 1][0] - rs[i][0]), ext=(i == 0))
+        if len(P) > 2:
+            D.line(P[0], P[-1], tn * 1050.0, _fmt(rs[-1][0] - rs[0][0]))
+
+
+def wall_r(pl):
+    W = load('wall')
+    for sg in W:
+        if sg['kind'] != 'arc' or sg['R'] > 100000:
+            continue
+        ka, kb = sorted((sg['k0'], sg['k1']))
+        pm = np.array(sg['pm'])
+        c = np.array(sg['c'])
+        u = (pm - c) / np.linalg.norm(pm - c)
+        q0 = pm + u * 1700.0
+        pl.line([tuple(c + u * (sg['R'] - 0)), tuple(q0)], lw=0.13, z=7)
+        for p_ in (sg['p0'], sg['p1']):
+            pl.ax.add_patch(Circle(pl.P(*p_), 0.45, fc='k', ec='none', zorder=7))
+        lab = 'R%s（壁の内の面、K%.2f〜K%.2f）' % (_fmt(sg['R']), ka, kb)
+        q = pl.P(*q0)
+        pl.ax.text(q[0] + (1.0 if u[0] < 0 else -1.0) * -0.0, q[1], lab, fontsize=1.9 * PT,
+                   ha='right' if u[0] < 0 else 'left', va='top' if u[1] < -0.5 else ('bottom' if u[1] > 0.5 else 'center'), zorder=7,
+                   bbox=dict(fc='white', ec='none', pad=0.3))
+
+
+def plan_dims(pl, full=True):
+    rows = col_rows()
+    D = Dims(pl)
+    dims_east(D, rows)
+    if full:
+        ctr = np.array(frame_mid(13, 6000.0))
+        dims_west(D, rows, ctr)
+        dims_frames(D, rows)
+    D.draw()
+    if full:
+        wall_r(pl)
+
+
+NOTE_DIM = ['通り芯 K8〜K18 は、本館の背骨（R＝205,017.7、中心は図の外）の円弧の上で3,000ずつの放射線',
+            '寸法は柱の芯々。東は東の柱の列の円弧の長さ、西と各通りは直線距離（西は二本の柱を結ぶ線に平行）']
 
 
 if __name__ == '__main__':
