@@ -21,7 +21,7 @@ from shapely import affinity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('MOKEI_OUT', os.path.join(HERE, 'cut'))   # 試すときは MOKEI_OUT=/tmp/... で
-VERSION = 'laser_kako 2026-12-03 22:55'
+VERSION = 'laser_kako 2026-12-04 09:50'
 
 S = 1 / 50                 # 実物 mm → 模型 mm
 KERF = 0.2                 # 切り幅（仮。試し切りで決める）
@@ -358,6 +358,50 @@ def test_sheets():
         s.text(2, h + 1.5, f'{tname}：{note}', 2.5)
         s.save()
     return variants
+
+
+def test_sheet_small():
+    """T1を小さな端切れでも試せるように、上下左右を詰めた版（ユーザー 12-04）。中身は T1 と同じ：
+    出力3段×（桁の楕円の穴 A〜D＝桁＋0・0.1・0.2・0.3、柱の四角の穴 1〜3＝6.0・6.1・6.2、20 mm 角）。
+    各段は、左に段の番号、真ん中の上に楕円4つ・下に四角3つ、右に20角。縁1.5・あき1.2"""
+    variants = [(c, (KETA[0] + c - KERF, KETA[1] + c - KERF)) for c in (0.0, 0.1, 0.2, 0.3)]
+    cols = [('cut', '#FF0000'), ('cut2', '#FF8000'), ('cut3', '#FF00FF')]
+    m, g = 1.5, 1.2
+    q = 20 + KERF
+    rowh = q
+    pitch_e = 5.0                                  # 楕円（幅3.4）の間隔
+    pitch_s = 7.0                                  # 四角（6.0）の間隔
+    lab_w = 2.4
+    mid_w = max(4 * pitch_e, 3 * pitch_s)
+    W = round(m + lab_w + g + mid_w + g + q + m + 0.5, 1)
+    H = round(2 * m + 3 * rowh + 2 * g + 0.5, 1)
+    s = Sheet('01_試し切り_T1_しなベニヤ3_小', W, H,
+              f'しなベニヤ3の端切れ（{W:g}×{H:g}以上）。T1と同じ中身を詰めた版。段1〜3（赤・橙・紫）×（桁の穴 A〜D、柱の四角の穴 1〜3＝6.0・6.1・6.2、20 mm 角）。'
+              '縁は1.5なので、板はクリップかテープで押さえる', 'shina3')
+    s.add(box(0, 0, W, H), 'ref')
+    for li, (lay, col) in enumerate(cols):
+        s.layers[lay] = []
+        s.colors[lay] = col
+        y0 = H - m - (li + 1) * rowh - li * g          # この段の下の端
+        x = m
+        s.add(unary_union(label(str(li + 1), x + 0.3, y0 + rowh / 2 - 1.0, 2.0)), 'eng')
+        x += lab_w + g
+        # 上：楕円4つ（縦長、高さ5.2）とその下の文字
+        ye = y0 + rowh - 0.3 - KETA[1] / 2
+        for i, (c, (hw, hh)) in enumerate(variants):
+            cx = x + pitch_e * i + pitch_e / 2
+            s.add(ellipse(cx, ye, hw, hh), lay)
+            s.add(unary_union(label('ABCD'[i], cx - 0.45, ye - hh / 2 - 2.0, 1.3)), 'eng')
+        # 下：四角3つとその上の文字
+        for i, a in enumerate((6.0, 6.1, 6.2)):
+            d = a - KERF
+            cx = x + pitch_s * i + pitch_s / 2
+            s.add(box(cx - d / 2, y0 + 0.3, cx + d / 2, y0 + 0.3 + d), lay)
+            s.add(unary_union(label(str(i + 1), cx - 0.4, y0 + 0.3 + d + 0.5, 1.3)), 'eng')
+        x += mid_w + g
+        s.add(box(x, y0, x + q, y0 + q), lay)
+    s.save()
+    return W, H
 
 
 # ---------------------------------------------------------------- 02 柱（メープル1 mm×6枚）
@@ -745,6 +789,9 @@ if __name__ == '__main__':
         recut(beams, floors, cols)
         sys.exit(0)
     print(VERSION, '梁', len(beams), '床梁・耐風梁', len(floors), '柱', len(cols))
+    if '--test-small' in sys.argv:
+        print(test_sheet_small())
+        sys.exit(0)
     test_sheets()
     # 12-02（ユーザー）：12-01 に 2回目（k8I・k8W・k9I と、古い形の k8E・k9E）を切った。東の柱の頭が四角になったので k8E・k9E は切り直す。
     # 1回目＝M 6枚に、残りの 30本（並べる順は data/order_1kaime.json）。3回目＝買い足した M の 1枚を 6本の帯にして k8E・k9E（と、入らなかった物）
