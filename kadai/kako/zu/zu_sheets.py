@@ -63,12 +63,14 @@ def outline_wall(pl, z=None):
 
 
 def outline_found(pl):
-    """建物の外形の目安：外周の立ち上がりの輪を細い線で"""
-    for o in objs('基礎::立ち上がり'):
-        for fc_ in o['faces']:
-            pts, n = fc_[0], fc_[1]
-            if n[2] > 0.5:
-                pl.line([(p[0], p[1]) for p in pts] + [(pts[0][0], pts[0][1])], lw=LW_THIN, z=1)
+    """建物の外形の目安：外周の立ち上がりを細い線で（基礎伏図と同じ Rhino の隠れ線から。12-04、古い面のデータを使っていた）"""
+    D = load('found')
+    segs = []
+    for ln in D['lines']:
+        idx = ln[0]
+        if 0 <= idx < len(D['objs']) and D['objs'][idx]['layer'] == '基礎::立ち上がり' and (len(ln) < 4 or ln[3]):
+            segs.append([pl.P(x + TGT[0], y + TGT[1]) for x, y in ln[2]])
+    _lc(pl.ax, segs, LW_THIN, '基礎の外形', z=1)
 
 
 def plan_frame(pl, ks=range(8, 19)):

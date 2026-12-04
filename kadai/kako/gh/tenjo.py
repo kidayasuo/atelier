@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-12-04 00:35'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-12-04 11:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -320,6 +320,9 @@ def _thicken(pc, n0, c0, z0, t, log, what):
     return None
 
 
+SHALLOW = 15.0       # 母屋が縁の材に当たる角の下限（度）
+
+
 def run(roof, inner, ks, P):
     log = []
     ks = sorted(ks)
@@ -427,6 +430,23 @@ def run(roof, inner, ks, P):
                 sup = [on_support(pc.PointAtStart), on_support(pc.PointAtEnd)]
                 if None in sup:
                     skipped.append('k%.2f（%s）' % (k_of(m.X, m.Y), '・'.join(s_ or '支え無し' for s_ in sup)))
+                    continue
+                # 壁ぎわの縁の材にほぼ平行に当たる母屋は作らない（12-04、ユーザー：スパン16・17のいちばん西の母屋が
+                # 縁の材と斜めに交わり、壁の外へ突き出していた）。当たる角が SHALLOW 度より浅いもの
+                shallow = None
+                for p_, s_ in ((pc.PointAtStart, sup[0]), (pc.PointAtEnd, sup[1])):
+                    if s_ != '縁の材':
+                        continue
+                    ok, t_ = in0.ClosestPoint(rg.Point3d(p_.X, p_.Y, 0))
+                    tw = in0.TangentAt(t_)
+                    tp = rg.Vector3d(pc.PointAtEnd - pc.PointAtStart)
+                    tw.Z = tp.Z = 0.0
+                    tw.Unitize(); tp.Unitize()
+                    ang = math.degrees(math.acos(min(1.0, abs(tw * tp))))
+                    if ang < SHALLOW:
+                        shallow = ang
+                if shallow is not None:
+                    skipped.append('k%.2f（縁の材に%.0f°で当たる）' % (k_of(m.X, m.Y), shallow))
                     continue
                 pc.Translate(rg.Vector3d(0, 0, z))
                 if P['straight'] > 0.5:

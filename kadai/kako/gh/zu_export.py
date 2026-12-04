@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_export 2026-12-04 08:20'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_export 2026-12-04 11:40'     # 版（直すたびに、そのときの時刻に）
 """
 図面の線を Rhino から書き出す（12-04）。Rhino の中で：
 
@@ -78,9 +78,10 @@ def _simple(tail, g):
     best = None
     for f in g.Faces:
         ok, pl = f.TryGetPlane(0.5)
-        if not ok or pl.Normal.Z < 0.9:
+        if not ok or abs(pl.Normal.Z) < 0.9:
             continue
-        a = G.AreaMassProperties.Compute(f).Area
+        # 上の面＝いちばん高い水平の面（12-04：面の向きが取れず、下面を選んで平らな輪になっていた）
+        a = (round(f.GetBoundingBox(True).Max.Z, 1), G.AreaMassProperties.Compute(f).Area)
         if best is None or a > best[0]:
             best = (a, f)
     if best is None:
@@ -98,8 +99,8 @@ def _hld(objs, vp, clip=None, tol=0.5, hidden=False):
     hp.IncludeTangentEdges = False
     hp.IncludeHiddenCurves = hidden
     hp.SetViewport(vp)
-    if clip is not None:
-        hp.AddClippingPlane(clip)
+    for c_ in ([] if clip is None else (clip if isinstance(clip, (list, tuple)) else [clip])):
+        hp.AddClippingPlane(c_)
     for i, (tail, o) in enumerate(objs):
         g = o.Geometry
         if isinstance(g, G.Extrusion):
@@ -200,6 +201,9 @@ def zu_export(name, **kw):
             if max(ds) >= -1.0 and min(ds) <= depth:
                 objs.append((tail, o))
         clip = G.Plane(G.Point3d(*o_), G.Vector3d(*n_))
+        # 奥も depth で切る（12-04、ユーザー：K14で東の桁が右へ突き出して見えた。円弧の桁を奥まで描いていた）
+        far = G.Plane(G.Point3d(o_[0] + n_[0] * depth, o_[1] + n_[1] * depth, o_[2]), G.Vector3d(-n_[0], -n_[1], -n_[2]))
+        clip = [clip, far]
         vp = _vp(G.Vector3d(*n_), G.Vector3d(0, 0, 1))
         res['lines'] = _hld(objs, vp, clip=clip, tol=0.5)
         res['objs'] = _meta(objs)
