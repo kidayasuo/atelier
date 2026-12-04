@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-04 10:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-04 12:20'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -471,12 +471,29 @@ def hld_section(sh, name, k, px, py, title=None, s=100.0):
         pt = MPoly(q, closed=True, fc='#000000' if lay in WOOD else '#b4b4b4', ec='k', lw=0.25 * PT, zorder=6)
         pt.set_gid('切り口')
         ax.add_patch(pt)
-    # 高さの線
+    # 高さの線と高さの寸法（12-04、ユーザー：GL と FL の関係）
     xa, xb = px - 178, px + 24
-    for z, nm in ((-300, 'GL'), (0, '1FL ±0')) + (((3260, '2FL +3,260'),) if k <= 12 else ()):
+    P_ = np.array([p for ln in D['lines'] for p in ln[2]], float)
+    zs = P_[:, 1] + TGT[2]
+    z_top = float(zs.max())
+    xw = P_[:, 0].min()
+    z_eave = float(zs[P_[:, 0] < xw + 400.0].max())
+    lv = [(-300, 'GL（FL−300）'), (0, '1FL ±0')] + ([(3260, '2FL +3,260')] if k <= 12 else []) + \
+         [(round(z_eave, -1), '軒（西） FL+{:,}'.format(int(round(z_eave, -1)))),
+          (round(z_top, -1), '最高 FL+{:,}'.format(int(round(z_top, -1))))]
+    for z, nm in lv:
         yy = py + z / s
         ax.plot([xa, xb], [yy, yy], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=2)
         ax.text(xb + 2, yy, nm, fontsize=2.2 * PT, va='center', ha='left')
+    zl = sorted(z for z, nm in lv)
+    xd = xa + 4.0
+    ax.plot([xd, xd], [py + zl[0] / s, py + zl[-1] / s], color='k', lw=0.13 * PT, zorder=7)
+    for i_, z in enumerate(zl):
+        yy = py + z / s
+        ax.plot([xd - 0.8, xd + 0.8], [yy - 0.8, yy + 0.8], color='k', lw=0.3 * PT, zorder=7)
+        if i_ + 1 < len(zl):
+            ax.text(xd - 0.8, py + (z + zl[i_ + 1]) / 2 / s, '{:,}'.format(int(zl[i_ + 1] - z)), fontsize=1.9 * PT,
+                    rotation=90, ha='right', va='center', zorder=7)
     if title:
         ax.text(xa, py + 95, title, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
         ax.text(xa + 4.2 * len(title) + 3, py + 95, '1/100', fontsize=3.0 * PT, ha='left', va='bottom')
