@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_export 2026-12-04 11:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_export 2026-12-04 12:10'     # 版（直すたびに、そのときの時刻に）
 """
 図面の線を Rhino から書き出す（12-04）。Rhino の中で：
 
@@ -200,9 +200,10 @@ def zu_export(name, **kw):
             ds = [pn.DistanceTo(c) for c in bb.GetCorners()]
             if max(ds) >= -1.0 and min(ds) <= depth:
                 objs.append((tail, o))
-        clip = G.Plane(G.Point3d(*o_), G.Vector3d(*n_))
-        # 奥も depth で切る（12-04、ユーザー：K14で東の桁が右へ突き出して見えた。円弧の桁を奥まで描いていた）
-        far = G.Plane(G.Point3d(o_[0] + n_[0] * depth, o_[1] + n_[1] * depth, o_[2]), G.Vector3d(-n_[0], -n_[1], -n_[2]))
+        # 切断面は法線と反対の側を残す（12-04に確かめた）。手前の面は法線を −n にして奥（n の側）を残し、
+        # 奥も depth で切る（12-04、ユーザー：K14で東の桁が右へ突き出して見えた。前は手前の側を残していた）
+        clip = G.Plane(G.Point3d(*o_), G.Vector3d(-n_[0], -n_[1], -n_[2]))
+        far = G.Plane(G.Point3d(o_[0] + n_[0] * depth, o_[1] + n_[1] * depth, o_[2]), G.Vector3d(*n_))
         clip = [clip, far]
         vp = _vp(G.Vector3d(*n_), G.Vector3d(0, 0, 1))
         res['lines'] = _hld(objs, vp, clip=clip, tol=0.5)
