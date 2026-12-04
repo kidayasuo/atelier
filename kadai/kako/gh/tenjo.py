@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'tenjo 2026-12-04 11:50'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'tenjo 2026-12-04 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 「天井」部品（Rhino 8/9 Mac、Grasshopper の Python 3 スクリプト部品）。単位は mm。
 
@@ -320,7 +320,7 @@ def _thicken(pc, n0, c0, z0, t, log, what):
     return None
 
 
-SHALLOW = 15.0       # 母屋が縁の材に当たる角の下限（度）
+SHALLOW = 10.0       # 母屋が縁の材に当たる角の下限（度）
 
 
 def run(roof, inner, ks, P):
