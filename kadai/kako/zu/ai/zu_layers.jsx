@@ -29,7 +29,7 @@
 
     function cleanName(nm) {
         // 読み込みで付く「_1」などの番号や、matplotlib の既定の名前を外す
-        nm = nm.replace(/_\d+$/, '');
+        nm = nm.replace(/[ _]\d+_?$/, '');
         if (/^(figure|axes|patch|line2d|text|PathCollection|LineCollection|PolyCollection|path|g)\b/i.test(nm)) return '';
         return nm;
     }

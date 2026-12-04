@@ -81,8 +81,18 @@ class Sheet:
     def save(self, base):
         os.makedirs(OUTD, exist_ok=True)
         self.fig.savefig(os.path.join(OUTD, base + '.pdf'))
-        self.fig.savefig(os.path.join(OUTD, base + '.svg'))
+        sv = os.path.join(OUTD, base + '.svg')
+        self.fig.savefig(sv)
         plt.close(self.fig)
+        # 同じ id が重なると Illustrator が名前を落とす：二つ目からは「名前_2」…（読み込むスクリプトが番号を外す）
+        import re as _re
+        seen = {}
+        def _uniq(m):
+            k = m.group(1)
+            seen[k] = seen.get(k, 0) + 1
+            return 'id="%s"' % (k if seen[k] == 1 else '%s_%d' % (k, seen[k]))
+        txt = open(sv, encoding='utf-8').read()
+        open(sv, 'w', encoding='utf-8').write(_re.sub(r'id="([^"]+)"', _uniq, txt))
 
 
 class Plan:
