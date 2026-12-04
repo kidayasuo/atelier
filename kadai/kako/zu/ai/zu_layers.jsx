@@ -6,8 +6,9 @@
 #target illustrator
 
 (function () {
-    var files = File.openDialog('図面の SVG を選ぶ', '*.svg', true);
-    if (!files) return;
+    var auto = (typeof ZU_FILES !== 'undefined');
+    var files = auto ? ZU_FILES : File.openDialog('図面の SVG を選ぶ', '*.svg', true);
+    if (!files || !files.length) return;
     for (var f = 0; f < files.length; f++) {
         var doc = app.open(files[f]);
         sortLayers(doc);
@@ -15,8 +16,9 @@
         var opt = new IllustratorSaveOptions();
         opt.pdfCompatible = true;
         doc.saveAs(out, opt);
+        if (auto) doc.close(SaveOptions.DONOTSAVECHANGES);
     }
-    alert('できました：' + files.length + ' 枚');
+    if (!auto) alert('できました：' + files.length + ' 枚');
 
     function layerOf(doc, nm) {
         try { return doc.layers.getByName(nm); } catch (e) {}
