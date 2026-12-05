@@ -91,7 +91,7 @@ for l in KB['OPEN_DEF'].strip().splitlines():
     if sb - sa > W.L / 2:
         continue
     nm = ' '.join(c[5:])
-    kind = 'open' if '大きな開口' in nm else ('door' if z0 <= 120 else 'window')
+    kind = 'open' if '大きな開口' in nm else ('door' if (z0 <= 120 or '避難の戸' in nm) else 'window')
     opens.append((sa, sb, kind, nm))
 
 
@@ -140,10 +140,16 @@ for a, b, kind, nm in opens:
         open_lines.append({'kind': 'glass', 'name': nm, 'pts': [paper(W.at(a, t * 0.5)), paper(W.at(b, t * 0.5))]})
         open_lines.append({'kind': 'frame', 'name': nm, 'pts': [paper(W.at(a, t * 0.38)), paper(W.at(b, t * 0.38))]})
         open_lines.append({'kind': 'frame', 'name': nm, 'pts': [paper(W.at(a, t * 0.62)), paper(W.at(b, t * 0.62))]})
-    elif '調理の職員' in nm:
-        # 片開き戸（育ち舎 19b「外の戸（木、開き戸）」）。吊元は北の端、外へ開く（12-05）
-        ka, kb = KB['k_of'](*[(q.X, q.Y) for q in [W.at(a, 0)]][0]), KB['k_of'](*[(q.X, q.Y) for q in [W.at(b, 0)]][0])
-        sh, sf = (b, a) if kb > ka else (a, b)
+    elif '調理の職員' in nm or '避難の戸' in nm:
+        # 片開き戸、外へ開く。調理の職員の出入口は吊元が北の端（育ち舎 19b、12-05）、
+        # 2階の避難の戸は吊元が西の端（育ち舎の決定、12-06）
+        if '避難の戸' in nm:
+            pa, pb = W.at(a, 0), W.at(b, 0)
+            ra, rb = math.hypot(pa.X - CX, pa.Y - CY), math.hypot(pb.X - CX, pb.Y - CY)
+            sh, sf = (a, b) if ra > rb else (b, a)
+        else:
+            ka, kb = KB['k_of'](*[(q.X, q.Y) for q in [W.at(a, 0)]][0]), KB['k_of'](*[(q.X, q.Y) for q in [W.at(b, 0)]][0])
+            sh, sf = (b, a) if kb > ka else (a, b)
         hinge = W.at(sh, t)
         p0, T0, n0 = W.frame(sh)
         L = abs(b - a)
