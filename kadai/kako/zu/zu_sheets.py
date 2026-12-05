@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-04 12:20'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-05 12:30'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -367,7 +367,8 @@ def sheet3():
     sh = Sheet('構造断面図・構造システムの概要', 3)
     hld_section(sh, 'sect14', 14, 205, 245, title='構造断面図（K14、北を見る）')
     hld_section(sh, 'sect10', 10, 205, 85, title='構造断面図（K10、北を見る）')
-    text_block(sh, 300, 392, w=272)
+    yend = text_block(sh, 300, 392, size=2.7, w=272)
+    print('概要の文の下端', round(yend, 1))
     sh.save('S-03_構造断面図_概要')
 
 
@@ -380,6 +381,11 @@ def text_block(sh, x, y, size=2.5, w=330):
             ax.text(x, y, line[2:], fontsize=4.2 * PT, ha='left', va='top', weight='bold')
             y -= 8
             continue
+        if line.startswith('### '):
+            y -= 0.8
+            ax.text(x, y, line[4:], fontsize=size * 1.05 * PT, ha='left', va='top', weight='bold')
+            y -= size * 1.7
+            continue
         if line.startswith('## '):
             y -= 1.5
             ax.text(x, y, line[3:], fontsize=3.0 * PT, ha='left', va='top', weight='bold')
@@ -390,7 +396,15 @@ def text_block(sh, x, y, size=2.5, w=330):
             continue
         ind = 3 if line.startswith('・') else 0
         n = int(w / (size * 1.0)) - ind // 2
-        for j, part in enumerate([line[i:i + n] for i in range(0, len(line), n)]):
+        parts, rest = [], line
+        while len(rest) > n:
+            b = n
+            while b > n - 8 and rest[b - 1:b + 1].isascii() and rest[b - 1:b + 1].replace('.', '').replace(',', '').isalnum():
+                b -= 1                              # 英数字の途中で折らない
+            parts.append(rest[:b])
+            rest = rest[b:]
+        parts.append(rest)
+        for j, part in enumerate(parts):
             ax.text(x + (ind if j else 0), y, part, fontsize=size * PT, ha='left', va='top')
             y -= size * 1.6
     return y
