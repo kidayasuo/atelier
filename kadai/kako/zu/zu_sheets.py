@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-05 12:50'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-05 13:00'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -575,20 +575,20 @@ def hld_section(sh, name, k, px, py, title=None, s=100.0):
     for z, nm in lv:
         yy = py + z / s
         ax.plot([xa, xb], [yy, yy], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=2)
-        ax.text(xb + 2, yy, nm, fontsize=2.2 * PT, va='center', ha='left')
+        ax.text(xb + 2, yy, nm, fontsize=2.2 * PT, va='center', ha='left', gid='寸法')
     zl = sorted(z for z, nm in lv)
     xd = xa + 4.0
-    ax.plot([xd, xd], [py + zl[0] / s, py + zl[-1] / s], color='k', lw=0.13 * PT, zorder=7)
+    ax.plot([xd, xd], [py + zl[0] / s, py + zl[-1] / s], color='k', lw=0.13 * PT, zorder=7, gid='寸法')
     for i_, z in enumerate(zl):
         yy = py + z / s
-        ax.plot([xd - 0.8, xd + 0.8], [yy - 0.8, yy + 0.8], color='k', lw=0.3 * PT, zorder=7)
+        ax.plot([xd - 0.8, xd + 0.8], [yy - 0.8, yy + 0.8], color='k', lw=0.3 * PT, zorder=7, gid='寸法')
         if i_ + 1 < len(zl):
             ax.text(xd - 0.8, py + (z + zl[i_ + 1]) / 2 / s, '{:,}'.format(int(zl[i_ + 1] - z)), fontsize=1.9 * PT,
                     rotation=90, ha='right', va='center', zorder=7)
     if title:
-        ax.text(xa, py + 95, title, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
-        ax.text(xa + 4.2 * len(title) + 3, py + 95, '1/100', fontsize=3.0 * PT, ha='left', va='bottom')
-        ax.plot([xa, xa + 4.2 * len(title) + 16], [py + 93.8, py + 93.8], color='k', lw=0.35 * PT)
+        ax.text(xa, py + 95, title, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold', gid='寸法')
+        ax.text(xa + 4.2 * len(title) + 3, py + 95, '1/100', fontsize=3.0 * PT, ha='left', va='bottom', gid='寸法')
+        ax.plot([xa, xa + 4.2 * len(title) + 16], [py + 93.8, py + 93.8], color='k', lw=0.35 * PT, gid='寸法')
     # 柱の通りと寸法
     C = cols(300.0)
     rs = sorted(math.hypot(g.centroid.x - CX, g.centroid.y - CY) for g in C if abs(k_of(g.centroid.x, g.centroid.y) - k) < 0.12)
@@ -599,14 +599,14 @@ def hld_section(sh, name, k, px, py, title=None, s=100.0):
         xs.append(x_)
         ax.plot([x_, x_], [yb + 2, py + 88], color='k', lw=0.13 * PT, ls=(0, (6, 1.5, 1, 1.5)), zorder=1)
         nm = 'E' if i == 0 else ('W' if i == len(rs) - 1 else 'I')
-        ax.add_patch(Circle((x_, yb - 2.5), 3.2, fill=False, lw=0.25 * PT))
-        ax.text(x_, yb - 2.5, nm, fontsize=2.4 * PT, ha='center', va='center')
+        ax.add_patch(Circle((x_, yb - 2.5), 3.2, fill=False, lw=0.25 * PT)).set_gid('通り芯')
+        ax.text(x_, yb - 2.5, nm, fontsize=2.4 * PT, ha='center', va='center', gid='寸法')
     for i in range(len(rs) - 1):
         a_, b_ = xs[i], xs[i + 1]
-        ax.plot([a_, b_], [yb + 4, yb + 4], color='k', lw=0.13 * PT)
+        ax.plot([a_, b_], [yb + 4, yb + 4], color='k', lw=0.13 * PT, gid='寸法')
         ax.text((a_ + b_) / 2, yb + 4.6, '{:,}'.format(int(round(rs[i + 1] - rs[i], -1))), fontsize=2.0 * PT, ha='center', va='bottom')
         for x_ in (a_, b_):
-            ax.plot([x_ - 0.8, x_ + 0.8], [yb + 3.2, yb + 4.8], color='k', lw=0.25 * PT)
+            ax.plot([x_ - 0.8, x_ + 0.8], [yb + 3.2, yb + 4.8], color='k', lw=0.25 * PT, gid='寸法')
 
 
 # ================================================================ 寸法（12-04、ユーザー）
@@ -646,7 +646,7 @@ class Dims:
         if a <= -90.0: a += 180.0
         q = q + u * (0.35 + size * 0.38)
         self.pl.ax.text(q[0], q[1], txt, fontsize=size * PT, ha='center', va='center', rotation=a,
-                        rotation_mode='anchor', zorder=7, bbox=dict(fc='white', ec='none', pad=0.15))
+                        rotation_mode='anchor', zorder=7, bbox=dict(fc='white', ec='none', pad=0.15), gid='寸法')
 
     def line(self, a, b, offv, txt, ext=True):
         """直線の寸法。a, b（world）、offv（world の mm のずらし）"""
@@ -684,10 +684,10 @@ class Dims:
     def draw(self):
         ax = self.pl.ax
         lc = LineCollection(self.segs, colors='k', linewidths=0.13 * PT, zorder=7)
-        lc.set_gid('寸法線')
+        lc.set_gid('寸法')
         ax.add_collection(lc)
         lc = LineCollection(self.ticks, colors='k', linewidths=0.3 * PT, zorder=7)
-        lc.set_gid('寸法線')
+        lc.set_gid('寸法')
         ax.add_collection(lc)
 
 
@@ -733,14 +733,14 @@ def wall_r(pl):
         c = np.array(sg['c'])
         u = (pm - c) / np.linalg.norm(pm - c)
         q0 = pm + u * 1700.0
-        pl.line([tuple(c + u * (sg['R'] - 0)), tuple(q0)], lw=0.13, z=7)
+        pl.line([tuple(c + u * (sg['R'] - 0)), tuple(q0)], lw=0.13, z=7, gid='寸法')
         for p_ in (sg['p0'], sg['p1']):
-            pl.ax.add_patch(Circle(pl.P(*p_), 0.45, fc='k', ec='none', zorder=7))
+            pl.ax.add_patch(Circle(pl.P(*p_), 0.45, fc='k', ec='none', zorder=7)).set_gid('寸法')
         lab = 'R%s（壁の内の面、K%.2f〜K%.2f）' % (_fmt(sg['R']), ka, kb)
         q = pl.P(*q0)
         pl.ax.text(q[0] + (1.0 if u[0] < 0 else -1.0) * -0.0, q[1], lab, fontsize=1.9 * PT,
                    ha='right' if u[0] < 0 else 'left', va='top' if u[1] < -0.5 else ('bottom' if u[1] > 0.5 else 'center'), zorder=7,
-                   bbox=dict(fc='white', ec='none', pad=0.3))
+                   bbox=dict(fc='white', ec='none', pad=0.3), gid='寸法')
 
 
 def plan_dims(pl, full=True):
