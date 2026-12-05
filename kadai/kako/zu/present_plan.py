@@ -7,24 +7,28 @@ CAD の線をそのまま出さず、図として描く（ユーザー 12-05：�
   扉＝引き戸の二本線（開き勝手は描かない）、開いたままの開口＝何も描かない。
 置き場所：育ち舎の 1/100 の図の変換（drawings/sodachiya_plan1F_1-100_views.json の model_to_paper）で紙の mm にし、
   .ai の3枚目では紙の線が右へ 19.0、上へ 4.93 ずれて置かれている（線の外形から割り出した）。
-出力：zu/data/present_plan1F.json（紙の mm、左上が原点・下へ y）
+出力：zu/data/present_plan1F.json・present_plan2F.json（紙の mm、左上が原点・下へ y）
+2階（4枚目）は exec の前に ZU_FLOOR = 2 とする。
 """
 import json, math, os
 import Rhino.Geometry as rg
 
 ATE = '/Users/kida/Developer/atelier/'
 ZU_DIR = ATE + 'kadai/kako/zu/'
-ZCUT = 1500.0                       # 前課題の1階平面と同じ（FL+1500 で切る）
+FLOOR = globals().get('ZU_FLOOR', 1)  # 1＝3枚目の1階平面、2＝4枚目の2階平面（exec の前に ZU_FLOOR = 2）
+FL2 = 3260.0
+ZCUT = 1500.0 if FLOOR == 1 else FL2 + 1000.0   # 前課題の平面と同じ（1階 FL+1500、2階 2FL+1000 で切る）
 T_WALL = 238.0                      # 壁の内の面から外の面（大和張りの外）まで
 T_EAST = 150.0                      # 東の壁
-SHIFT = (19.0, -4.93)               # 紙→.ai の3枚目（mm）
+# 紙→.ai（mm）。3枚目は線の外形から、4枚目は敷地の境の線の位置を3枚目と比べて割り出した（12-05）
+SHIFT = (19.0, -4.93) if FLOOR == 1 else (9.28, -7.06)
 
 exec(open(ATE + 'kadai/kako/gh/run.py', encoding='utf-8').read())
 KB = {}
 exec(open(ATE + 'kadai/kako/gh/kabeji.py', encoding='utf-8').read(), KB)
 Wall, theta, CX, CY, RW, R_ECOL = KB['Wall'], KB['theta'], KB['CX'], KB['CY'], KB['RW'], KB['R_ECOL']
 
-V = json.load(open(ATE + 'kadai/sodachiya/drawings/sodachiya_plan1F_1-100_views.json', encoding='utf-8'))
+V = json.load(open(ATE + 'kadai/sodachiya/drawings/sodachiya_plan%dF_1-100_views.json' % FLOOR, encoding='utf-8'))
 M = V['views'][0]['model_to_paper']
 
 
@@ -74,7 +78,8 @@ opens = []
 for l in KB['OPEN_DEF'].strip().splitlines():
     c = l.split()
     a, b, z0, z1 = (float(x) for x in c[1:5])
-    if not (z0 < ZCUT < z1):
+    # 切る高さを通る開口。2階は、床から切る高さまでの間にある窓（2階の横長の窓、上端4050）も描く
+    if not (z0 < ZCUT < z1 or (FLOOR == 2 and FL2 <= z0 < ZCUT)):
         continue
     if c[0] in ('W', 'E'):
         sa, sb = s_on_radial(a, c[0]), s_on_radial(b, c[0])
@@ -162,7 +167,7 @@ for a, b, kind, nm in opens:
         open_lines.append({'kind': 'door', 'name': nm, 'pts': [paper(W.at(a, off[0])), paper(W.at(a + L * 0.55, off[0]))]})
         open_lines.append({'kind': 'door', 'name': nm, 'pts': [paper(W.at(a + L * 0.45, off[1])), paper(W.at(b, off[1]))]})
 
-# 柱：FL+1500 で切る（架構の柱と付け柱）
+# 柱：切る高さで切る（架構の柱と付け柱）
 doc = __rhino_doc__
 pl = rg.Plane(rg.Point3d(0, 0, ZCUT), rg.Vector3d.ZAxis)
 cols = []
@@ -181,6 +186,6 @@ for L_ in doc.Layers:
 
 out = {'walls': wall_polys, 'opens': open_lines, 'cols': cols, 'zcut': ZCUT,
        'opens_list': [[round(a), round(b), k_, nm] for a, b, k_, nm in opens]}
-json.dump(out, open(ZU_DIR + 'data/present_plan1F.json', 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump(out, open(ZU_DIR + 'data/present_plan%dF.json' % FLOOR, 'w', encoding='utf-8'), ensure_ascii=False)
 print('壁 %d・開口の線 %d・柱 %d' % (len(wall_polys), len(open_lines), len(cols)))
 print('\n'.join('%s %s' % (k_, nm[:20]) for a, b, k_, nm in opens))
