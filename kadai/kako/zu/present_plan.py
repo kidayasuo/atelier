@@ -135,8 +135,28 @@ for a, b, kind, nm in opens:
         open_lines.append({'kind': 'glass', 'name': nm, 'pts': [paper(W.at(a, t * 0.5)), paper(W.at(b, t * 0.5))]})
         open_lines.append({'kind': 'frame', 'name': nm, 'pts': [paper(W.at(a, t * 0.38)), paper(W.at(b, t * 0.38))]})
         open_lines.append({'kind': 'frame', 'name': nm, 'pts': [paper(W.at(a, t * 0.62)), paper(W.at(b, t * 0.62))]})
+    elif '調理の職員' in nm:
+        # 片開き戸（育ち舎 19b「外の戸（木、開き戸）」）。吊元は北の端、外へ開く（12-05）
+        ka, kb = KB['k_of'](*[(q.X, q.Y) for q in [W.at(a, 0)]][0]), KB['k_of'](*[(q.X, q.Y) for q in [W.at(b, 0)]][0])
+        sh, sf = (b, a) if kb > ka else (a, b)
+        hinge = W.at(sh, t)
+        p0, T0, n0 = W.frame(sh)
+        L = abs(b - a)
+        leaf = hinge + n0 * L
+        open_lines.append({'kind': 'door', 'name': nm, 'pts': [paper(hinge), paper(leaf)]})
+        free = W.at(sf, t)
+        arc = []
+        for i in range(13):
+            ang = math.pi / 2 * i / 12.0
+            v = (leaf - hinge) * math.cos(ang) + (free - hinge) * math.sin(ang)
+            arc.append(paper(hinge + v))
+        open_lines.append({'kind': 'swing', 'name': nm, 'pts': arc})
+    elif '倉庫の扉' in nm or '遊戯室への出入り口' in nm:
+        # 片引き戸：倉庫は遊戯室の側（内）、遊戯室への出入り口は外（本館とのすき間）の側（ユーザー 12-04）
+        off = -40.0 if '倉庫' in nm else t + 40.0
+        open_lines.append({'kind': 'door', 'name': nm, 'pts': [paper(W.at(a - 40, off)), paper(W.at(b + 40, off))]})
     else:
-        # 引き戸：2枚が少し重なる。外付け（搬入の大戸）は壁の外に
+        # 引き違い・引き分け（南の入口、搬入の大戸は外付けで壁の外）
         off = (t + 60.0, t + 120.0) if '大戸' in nm else (t * 0.35, t * 0.65)
         L = b - a
         open_lines.append({'kind': 'door', 'name': nm, 'pts': [paper(W.at(a, off[0])), paper(W.at(a + L * 0.55, off[0]))]})

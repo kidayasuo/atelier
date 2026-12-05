@@ -50,10 +50,10 @@ var ZU_RESULT = (function () {
         p.filled = true; p.fillColor = gray(100); p.stroked = false;
     }
     var gO = L.groupItems.add(); gO.name = '開口（窓・扉）';
-    var LW = { glass: 0.13, frame: 0.09, door: 0.18 };
+    var LW = { glass: 0.13, frame: 0.09, door: 0.18, swing: 0.09 };
     for (var i = 0; i < J.opens.length; i++) {
         var o = J.opens[i];
-        var p = gO.pathItems.add(); p.setEntirePath([P(o.pts[0]), P(o.pts[1])]);
+        var p = gO.pathItems.add(); var q = []; for (var j = 0; j < o.pts.length; j++) q.push(P(o.pts[j])); p.setEntirePath(q);
         p.filled = false; p.stroked = true; p.strokeColor = gray(100); p.strokeWidth = LW[o.kind] * K;
         p.name = o.name.substr(0, 30);
     }
