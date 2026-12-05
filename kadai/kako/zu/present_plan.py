@@ -13,7 +13,7 @@ import json, math, os
 import Rhino.Geometry as rg
 
 ATE = '/Users/kida/Developer/atelier/'
-HERE = ATE + 'kadai/kako/zu/'
+ZU_DIR = ATE + 'kadai/kako/zu/'
 ZCUT = 1500.0                       # 前課題の1階平面と同じ（FL+1500 で切る）
 T_WALL = 238.0                      # 壁の内の面から外の面（大和張りの外）まで
 T_EAST = 150.0                      # 東の壁
@@ -159,6 +159,6 @@ for L_ in doc.Layers:
 
 out = {'walls': wall_polys, 'opens': open_lines, 'cols': cols, 'zcut': ZCUT,
        'opens_list': [[round(a), round(b), k_, nm] for a, b, k_, nm in opens]}
-json.dump(out, open(HERE + 'data/present_plan1F.json', 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump(out, open(ZU_DIR + 'data/present_plan1F.json', 'w', encoding='utf-8'), ensure_ascii=False)
 print('壁 %d・開口の線 %d・柱 %d' % (len(wall_polys), len(open_lines), len(cols)))
 print('\n'.join('%s %s' % (k_, nm[:20]) for a, b, k_, nm in opens))
