@@ -34,7 +34,9 @@ def paper(p):
 
 
 r = build(['kabe'])
-W = Wall(r['kabe']['inner'])
+_th13 = theta(13.0)
+# 線の始まりは東の壁の K13（1500 の高さに開口の無い所）。北西の斜めの壁には搬入の大戸がある
+W = Wall(r['kabe']['inner'], seam=rg.Point3d(CX + (RW + 1050) * math.cos(_th13), CY + (RW + 1050) * math.sin(_th13), 0))
 kS, kN = 8, 18
 
 
