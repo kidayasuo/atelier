@@ -366,8 +366,8 @@ def section(sh, k, px, py, depth=1700.0, s=100.0, title=None):
 
 def sheet3():
     sh = Sheet('構造断面図・構造システムの概要', 3)
-    hld_section(sh, 'sect14', 14, 205, 245, title='構造断面図（K14、北を見る）')
-    hld_section(sh, 'sect10', 10, 205, 85, title='構造断面図（K10、北を見る）')
+    hld_section(sh, 'sect14', 14, 205, 245, title='構造断面図（K13〜K14の間で切り、北のK14の架構を見る）')
+    hld_section(sh, 'sect10', 10, 205, 85, title='構造断面図（K9〜K10の間で切り、北のK10の架構を見る）')
     yend = text_block(sh, 300, 392)
     print('概要の文の下端', round(yend, 1))
     sh.save('S-03_構造断面図_概要')
