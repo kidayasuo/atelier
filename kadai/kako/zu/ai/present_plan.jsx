@@ -17,6 +17,11 @@ var ZU_RESULT = (function () {
     function P(q) { return [AB[0] + q[0] * K, AB[1] - q[1] * K]; }
     function lay(nm) { try { return d.layers.getByName(nm); } catch (e) { var L = d.layers.add(); L.name = nm; return L; } }
     function gray(k) { var c = new GrayColor(); c.gray = k; return c; }
+    // setEntirePath は約1000点を超えると Illegal Argument になる（12-05、2階の壁は1252点）。残りは一点ずつ足す
+    function setPath(p, pts) {
+        p.setEntirePath(pts.slice(0, Math.min(pts.length, 900)));
+        for (var j = 900; j < pts.length; j++) { var a = p.pathPoints.add(); a.anchor = pts[j]; a.leftDirection = pts[j]; a.rightDirection = pts[j]; }
+    }
 
     // 1) 前の西館の線を「外した物」へ
     var OUT = lay('外した物'); var ov = OUT.visible, ol = OUT.locked; OUT.visible = true; OUT.locked = false;
@@ -50,7 +55,7 @@ var ZU_RESULT = (function () {
     var gW = L.groupItems.add(); gW.name = '壁（' + (ZU_PAGE == 3 ? 'FL+1500' : '2FL+1000') + 'で切る）';
     for (var i = 0; i < J.walls.length; i++) {
         var pts = []; for (var j = 0; j < J.walls[i].length; j++) pts.push(P(J.walls[i][j]));
-        var p = gW.pathItems.add(); p.setEntirePath(pts); p.closed = true;
+        var p = gW.pathItems.add(); setPath(p, pts); p.closed = true;
         p.filled = true; p.fillColor = gray(55); p.stroked = true; p.strokeColor = gray(100); p.strokeWidth = 0.35 * K;
     }
     var gC = L.groupItems.add(); gC.name = '柱';
