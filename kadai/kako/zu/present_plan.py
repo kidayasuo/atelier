@@ -78,8 +78,8 @@ opens = []
 for l in KB['OPEN_DEF'].strip().splitlines():
     c = l.split()
     a, b, z0, z1 = (float(x) for x in c[1:5])
-    # 切る高さを通る開口。2階は、床から切る高さまでの間にある窓（2階の横長の窓、上端4050）も描く
-    if not (z0 < ZCUT < z1 or (FLOOR == 2 and FL2 <= z0 < ZCUT)):
+    # 切る高さを通る開口だけ。2階の横長の窓（3650〜4050）は切る高さ（4260）より下なので、壁は切れずに続く（12-05）
+    if not (z0 < ZCUT < z1):
         continue
     if c[0] in ('W', 'E'):
         sa, sb = s_on_radial(a, c[0]), s_on_radial(b, c[0])
