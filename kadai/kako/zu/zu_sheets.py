@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-05 12:30'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-05 12:50'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -16,6 +16,7 @@ sys.argv = [sys.argv[0], _out]
 __file__ = os.path.join(HERE, 'zu_draw.py')
 exec(compile(open(__file__, encoding='utf-8').read(), __file__, 'exec'))
 
+from matplotlib.patches import Rectangle as MRect
 F = faces()
 OX, OY = -18200.0, -29200.0          # 伏図の真ん中（world）。紙の (px, py) に置く
 
@@ -367,47 +368,123 @@ def sheet3():
     sh = Sheet('構造断面図・構造システムの概要', 3)
     hld_section(sh, 'sect14', 14, 205, 245, title='構造断面図（K14、北を見る）')
     hld_section(sh, 'sect10', 10, 205, 85, title='構造断面図（K10、北を見る）')
-    yend = text_block(sh, 300, 392, size=2.7, w=272)
+    yend = text_block(sh, 300, 392)
     print('概要の文の下端', round(yend, 1))
     sh.save('S-03_構造断面図_概要')
 
 
-def text_block(sh, x, y, size=2.5, w=330):
-    import textwrap
+def _wrap(line, n):
+    """n 字（全角）の幅で折る。半角は0.55字に数え、英数字の途中では折らず、句読点・閉じ括弧で行を始めない"""
+    def wd(ch):
+        return 0.55 if ch.isascii() else 1.0
+    parts, rest = [], line
+    while True:
+        acc, b = 0.0, 0
+        while b < len(rest) and acc + wd(rest[b]) <= n:
+            acc += wd(rest[b]); b += 1
+        if b >= len(rest):
+            parts.append(rest)
+            return parts
+        b0 = b
+        while b > b0 - 14 and b > 1 and rest[b - 1].isascii() and rest[b].isascii() and (rest[b - 1] + rest[b]).replace('.', 'a').replace(',', 'a').replace('/', 'a').replace('-', 'a').isalnum():
+            b -= 1
+        if b <= 1:
+            b = b0
+        while b < len(rest) and rest[b] in '。、，．」）』】・':
+            b += 1                              # ぶら下げ
+        parts.append(rest[:b])
+        rest = rest[b:]
+
+
+PHOTO_H = 45.0      # 囲みの中の写真の場所（mm）。写真は木田さんが自分のレイヤーに貼る（12-05）
+
+
+def text_block(sh, x, y, size=2.7, w=272, cols=2, gap=12.0, ybot=46.0):
+    """gaiyou.md を段組で流す（12-05、ユーザー：行が長くて読みにくい）。
+    # は全幅の見出し。## ### は見出し。#### は囲み（次の見出しまで）：枠で囲み、最後に写真の場所を空ける。
+    前後の ` は外す（木田さんの引用の書き方）"""
     ax = sh.ax
     T = open(os.path.join(HERE, 'gaiyou.md'), encoding='utf-8').read().strip().split('\n')
+    cw = (w - gap * (cols - 1)) / cols
+    n = int(cw / size)
+    lh = size * 1.6
+    # 1) 部品の列にする：（種類, 文字, 高さ）
+    items = []
+    box = None
     for line in T:
+        t = line.strip().strip('`').strip()
         if line.startswith('# '):
             ax.text(x, y, line[2:], fontsize=4.2 * PT, ha='left', va='top', weight='bold')
-            y -= 8
+            y -= 9
             continue
-        if line.startswith('### '):
-            y -= 0.8
-            ax.text(x, y, line[4:], fontsize=size * 1.05 * PT, ha='left', va='top', weight='bold')
-            y -= size * 1.7
+        if line.startswith('#') and box is not None:
+            items.append(box); box = None
+        if line.startswith('#### '):
+            box = ['box', line[5:], []]
+            continue
+        if box is not None:
+            if t:
+                box[2].append(t)
             continue
         if line.startswith('## '):
-            y -= 1.5
-            ax.text(x, y, line[3:], fontsize=3.0 * PT, ha='left', va='top', weight='bold')
-            y -= 5
-            continue
-        if not line.strip():
-            y -= 1.5
-            continue
-        ind = 3 if line.startswith('・') else 0
-        n = int(w / (size * 1.0)) - ind // 2
-        parts, rest = [], line
-        while len(rest) > n:
-            b = n
-            while b > n - 8 and rest[b - 1:b + 1].isascii() and rest[b - 1:b + 1].replace('.', '').replace(',', '').isalnum():
-                b -= 1                              # 英数字の途中で折らない
-            parts.append(rest[:b])
-            rest = rest[b:]
-        parts.append(rest)
-        for j, part in enumerate(parts):
-            ax.text(x + (ind if j else 0), y, part, fontsize=size * PT, ha='left', va='top')
-            y -= size * 1.6
-    return y
+            items.append(('h2', line[3:], 7.5))
+        elif line.startswith('### '):
+            items.append(('h3', line[4:], size * 1.7 + 0.8))
+        elif not t:
+            items.append(('sp', '', 1.5))
+        else:
+            ps = _wrap(t, n - (1 if t.startswith('・') else 0))
+            items.append(('p', ps, lh * len(ps)))
+    if box is not None:
+        items.append(box)
+    # 2) 段に流す
+    ytop = y
+    c, yy = 0, ytop
+    yend = ytop
+    for it in items:
+        if it[0] == 'box':
+            sz = size * 0.92
+            nb = int((cw - 6) / sz)
+            ls = [p for t in it[2] for p in _wrap(t, nb)]
+            hgt = 3 + sz * 1.9 + len(ls) * sz * 1.55 + PHOTO_H + 6
+        else:
+            hgt = it[2]
+        brk = it[0] == 'h2' and yy < ytop - 1.0       # 2つ目からの大見出しは次の段の頭から
+        if (brk or yy - hgt < ybot) and c + 1 < cols:
+            c += 1; yy = ytop
+            if it[0] == 'sp':
+                continue
+        x0 = x + c * (cw + gap)
+        if it[0] == 'h2':
+            yy -= 1.0
+            ax.text(x0, yy, it[1], fontsize=3.0 * PT, ha='left', va='top', weight='bold'); yy -= 6.5
+        elif it[0] == 'h3':
+            yy -= 0.8
+            ax.text(x0, yy, it[1], fontsize=size * 1.05 * PT, ha='left', va='top', weight='bold'); yy -= size * 1.7
+        elif it[0] == 'sp':
+            yy -= 1.5
+        elif it[0] == 'p':
+            for j, part in enumerate(it[1]):
+                ax.text(x0 + (size if j and it[1][0].startswith('・') else 0), yy, part, fontsize=size * PT, ha='left', va='top')
+                yy -= lh
+        else:
+            y0 = yy - 1.0
+            yy = y0 - 2.5
+            ax.text(x0 + 3, yy, it[1], fontsize=size * PT, ha='left', va='top', weight='bold'); yy -= sz * 1.9
+            for part in ls:
+                ax.text(x0 + 3, yy, part, fontsize=sz * PT, ha='left', va='top'); yy -= sz * 1.55
+            yy -= 1.5
+            ph = MRect((x0 + 3, yy - PHOTO_H), cw - 6, PHOTO_H, fill=False, lw=0.13 * PT, ls=(0, (3, 1.5)))
+            ph.set_gid('写真の場所')
+            ax.add_patch(ph)
+            ax.text(x0 + cw / 2, yy - PHOTO_H / 2, '写真（木田さんのレイヤーに貼る）', fontsize=2.2 * PT, ha='center', va='center', color='0.5', gid='写真の場所')
+            yy -= PHOTO_H + 3
+            fr = MRect((x0, yy), cw, y0 - yy, fill=False, lw=0.25 * PT)
+            fr.set_gid('囲み')
+            ax.add_patch(fr)
+            yy -= 2.0
+        yend = min(yend, yy)
+    return yend
 
 
 # ================================================================ Rhino の隠れ線（zu_export の HiddenLineDrawing）で描く
