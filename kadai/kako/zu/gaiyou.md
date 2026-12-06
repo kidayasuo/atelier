@@ -6,7 +6,7 @@
 - 梁は集成材160×500-400（E105-F300）2枚組とする。せいは全架構で同じとし、最も厳しいK15のたわみで決定。柱は300角。
 - 遊具（満員の子どもを含めて約2 t）は、柱・壁と屋根の梁で分けて受ける。
 
-\<ここに、架構1つを横から見たイメージ図、架構全体を上から見た図を隣り合わせて＞
+\<図: 架構_横から.png 架構_上から.pdf＞
 
 ### 架構
 - 木造。主架構は構造用集成材E105-F300。屋根架構は（イ）梁による曲げ抵抗型。
@@ -19,9 +19,13 @@
 - 長期許容に対する比は一番長いK15の梁で曲げ0.41、たわみ0.93（応力法による手計算では、梁せい420の一様の場合にたわみが1を切る。Claudeの「剛性マトリクスによる変位法」により端500中央400とした）。東の柱は引張りになる（K15で長期26 kN・短期38 kN）。
 - この架構の形式は、坂茂のTamedia本社（チューリッヒ）に倣う（下記引用）。本計画の略算では、梁の検討を安全側にするため鉛直荷重にはピン接合、水平力には剛と仮定した。
 
+\<図: 接合_ArchDaily.png＞
+
+接合の分解図（ArchDailyより）
+
 #### Tamedia本社の架構
 > 「7層の木造建物で柱・梁の単純なラーメン架構をいかにスティール・ジョイントもブレースもなしにリジッドにつくるかがテーマであった。そこで、楕円形断面の梁を2枚の梁で挟んだ柱に直交方向に貫通させて、リジッドなジョイントをつくった。さらにフレーム全体の剛性を高めるため、10.98mスパンの架構の両側には3.2mスパンの小さなフレーム空間を設けた。」（坂茂建築設計）  
-> 坂茂建築設計: https://shigerubanarchitects.com/works/cultural/tamedia-new-office-building/  
+> 坂茂建築設計: https://shigerubanarchitects.com/ja/works/timber-and-bamboo/tamedia-new-office-building/  
 > DETAIL: https://www.detail.de/en/80699/technology-seven-storey-wood-office-building-in-zurich  
 > ArchDaily: https://www.archdaily.com/478633/tamedia-office-building-shigeru-ban-architects
 

@@ -1,4 +1,4 @@
-// zu_build.jsx　版 2026-12-06 21:10
+// zu_build.jsx　版 2026-12-06 22:55
 // A2「構造システム概要」（3枚）を、zu_sheets.py の書き出し（zu/out/S-0x_*.json）から Illustrator に組む（12-06、ユーザー：原本は構造を正しく持てる形に）。
 // - 線・塗りは本物のパス、文字は本物の文字（題・特記・部材リストなどは一つずつの文字のかたまり）。
 // - 概要の文は zu/gaiyou.md を段組のエリア内文字に流す（見出し・本文・箇条・引用を書式で分ける）。
@@ -9,9 +9,9 @@
 var ATE = "/Users/kida/Developer/atelier/";
 var OUT = ATE + "kadai/kako/zu/out/";
 var DOCP = "~/Library/Mobile Documents/com~apple~CloudDocs/大学/建築設計実習II 架構/構造システム概要.ai";
-var SHEETS = ["S-01_基礎伏図_2階床伏図", "S-02_屋根伏図_構造アクソメ", "S-03_構造断面図_概要"];
+var SHEETS = ["S-01_構造システムの概要", "S-02_基礎伏図_2階床伏図", "S-03_屋根伏図_構造断面図"];   // 12-06：説明を1枚目に（ユーザー）
 var K = 72 / 25.4, PW = 594, PH = 420, GAP = 30;
-var OWN = ["文字", "寸法", "通り芯", "図", "枠と表題", "概要の文"];
+var OWN = ["文字", "寸法", "通り芯", "図", "枠と表題", "概要の文", "図の場所（印刷しない）"];
 var LOG = [];
 
 function readJSON(p) { var f = new File(p); f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close(); return eval("(" + s + ")"); }
@@ -44,6 +44,7 @@ for (var li = d.layers.length - 1; li >= 0; li--) {
 var LY = {};
 for (var j = OWN.length - 1; j >= 0; j--) { var L_ = d.layers.add(); L_.name = OWN[j]; LY[OWN[j]] = L_; }
 // 一番下に作ったので、「イラスト」が無ければ一番上に作る
+try { LY["図の場所（印刷しない）"].printable = false; } catch (e) {}
 var LI = null; try { LI = d.layers.getByName("イラスト"); } catch (e) { LI = d.layers.add(); LI.name = "イラスト"; }
 LI.zOrder(ZOrderMethod.BRINGTOFRONT);
 // 空いた「レイヤー 1」は消す
@@ -117,98 +118,181 @@ function addText(g, ox, it) {
     return t;
 }
 
-// ---- 概要の文（gaiyou.md → 段組のエリア内文字）
+// ---- 概要の文（gaiyou.md → 段に順に流す）
+// 文を「図の場所のメモ（\<ここに…）」と「（2）の見出し」で三つに分け、あいだに図の枠（印刷しない）と QR を置く（12-06、ユーザー）。
+// 段は左から順：文の塊は段の残りに流し、あふれたら次の段の頭へつなぐ。最後の枠は入りきる高さまで縮める。
 function gaiyou(ox, it, sheet) {
     var md = readText(ATE + "kadai/kako/zu/gaiyou.md").split(/\r?\n/);
     var g = LY["概要の文"].groupItems.add(); g.name = sheet;
-    var paras = [], kinds = [], QR = [];
+    var QR = [];
     try { QR = readJSON(OUT + "qr.json").qr; } catch (e) { QR = []; }
     var CIRC = ["①", "②", "③", "④", "⑤"];
-    var inBox = false, urls = [];
+    var blocks = [], cur = { t: "text", paras: [], kinds: [] }, urls = [];
+    function push(p, k) { cur.paras.push(p); cur.kinds.push(k); }
     function flushUrls() {
         if (!urls.length) return;
-        var a = [];
-        for (var u = 0; u < urls.length; u++) a.push(CIRC[u] + urls[u]);
-        paras.push("QR（右の段の下）：" + a.join("　")); kinds.push("qu"); urls = [];
+        var a = []; for (var u = 0; u < urls.length; u++) a.push(CIRC[u] + urls[u]);
+        push("QRは（1）の末尾に：" + a.join("　"), "qu"); urls = [];
     }
+    function cut(box) { flushUrls(); if (cur.paras.length) blocks.push(cur); if (box) blocks.push(box); cur = { t: "text", paras: [], kinds: [] }; }
     for (var i = 0; i < md.length; i++) {
         var line = md[i].replace(/\s+$/, "");
-        if (/^\\?</.test(line)) continue;                       // 図の置き場所のメモ（「\<ここに…」）は流さない
-        if (/^#{1,4} /.test(line)) { flushUrls(); inBox = false; }
-        if (/^#### /.test(line)) { inBox = true; paras.push(line.substr(5)); kinds.push("qh"); continue; }
-        if (/^# /.test(line)) { paras.push(line.substr(2)); kinds.push("h1"); continue; }
-        if (/^## /.test(line)) { paras.push(line.substr(3)); kinds.push("h2"); continue; }
-        if (/^### /.test(line)) { paras.push(line.substr(4)); kinds.push("h3"); continue; }
+        if (/^\\?</.test(line)) {
+            var mf = line.match(/図[:：]\s*([^＞>]+)/), fl = mf ? mf[1].replace(/^\s+|\s+$/g, "").split(/[\s、,]+/) : [];
+            cut({ t: "img", files: fl }); continue;
+        }
+        if (/^## （2）/.test(line)) { cut({ t: "qr" }); }
+        if (/^#{1,3} /.test(line) && cur.box) cut(null);
+        if (/^#{1,4} /.test(line)) flushUrls();
+        if (/^# /.test(line)) continue;                                     // 大見出しはシートの題で描く
+        if (/^#### /.test(line)) { cut(null); cur.box = true; push(line.substr(5), "qh"); continue; }
+        if (/^## /.test(line)) { push(line.substr(3), "h2"); continue; }
+        if (/^### /.test(line)) { push(line.substr(4), "h3"); continue; }
         var t = line.replace(/\\`/g, "").replace(/`/g, "").replace(/^\s+|\s+$/g, "");
         if (!t) continue;
         if (/^>/.test(t)) {
             t = t.replace(/^>\s*/, "");
             var mu = t.match(/^(.+?):\s*(https?:\S+)$/);
             if (mu) { urls.push(mu[1]); continue; }
-            paras.push(t); kinds.push("q"); continue;
+            push(t, "q"); continue;
         }
         flushUrls();
-        if (/^[-・] ?/.test(t)) { paras.push("・" + t.replace(/^[-・] ?/, "")); kinds.push("li"); continue; }
-        paras.push(t); kinds.push("p");
+        if (/^[-・] ?/.test(t)) { push("・" + t.replace(/^[-・] ?/, ""), "li"); continue; }
+        push(t, "p");
     }
-    flushUrls();
-    var x0 = ox + it.x * K, y0 = -(PH - it.y) * K, w = it.w * K, gap = it.gap * K, n = it.cols;
-    var cw = (w - gap * (n - 1)) / n, h = (it.y - it.ybot) * K;
-    var frames = [], QRH = QR.length ? 30 * K : 0;
-    for (var c = 0; c < n; c++) {
-        var r = g.pathItems.rectangle(y0, x0 + c * (cw + gap), cw, h - (c == n - 1 ? QRH : 0));
-        var tf = (c == 0) ? g.textFrames.areaText(r) : g.textFrames.areaText(r, TextOrientation.HORIZONTAL, frames[c - 1]);
-        frames.push(tf);
+    flushUrls(); if (cur.paras.length) blocks.push(cur);
+
+    var C = it.cols, st = { ci: 0, y: C[0][1] }, GAPB = 3.0;
+    function X(ci) { return ox + C[ci][0] * K; }
+    function Y(mm) { return -(PH - mm) * K; }
+    function vis(tf) { try { tf.textRange.characterAttributes; } catch (e) {} var n = 0, L = tf.lines; for (var i = 0; i < L.length; i++) n += L[i].contents.replace(/[\r\n]/g, "").length; return n; }
+    function over(t0) { return vis(t0) < t0.story.textRange.contents.replace(/[\r\n]/g, "").length; }
+    function frame(ci, topmm, hmm, prev) {
+        var r = g.pathItems.rectangle(Y(topmm), X(ci), C[ci][2] * K, hmm * K);
+        return prev ? g.textFrames.areaText(r, TextOrientation.HORIZONTAL, prev) : g.textFrames.areaText(r);
     }
-    frames[0].contents = paras.join("\r");
-    var BS = 2.7 * K;          // 本文 2.7 mm
-    var ps = frames[0].story.paragraphs;
-    for (var i = 0; i < ps.length && i < kinds.length; i++) {
-        var p = ps[i], k = kinds[i], ca = p.characterAttributes, pa = p.paragraphAttributes;
-        ca.textFont = (k == "h1" || k == "h2" || k == "h3" || k == "qh") ? F6 : F3;
-        ca.autoLeading = false;
-        pa.justification = Justification.FULLJUSTIFYLASTLINELEFT;
-        pa.spaceBefore = 0; pa.spaceAfter = 0; pa.leftIndent = 0; pa.firstLineIndent = 0;
-        var sz = BS;
-        if (k == "h1") { sz = 4.2 * K; pa.spaceAfter = 2.5 * K; pa.justification = Justification.LEFT; }
-        else if (k == "h2") { sz = 3.2 * K; pa.spaceBefore = (i ? 3.0 : 0) * K; pa.spaceAfter = 1.2 * K; pa.justification = Justification.LEFT; }
-        else if (k == "h3") { sz = 2.9 * K; pa.spaceBefore = 2.0 * K; pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
-        else if (k == "li") { pa.leftIndent = BS; pa.firstLineIndent = -BS; pa.spaceAfter = 0.4 * K; }
-        else if (k == "qh") { sz = BS * 0.92; pa.leftIndent = 4 * K; pa.spaceBefore = 1.6 * K; pa.spaceAfter = 0.4 * K; pa.justification = Justification.LEFT; }
-        else if (k == "q") { sz = BS * 0.88; pa.leftIndent = 4 * K; pa.spaceAfter = 0.4 * K; ca.fillColor = rgb("#444444"); }
-        else if (k == "qu") { sz = BS * 0.72; pa.leftIndent = 4 * K; ca.fillColor = rgb("#666666"); pa.justification = Justification.LEFT; }
-        else { pa.spaceAfter = 0.4 * K; }
-        if (/https?:/.test(paras[i])) pa.justification = Justification.LEFT;
-        ca.size = sz; ca.leading = sz * (k.charAt(0) == "h" ? 1.3 : 1.6);
-    }
-    // QR：最後の段の下に並べる（番号は本文の「QR（右の段の下）：①…」と同じ）
-    if (QR.length) {
-        var qs = 18 * K, qg = 8 * K, qx = x0 + (n - 1) * (cw + gap), qy = y0 - h + 26 * K;
-        var gq = g.groupItems.add(); gq.name = "QR";
-        for (var u = 0; u < QR.length; u++) {
-            var Q = QR[u], md_ = qs / Q.n, ox_ = qx + u * (qs + qg);
-            var cp = gq.compoundPathItems.add();
-            for (var rr = 0; rr < Q.n; rr++) {
-                var c0 = -1;
-                for (var cc = 0; cc <= Q.n; cc++) {
-                    var on = cc < Q.n && Q.m[rr][cc];
-                    if (on && c0 < 0) c0 = cc;
-                    if (!on && c0 >= 0) {
-                        var p = cp.pathItems.rectangle(qy - rr * md_, ox_ + c0 * md_, (cc - c0) * md_, md_);
-                        c0 = -1;
-                    }
-                }
-            }
-            for (var pi_ = 0; pi_ < cp.pathItems.length; pi_++) { cp.pathItems[pi_].filled = true; cp.pathItems[pi_].stroked = false; cp.pathItems[pi_].fillColor = rgb("#000000"); }
-            var lb = gq.textFrames.pointText([ox_, qy - qs - 3.2 * K]);
-            lb.contents = CIRC[u] + Q.name;
-            lb.textRange.characterAttributes.size = 2.2 * K; if (F3) lb.textRange.characterAttributes.textFont = F3;
+    function setH(tf, topmm, hmm) { var tp = tf.textPath; tp.height = hmm * K; tp.top = Y(topmm); }
+    var BS = 3.0 * K;        // 本文 3.0 mm（約8.5 pt、12-06：7.7 pt はきつい）
+    function style(story, kinds) {
+        var ps = story.paragraphs;
+        for (var i = 0; i < ps.length && i < kinds.length; i++) {
+            var p = ps[i], k = kinds[i], ca = p.characterAttributes, pa = p.paragraphAttributes;
+            ca.textFont = (k == "h2" || k == "h3" || k == "qh") ? F6 : F3;
+            ca.autoLeading = false;
+            pa.justification = Justification.FULLJUSTIFYLASTLINELEFT;
+            pa.spaceBefore = 0; pa.spaceAfter = 0; pa.leftIndent = 0; pa.firstLineIndent = 0;
+            var sz = BS;
+            if (k == "h2") { sz = 3.2 * K; pa.spaceBefore = (i ? 3.0 : 0) * K; pa.spaceAfter = 1.2 * K; pa.justification = Justification.LEFT; }
+            else if (k == "h3") { sz = 2.9 * K; pa.spaceBefore = (i ? 2.0 : 0) * K; pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
+            else if (k == "li") { pa.leftIndent = BS; pa.firstLineIndent = -BS; pa.spaceAfter = 0.4 * K; }
+            else if (k == "qh") { pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
+            else if (k == "q") { pa.spaceAfter = 0.6 * K; }
+            else if (k == "qu") { sz = BS * 0.85; pa.justification = Justification.LEFT; }
+            else { pa.spaceAfter = 0.4 * K; }
+            if (/https?:/.test(p.contents)) pa.justification = Justification.LEFT;
+            ca.size = sz; ca.leading = sz * (k.charAt(0) == "h" ? 1.3 : 1.6);
         }
     }
-    // あふれ：段に入りきった字数と全体の字数
-    var shown = 0; for (var c = 0; c < frames.length; c++) shown += frames[c].characters.length;
-    var total = frames[0].story.characters.length;
-    LOG.push("概要 " + paras.length + "段落" + (shown < total ? "　あふれ " + (total - shown) + "字" : "　入りきった"));
+    function nextCol() { st.ci++; if (st.ci < C.length) st.y = C[st.ci][1]; }
+    // 文の塊を段に流す。枠はつながず、段をまたぐときは段落の切れ目で分ける（つないだ枠の lines は当てにならない、12-06）
+    function placeText(b) {
+        var PADX = b.box ? 3.0 : 0, PADY = b.box ? 2.5 : 0, idx = 0, n = b.paras.length, guard = 0;
+        while (idx < n && guard++ < 20) {
+            if (st.ci >= C.length) { LOG.push("段が足りない"); return; }
+            if (st.y - C[st.ci][3] < 20) { nextCol(); continue; }
+            var c = C[st.ci], top = st.y - PADY, h = top - c[3];
+            var r = g.pathItems.rectangle(Y(top), X(st.ci) + PADX * K, (c[2] - 2 * PADX) * K, h * K);
+            var tf = g.textFrames.areaText(r);
+            function fill(m) { tf.contents = b.paras.slice(idx, m).join("\r"); style(tf.story, b.kinds.slice(idx, m)); app.redraw(); }
+            fill(n);
+            var m = n, full = !over(tf);
+            if (!full) {
+                var lo = idx, hi = n;                       // 入りきる段落の数を二分で探す
+                while (hi - lo > 1) { var md2 = Math.floor((lo + hi) / 2); fill(md2); if (over(tf)) hi = md2; else lo = md2; }
+                m = lo;
+                if (m == idx) { tf.remove(); nextCol(); continue; }
+                fill(m);
+            }
+            var used = h;
+            if (full) {
+                var nFull = vis(tf), lo2 = 1, hi2 = h;
+                for (var q = 0; q < 14; q++) { var mid = (lo2 + hi2) / 2; setH(tf, top, mid); if (vis(tf) < nFull) lo2 = mid; else hi2 = mid; }
+                used = hi2 + 0.6; setH(tf, top, used);
+            }
+            if (b.box) {
+                var bt = top + PADY, bb = full ? top - used - PADY : c[3];
+                var bg = g.pathItems.rectangle(Y(bt), X(st.ci), c[2] * K, (bt - bb) * K);
+                bg.stroked = false; bg.filled = true; bg.fillColor = rgb("#f0f0f0"); bg.move(tf, ElementPlacement.PLACEAFTER);
+                var l1 = g.pathItems.add(); l1.setEntirePath([[X(st.ci), Y(bt)], [X(st.ci) + c[2] * K, Y(bt)]]);
+                var l2 = g.pathItems.add(); l2.setEntirePath([[X(st.ci), Y(bb)], [X(st.ci) + c[2] * K, Y(bb)]]);
+                l1.filled = l2.filled = false; l1.stroked = l2.stroked = true; l1.strokeWidth = l2.strokeWidth = 0.6; l1.strokeColor = l2.strokeColor = rgb("#000000");
+            }
+            idx = m;
+            if (full) st.y = top - used - PADY - GAPB; else nextCol();
+        }
+    }
+    function placeBox(hmm) {
+        if (st.y - hmm < C[st.ci][3]) nextCol();
+        if (st.ci >= C.length) { LOG.push("枠が入らない"); return null; }
+        var r = { x: X(st.ci), top: Y(st.y), w: C[st.ci][2] * K, h: hmm * K };
+        st.y -= hmm + GAPB;
+        return r;
+    }
+    for (var bi = 0; bi < blocks.length; bi++) {
+        var B = blocks[bi];
+        if (st.ci >= C.length) { LOG.push("段が足りない"); break; }
+        if (B.t == "text") { placeText(B); continue; }
+        if (B.t == "img") {
+            var fls = B.files || [], gw = 4 * K, items_ = [];
+            for (var fi = 0; fi < fls.length; fi++) {
+                var ff = new File(ATE + "kadai/kako/zu/img/" + fls[fi]);
+                if (!ff.exists) { LOG.push("画像が無い：" + fls[fi]); continue; }
+                var pi_ = LY["図"].placedItems.add(); pi_.file = ff; items_.push(pi_);
+            }
+            var cw_ = C[Math.min(st.ci, C.length - 1)][2] * K, hmax = it.img * K, Hh = hmax;
+            if (items_.length) {
+                var sumAR = 0; for (var q3 = 0; q3 < items_.length; q3++) sumAR += items_[q3].width / items_[q3].height;
+                Hh = Math.min(hmax, (cw_ - gw * (items_.length - 1)) / sumAR);
+            }
+            var r = placeBox(Hh / K); if (!r) continue;
+            if (items_.length) {
+                var x_ = r.x, tw = 0;
+                for (var q3 = 0; q3 < items_.length; q3++) tw += items_[q3].width / items_[q3].height * Hh;
+                x_ += (r.w - tw - gw * (items_.length - 1)) / 2;
+                for (var q3 = 0; q3 < items_.length; q3++) {
+                    var P_ = items_[q3], sc_ = Hh / P_.height * 100; P_.resize(sc_, sc_);
+                    P_.position = [x_, r.top]; x_ += P_.width + gw;
+                    try { P_.embed(); } catch (e) {}
+                }
+            } else {
+                var gi = LY["図の場所（印刷しない）"].groupItems.add(); gi.name = sheet + "の図の場所";
+                var rr = gi.pathItems.rectangle(r.top, r.x, r.w, r.h);
+                rr.filled = false; rr.stroked = true; rr.strokeColor = rgb("#3399ff"); rr.strokeWidth = 0.5; rr.strokeDashes = [4, 3];
+            }
+            continue;
+        }
+        if (B.t == "qr" && QR.length) {
+            var r = placeBox(it.qr); if (!r) continue;
+            var qs = 18 * K, qg = 8 * K, gq = g.groupItems.add(); gq.name = "QR";
+            for (var u = 0; u < QR.length; u++) {
+                var Q = QR[u], md_ = qs / Q.n, ox_ = r.x + u * (qs + qg), qy = r.top - 2 * K;
+                var cp = gq.compoundPathItems.add();
+                for (var rw = 0; rw < Q.n; rw++) {
+                    var c0 = -1;
+                    for (var cc = 0; cc <= Q.n; cc++) {
+                        var on = cc < Q.n && Q.m[rw][cc];
+                        if (on && c0 < 0) c0 = cc;
+                        if (!on && c0 >= 0) { cp.pathItems.rectangle(qy - rw * md_, ox_ + c0 * md_, (cc - c0) * md_, md_); c0 = -1; }
+                    }
+                }
+                for (var q2 = 0; q2 < cp.pathItems.length; q2++) { var pq = cp.pathItems[q2]; pq.filled = true; pq.stroked = false; pq.fillColor = rgb("#000000"); }
+                var lb = gq.textFrames.pointText([ox_, qy - qs - 3.2 * K]);
+                lb.contents = CIRC[u] + Q.name;
+                lb.textRange.characterAttributes.size = 2.2 * K; if (F3) lb.textRange.characterAttributes.textFont = F3;
+            }
+        }
+    }
+    LOG.push("概要：段" + (st.ci + 1) + "の" + Math.round(st.y) + " mmまで");
 }
 
 // ---- 組む

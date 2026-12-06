@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-06 16:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-06 21:40'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -111,9 +111,13 @@ def span_table(sheet, x, y, size=2.2):
     return y
 
 
-# ================================================================ S-01
+TITLE_Y = 401.0      # 図の題の基準線（3枚とも）
+NOTE_Y = 48.0        # 特記の上端（3枚とも）
+
+
+# ================================================================ S-02（基礎・2階床）
 def sheet1():
-    sh = Sheet('構造伏図（1）基礎・2階床', 1)
+    sh = Sheet('構造伏図（1）基礎・2階床', 2)
     # 基礎伏図（左）
     pl = Plan(sh, 118, 218, OX, OY)
     plan_frame(pl)
@@ -131,7 +135,7 @@ def sheet1():
     xs, ys = frame_mid(12.5, 8000.0)
     pl.text(xs, ys, 'FS1（ベタ基礎の底板 t200）', size=2.2, rot=frame_ang(12.5))
     pl.title(25, 401, '基礎伏図')
-    pl.notes(25, 52, ['基礎はベタ基礎。底板 FS1 の上端は FL−600（GL＝FL−300）',
+    pl.notes(25, NOTE_Y, ['基礎はベタ基礎。底板 FS1 の上端は FL−600（GL＝FL−300）',
                       '地中梁 FG1 の上端は FL−148（大引を載せる）',
                       '外周の立ち上がり FW1 の上端は FL±0',
                       '■ は柱 C1 の足元（FL+300 で切る）。内の柱は柱の台 F1 に載る',
@@ -152,15 +156,15 @@ def sheet1():
     x, y = frame_mid(10.0, 2350.0)
     pl2.text(x, y, '2B1', size=2.3, rot=frame_ang(10) + 90 if frame_ang(10) < 0 else frame_ang(10) - 90)
     pl2.title(232, 401, '2階床伏図')
-    pl2.notes(232, 52, ['2階の床は K8〜K12 の南半分（会議室・休憩室）。2FL＝FL+3260、梁の上端は FL+3170',
+    pl2.notes(232, NOTE_Y, ['2階の床は K8〜K12 の南半分（会議室・休憩室）。2FL＝FL+3260、梁の上端は FL+3170',
                         '2G1：対の床梁（架構の線の両側に1本ずつ）。柱を両脇から挟み、キーで留める',
                         '2b1 の上に構造用合板 t24 を4周釘打ち（剛床）',
                         '2B1：内の柱の通りの桁（K8〜K12）。2G2：北の妻の耐風梁（K18）',
                         '■ は柱 C1（FL+2000 で切る）'] + NOTE_DIM)
-    yb = member_list(sh, 448, 392, part='low')
+    yb = member_list(sh, 448, TITLE_Y, part='low')
     span_table(sh, 448, yb - 8)
     pl.north(570, 120)
-    sh.save('S-01_基礎伏図_2階床伏図')
+    sh.save('S-02_基礎伏図_2階床伏図')
 
 
 # ================================================================ 部材リスト
@@ -184,8 +188,8 @@ MEMBERS = [
 
 def member_list(sh, x, y, part=None, size=2.2):
     ax = sh.ax
-    ax.text(x, y, '部材リスト', fontsize=size * PT * 1.1, ha='left', va='top', weight='bold')
-    y -= size * 2.2
+    ax.text(x, y, '部材リスト', fontsize=size * PT * 1.1, ha='left', va='bottom', weight='bold')   # 基準線を図の題とそろえる
+    y -= size * 1.6
     cols_ = [0, 10, 40, 80]
     for c, h in zip(cols_, ('記号', '名前', '材と断面', '備考')):
         ax.text(x + c, y, h, fontsize=size * PT, ha='left', va='top')
@@ -200,9 +204,9 @@ def member_list(sh, x, y, part=None, size=2.2):
     return y
 
 
-# ================================================================ S-02
+# ================================================================ S-03（屋根・断面）
 def sheet2():
-    sh = Sheet('構造伏図（2）屋根・構造アクソメ', 2)
+    sh = Sheet('構造伏図（2）屋根・構造断面図', 3)
     pl = Plan(sh, 118, 218, OX, OY)
     plan_frame(pl)
     outline_found(pl)
@@ -222,25 +226,17 @@ def sheet2():
     x, y = frame_mid(16.5, 120.0)
     pl.text(x, y, 'RB1', size=2.2, rot=frame_ang(16.5) + 90 if frame_ang(16.5) < 0 else frame_ang(16.5) - 90)
     pl.title(25, 401, '屋根伏図')
-    pl.notes(25, 52, ['屋根は片流れ（東の梁の上端 FL+8050 → 西の軒 FL+4650 前後、架構ごとに勾配が異なる）',
+    pl.notes(25, NOTE_Y, ['屋根は片流れ（東の梁の上端 FL+8050 → 西の軒 FL+4650 前後、架構ごとに勾配が異なる）',
                       'RG1：対の屋根の梁（架構の線の両側に1本ずつ）。柱を両脇から挟み、頭の膨らみをキーで留める',
                       '特記なき母屋は M1（杉 60×150、水平の間隔455）。上面は梁の上端とツラ、梁の側面に金物で留める',
                       'RB2：壁ぎわと棟の側（排気のスリットの西の縁）の縁の材。母屋の端を受け、梁の側面に留める',
                       '屋根の構造用合板 t24 を母屋・梁の上に4周釘打ち（水平構面）。■ は柱 C1（FL+4000 で切る）'] + NOTE_DIM)
-    member_list(sh, 232, 392, part='high')
-    top, left, foot = hld_axon(sh, 405, 165, 0.0105)
-    ty = top + 14
-    title_at(sh.ax, 232, ty, '構造アクソメ（南西から見る）', scale=None)
-    sh.ax.text(232, ty - 4, '柱・梁・桁・母屋・2階の床・壁の枠（土台・胴差）・基礎。外壁の合板・仕上げは省く。',
-               fontsize=2.3 * PT, ha='left', va='top', gid='注')
-    # 支点（12-06：課題「支持点が明確であること」）：いちばん手前の柱の足元に印と注
-    fx, fy = foot
-    sh.ax.add_patch(Circle((fx, fy), 1.6, fill=False, lw=0.35 * PT, zorder=9)).set_gid('支点')
-    sh.ax.plot([fx - 1.2, fx - 14], [fy - 1.2, fy - 14], color='k', lw=0.18 * PT, zorder=9, gid='支点')
-    sh.ax.text(fx - 15, fy - 14, '支点：柱の足元（鋼板挿入＋ドリフトピン、ピン）\n内の柱は柱の台 F1、外周の柱は立ち上がり FW1 に留める',
-               fontsize=2.3 * PT, ha='right', va='top', linespacing=1.5, gid='支点')
+    # 断面（右）：題の左端を2階床伏図の題と同じ x＝232、上の断面の題は TITLE_Y
+    hld_section(sh, 'sect14', 14, 232 + 178, TITLE_Y - 95, title='構造断面図（K13〜K14の間で切り、北のK14の架構を見る）')
+    hld_section(sh, 'sect10', 10, 232 + 178, TITLE_Y - 95 - 165, title='構造断面図（K9〜K10の間で切り、北のK10の架構を見る）')
+    member_list(sh, 448, 100, part='high')
     pl.north(215, 380)
-    sh.save('S-02_屋根伏図_構造アクソメ')
+    sh.save('S-03_屋根伏図_構造断面図')
 
 
 AXON_SKIP = {'外壁::間柱と縦材', '屋根::屋根の構造用合板', '2階の床::構造用合板', '基礎::底板', '外壁::まぐさ',
@@ -374,12 +370,24 @@ def section(sh, k, px, py, depth=1700.0, s=100.0, title=None):
 
 
 def sheet3():
-    sh = Sheet('構造断面図・構造システムの概要', 3)
-    hld_section(sh, 'sect14', 14, 205, 298, title='構造断面図（K13〜K14の間で切り、北のK14の架構を見る）')
-    hld_section(sh, 'sect10', 10, 205, 128, title='構造断面図（K9〜K10の間で切り、北のK10の架構を見る）')
-    # 概要の文は Illustrator で gaiyou.md から流す（12-06）。ここでは場所だけ
-    sh.extra = [dict(k='gaiyou', x=300.0, y=398.0, w=272.0, ybot=40.0, cols=2, gap=12.0)]
-    sh.save('S-03_構造断面図_概要')
+    """S-01 構造システムの概要（12-06、ユーザー：説明を1枚目に）。左の2段と右下に文（Illustrator で gaiyou.md から流す）、右上に構造アクソメ"""
+    sh = Sheet('構造システムの概要', 1)
+    title_at(sh.ax, 25, TITLE_Y, '構造システムの概要', scale=None)
+    XR = 305.0                                            # 右の区画の左端
+    top, left, foot = hld_axon(sh, XR + 138.0, 310.0, 0.0084)
+    title_at(sh.ax, XR, TITLE_Y, '構造アクソメ（南西から見る）', scale=None)
+    sh.ax.text(XR, TITLE_Y - 4, '柱・梁・桁・母屋・2階の床・壁の枠（土台・胴差）・基礎。外壁の合板・仕上げは省く。',
+               fontsize=2.3 * PT, ha='left', va='top', gid='注')
+    fx, fy = foot
+    sh.ax.add_patch(Circle((fx, fy), 1.6, fill=False, lw=0.35 * PT, zorder=9)).set_gid('支点')
+    sh.ax.plot([fx + 1.2, fx + 10], [fy - 1.2, fy - 10], color='k', lw=0.18 * PT, zorder=9, gid='支点')
+    sh.ax.text(fx + 11, fy - 10, '支点：柱の足元（鋼板挿入＋ドリフトピン、ピン）\n内の柱は柱の台F1、外周の柱は立ち上がりFW1に留める',
+               fontsize=2.3 * PT, ha='left', va='top', linespacing=1.5, gid='支点')
+    ybot_ax = min(fy - 27.0, 214.0)      # 支点の注の下から
+    # 文の段：左から順に流す（図の枠と QR は zu_build.jsx が空ける）
+    sh.extra = [dict(k='gaiyou', cols=[[25.0, 395.0, 128.0, 36.0], [165.0, 395.0, 128.0, 36.0], [XR, ybot_ax, 128.0, 36.0]],
+                     img=70.0, qr=30.0)]
+    sh.save('S-01_構造システムの概要')
 
 
 def _wrap(line, n):
@@ -763,14 +771,14 @@ def wall_r(pl):
         pm = np.array(sg['pm'])
         c = np.array(sg['c'])
         u = (pm - c) / np.linalg.norm(pm - c)
-        q0 = pm + u * 1700.0
+        q0 = pm + u * 1000.0          # 引き出しを短く（屋根伏図で左の枠の外へ出た、12-06）
         pl.line([tuple(c + u * (sg['R'] - 0)), tuple(q0)], lw=0.13, z=7, gid='寸法')
         for p_ in (sg['p0'], sg['p1']):
             pl.ax.add_patch(Circle(pl.P(*p_), 0.45, fc='k', ec='none', zorder=7)).set_gid('寸法')
         lab = 'R%s\n（壁の内の面、K%.2f〜K%.2f）' % (_fmt(sg['R']), ka, kb)
         q = pl.P(*q0)
-        pl.ax.text(q[0] + (1.0 if u[0] < 0 else -1.0) * -0.0, q[1], lab, fontsize=2.2 * PT,
-                   ha='right' if u[0] < 0 else 'left', va='top' if u[1] < -0.5 else ('bottom' if u[1] > 0.5 else 'center'), zorder=7,
+        pl.ax.text(q[0] + (-1.0 if u[0] < 0 else 1.0), q[1], lab, fontsize=2.2 * PT,       # 下向きも横へ（特記に近づけない、12-06）
+                   ha='right' if u[0] < 0 else 'left', va='bottom' if u[1] > 0.5 else 'center', zorder=7,
                    bbox=dict(fc='white', ec='none', pad=0.3), gid='寸法')
 
 
@@ -792,7 +800,7 @@ NOTE_DIM = ['通り芯 K8〜K18 は、本館の背骨（R＝205,017.7、中心�
 
 
 if __name__ == '__main__':
-    sheet1()
-    sheet2()
-    sheet3()
+    sheet3()      # S-01 概要
+    sheet1()      # S-02 基礎・2階床
+    sheet2()      # S-03 屋根・断面
     print('ok', OUTD)
