@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'yugu 2026-12-06 10:45'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yugu 2026-12-06 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 遊戯室の遊具（キャットウォーク・輪の通路・摺鉢ネット・短い橋・吊り橋・踊り場・はしご・すべり台・デッキ・ついたて）。
 
@@ -25,16 +25,15 @@ E0 = RW + 1050.0                       # 東の壁の内の面の半径（e＝0�
 
 # ---- 寸法（m。育ち舎の play.json と 11-16 の決定）
 CW_H, CW_W, CW_T, RAIL, RAIL_T = 3.0, 0.9, 0.1, 1.1, 0.03          # キャットウォーク h3.0・幅0.9・床の厚さ・手すり h1.1・厚さ30
-CW_U0 = 36.2                                                       # 東のキャットウォークの南の端
-STEP_E0, STEP_E1, STEP_N = 1.85, 3.35, 5                           # 北の段：東から1.85〜3.35（育ち舎の w2.0〜3.5）、5段で 3.0→2.0
+CW_U0 = 36.0                                                       # 東のキャットウォークの南の端（k13 の東の柱の芯）
+STEP_N, STEP_RUN = 5, 0.3                                          # 段：5段（蹴上げ0.2・踏み面0.3）で 3.0→2.0
 LOW_H = 2.0
 NET_C, RIM_R, RING_R, NET_BR, NET_BH = (43.5, 4.35), 2.1, 2.9, 0.3, 0.15   # 11-16：スパン15の真ん中・東から4.35
 PIT_R = 1.6
-LAND_C0, LAND_R = (49.5, 6.4), 0.95                               # 11-16 の踊り場（東から6.4、φ1.9、h2.0）
-LAND_GAP = 0.0                                                     # 踊り場の縁と北西の斜めの壁のあき
+LAND_R = 0.95                                                      # 踊り場 φ1.9、h2.0（11-16）
 BR_W, BR_SAG = 0.9, 0.3                                            # 吊り橋 幅0.9、真ん中が0.3垂れる
 LAD_W, LAD_RUN, LAD_RUNG = 0.6, 0.86, 0.2                         # はしご 幅0.6、水平の長さ（育ち舎のはしごと同じ傾き）、段0.2
-SL_W, SL_L, SL_Z1, SL_WALL = 0.6, 3.19, 0.35, 0.2                  # すべり台 幅0.6・水平の長さ・下端の高さ・壁とのあき
+SL_W, SL_L, SL_Z1, SL_WALL = 0.6, 3.19, 0.35, 0.2                  # すべり台 幅0.6・水平の長さ・下端の高さ・壁とのあき（いちばん小さく。柱に当たれば広げる）
 DECK = (36.2, 39.4, 0.10, 2.45, 1.2)                               # デッキ（育ち舎 w0.25〜2.6）
 DSTEP = (35.0, 36.2, 0.25, 2.25, (0.3, 0.6, 0.9))                  # 家具階段（育ち舎 w0.4〜2.4）
 SCREEN = (45.1, 48.1, 1.35, 0.12, 2.4, 0.0)                        # ついたて（育ち舎 w1.5、返しは壁まで）
@@ -131,49 +130,71 @@ for b in (cols or []):
                 colfoot.append(Polygon(q).buffer(10))
 COLS = unary_union(colfoot) if colfoot else Polygon()
 
-# ---- キャットウォーク：壁沿いの帯（幅0.9）。東は u36.2 から、北の妻、北西の角を回って踊り場まで
-BAND = ROOM.difference(ROOM.buffer(-CW_W * 1000, join_style=1))
-east_n = region(CW_U0, 52.0, -0.5, STEP_E0)
-steps = [region(46.0, 52.0, STEP_E0 + (STEP_E1 - STEP_E0) * k / STEP_N, STEP_E0 + (STEP_E1 - STEP_E0) * (k + 1) / STEP_N)
-         for k in range(STEP_N)]
+# ---- キャットウォーク（12-06、ユーザー：今の壁と柱を前提に自然な形に）
+# 東の柱・北の妻（k18）の柱は壁の内の面から0.3内へ出る。帯は壁から「柱の出＋0.9」にして、柱のところでも0.9通れるようにする。
+# 帯の床の縁の材は柱から柱へ渡し（3 m）、柱が支える（11-11：壁沿いは壁か柱で支える）。
+def _ue_box(g):
+    q = [UE(x, y) for x, y in g.exterior.coords]
+    return min(a for a, b in q), max(a for a, b in q), min(b for a, b in q), max(b for a, b in q)
+cbox = [_ue_box(g) for g in (COLS.geoms if hasattr(COLS, 'geoms') else [COLS]) if not g.is_empty]
+east_cols = [c for c in cbox if c[2] < 0.1 and c[3] < 1.0 and 35.0 < c[0] and c[1] < 50.0]   # 遊戯室の東の柱（k13〜k17。妻・角の柱は形が違う）
+COL_D = max(c[3] for c in east_cols) if east_cols else 0.3           # 東の柱の出（壁の内の面から）
+CW_D = COL_D + CW_W
+log.append('キャットウォーク：壁から%.2f（柱の出%.2f＋%.1f）' % (CW_D, COL_D, CW_W))
+BAND = ROOM.difference(ROOM.buffer(-CW_D * 1000, join_style=2))
 
-# 踊り場：11-16 の位置（東から6.4）は北西の斜めの壁に約0.6食い込むので、壁に直角に内へ寄せ、縁を壁の面に合わせる
-wall_nw = ROOM.exterior
-c0 = Point(P(*LAND_C0))
-d_wall = wall_nw.distance(c0) * (1 if ROOM.contains(c0) else -1)
-near = wall_nw.interpolate(wall_nw.project(c0))
-nx, ny = c0.x - near.x, c0.y - near.y
-nl = math.hypot(nx, ny)
-if not ROOM.contains(c0):
-    nx, ny = -nx, -ny
-nx, ny = nx / nl, ny / nl
-need = LAND_R * 1000 + LAND_GAP * 1000
-LC = (near.x + nx * need, near.y + ny * need)
+# 段：東の帯の北の端、k17 と k18 の柱のあいだ（柱の間2.7 m に5段1.5 m が収まる）で 3.0→2.0。北の妻の帯は全部 h2.0。
+# 北の妻の帯の柱の間（東の柱〜k18 の内の柱 約1.6 m、内の柱〜西の柱 約1.35 m）には5段が収まらない（セッション 12-06）
+k17e = [c for c in east_cols if 47.0 < c[0] < 49.0]
+STEP_U0 = (k17e[0][1] + 0.05) if k17e else 48.21
+STEP_U1 = STEP_U0 + STEP_N * STEP_RUN
+log.append('段：東の帯の u%.2f〜%.2f' % (STEP_U0, STEP_U1))
+steps = [region(STEP_U0 + STEP_RUN * k, STEP_U0 + STEP_RUN * (k + 1), -0.5, CW_D + 0.5) for k in range(STEP_N)]
+
+
+def wall_pt(u, e):
+    q = Point(P(u, e))
+    return ROOM.exterior.interpolate(ROOM.exterior.project(q))
+
+
+def line_x(p1, p2, p3, p4):
+    d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x)
+    a_ = p1.x * p2.y - p1.y * p2.x
+    b_ = p3.x * p4.y - p3.y * p4.x
+    return Point((a_ * (p3.x - p4.x) - (p1.x - p2.x) * b_) / d, (a_ * (p3.y - p4.y) - (p1.y - p2.y) * b_) / d)
+
+
+# 踊り場：北西の角（北の妻と斜めの壁の出会う丸み R2000）に収め、北の妻・斜めの壁・k18 の西の柱で受ける
+# （11-16：柱を立てない、壁・柱と上からの吊りで受ける）。11-16 の位置（東から6.4）は今の斜めの壁に約0.6食い込む
+n1, n2 = wall_pt(51.0, 2.0), wall_pt(51.0, 3.5)                    # 北の妻の壁の線
+d1, d2 = wall_pt(48.0, 8.4), wall_pt(46.5, 10.0)                   # 北西の斜めの壁の線（北東→南西）
+V = line_x(n1, n2, d1, d2)                                         # 丸める前の角
+OFF = ROOM.buffer(-LAND_R * 1000, join_style=1)
+LCp = OFF.exterior.interpolate(OFF.exterior.project(V))
+LC = (LCp.x, LCp.y)
 LAND = Point(LC).buffer(LAND_R * 1000, resolution=64)
 lu, le = UE(*LC)
-log.append('踊り場：11-16の位置は壁から%.2f（内が＋）。中心を u%.2f・東から%.2f に（動いた %.2f m）' % (d_wall / 1000, lu, le, math.hypot(LC[0] - c0.x, LC[1] - c0.y) / 1000))
+log.append('踊り場：中心 u%.2f・東から%.2f（北西の角の丸みに接する）' % (lu, le))
+sl_ = math.hypot(d2.x - d1.x, d2.y - d1.y)
+sdir = ((d2.x - d1.x) / sl_, (d2.y - d1.y) / sl_)                  # 斜めの壁に沿って南西へ
+n_in = (-sdir[1], sdir[0])
+if not ROOM.contains(Point(d1.x + n_in[0] * 500, d1.y + n_in[1] * 500)):
+    n_in = (-n_in[0], -n_in[1])                                    # 部屋の内へ向く
 
-# 北の妻の低い帯（h2.0）は、北西の角を回って斜めの壁に沿い、踊り場の中心まで（壁に沿う向きで、踊り場より北東の側）
-tdir = (-ny, nx)                                     # 壁に沿う向き
-ne = Point(P(51.15, 3.0))
-if (ne.x - LC[0]) * tdir[0] + (ne.y - LC[1]) * tdir[1] < 0:
-    tdir = (-tdir[0], -tdir[1])                      # 北東へ向く方
-half = Polygon([(LC[0] + tdir[0] * 20000 * s1 + nx * 20000 * s2, LC[1] + tdir[1] * 20000 * s1 + ny * 20000 * s2)
-                for s1, s2 in ((0, -1), (1, -1), (1, 1), (0, 1))])
-low = region(46.0, 52.0, STEP_E1, 20.0).intersection(BAND).intersection(half)
-
-HI = BAND.intersection(east_n)
+HI = BAND.intersection(region(CW_U0, STEP_U0, -0.5, CW_D + 0.5))
 STEPS = [BAND.intersection(s) for s in steps]
+low = BAND.intersection(region(STEP_U1, 52.0, -0.5, le))          # 段から北の妻に沿って踊り場まで（h2.0）
 
 # ---- 輪の通路・ネット・短い橋・吊り橋
 NC = P(*NET_C)
 RING = circle(NET_C, RING_R).difference(circle(NET_C, RIM_R))
-SHORT = region(NET_C[0] - BR_W / 2, NET_C[0] + BR_W / 2, CW_W - 0.02, NET_C[1]).difference(circle(NET_C, RING_R - 0.02))
+SHORT = region(NET_C[0] - BR_W / 2, NET_C[0] + BR_W / 2, CW_D - 0.02, NET_C[1]).difference(circle(NET_C, RING_R - 0.02))
 dx, dy = LC[0] - NC[0], LC[1] - NC[1]
 Lb = math.hypot(dx, dy)
 ex, ey = dx / Lb, dy / Lb
 B0 = (NC[0] + ex * RING_R * 1000, NC[1] + ey * RING_R * 1000)
 B1 = (LC[0] - ex * LAND_R * 1000, LC[1] - ey * LAND_R * 1000)
+log.append('短い橋：%.2f m' % (NET_C[1] - RING_R - CW_D))
 log.append('吊り橋：%.2f m（輪の外の縁→踊り場の縁、芯で）' % (math.hypot(B1[0] - B0[0], B1[1] - B0[1]) / 1000))
 
 T = CW_T * 1000
@@ -183,7 +204,7 @@ for k, s in enumerate(STEPS):
     catwalk += prism(s.difference(COLS), z - T, z)
 catwalk += prism(low.difference(LAND).difference(COLS), LOW_H * 1000 - T, LOW_H * 1000)
 ring = prism(RING.difference(COLS), CW_H * 1000 - T, CW_H * 1000) + prism(SHORT.difference(COLS), CW_H * 1000 - T, CW_H * 1000)
-landing = prism(LAND, LOW_H * 1000 - T, LOW_H * 1000)
+landing = prism(LAND.difference(COLS), LOW_H * 1000 - T, LOW_H * 1000)     # k18 の西の柱が縁を貫く
 
 # 吊り橋（網の面）と縁綱（h0.9）
 hx, hy = -ey * BR_W * 500, ex * BR_W * 500
@@ -211,13 +232,27 @@ rim = Point(NC).buffer(RIM_R * 1000 + 40, resolution=64).difference(Point(NC).bu
 net += prism(rim, CW_H * 1000 - 150, CW_H * 1000)
 pit = prism(Point(NC).buffer(PIT_R * 1000, resolution=64).difference(Point(NC).buffer(PIT_R * 1000 - 50, resolution=64)), -450.0, 0.0)
 
-# ---- はしご：踊り場の東の縁へ、東から上る（壁に直角の向きを避け、吊り橋と重ならない向き）
-_q = P(lu, le - 1)
-la = math.atan2(_q[1] - LC[1], _q[0] - LC[0])           # 東へ
-top = (LC[0] + LAND_R * 1000 * math.cos(la), LC[1] + LAND_R * 1000 * math.sin(la))
-base = (top[0] + LAD_RUN * 1000 * math.cos(la), top[1] + LAD_RUN * 1000 * math.sin(la))
+# ---- はしご：踊り場の縁から床へ。吊り橋・すべり台・上の通路と重ならない向きのうち、部屋の広い所（輪と北の段のあいだ）へ向くもの
+OPEN_C = P(47.0, 3.0)
+busy = unary_union([HI, low, RING, SHORT] + STEPS).union(LineString([B0, B1]).buffer(BR_W * 500 + 50))
+best = None
+for deg in range(0, 360, 3):
+    la_ = math.radians(deg)
+    tp = (LC[0] + LAND_R * 1000 * math.cos(la_), LC[1] + LAND_R * 1000 * math.sin(la_))
+    bs = (tp[0] + LAD_RUN * 1000 * math.cos(la_), tp[1] + LAD_RUN * 1000 * math.sin(la_))
+    foot = LineString([tp, bs]).buffer(LAD_W * 500, cap_style=2)
+    if not ROOM.buffer(-50).contains(foot) or foot.intersects(busy) or foot.intersects(COLS):
+        continue
+    want = math.atan2(OPEN_C[1] - LC[1], OPEN_C[0] - LC[0])
+    sc = abs((la_ - want + math.pi) % (2 * math.pi) - math.pi)
+    if best is None or sc < best[0]:
+        best = (sc, la_, tp, bs)
+if best is None:
+    log.append('はしご：置ける向きが無い')
+    best = (0, 0.0, LC, LC)
+_, la, top, base = best
 ang_br = math.degrees(math.acos(max(-1, min(1, math.cos(la) * ex + math.sin(la) * ey))))
-log.append('はしご：踊り場の東の縁（吊り橋の向きから%.0f°）' % ang_br)
+log.append('はしご：吊り橋の向きから%.0f°' % ang_br)
 hx2, hy2 = -math.sin(la) * LAD_W * 500, math.cos(la) * LAD_W * 500
 ladder = []
 for s in (1, -1):
@@ -228,15 +263,19 @@ for k in range(1, nr):
     x, y = base[0] + (top[0] - base[0]) * t, base[1] + (top[1] - base[1]) * t
     ladder.append(rod((x + hx2, y + hy2, t * LOW_H * 1000), (x - hx2, y - hy2, t * LOW_H * 1000), 15))
 
-# ---- すべり台：踊り場から北西の斜めの壁に沿って南西へ（壁から0.2あけ、上端は踊り場の上面に合わせる）
-off = (SL_WALL + SL_W / 2) * 1000                    # 壁から滑り台の芯
-wd = (-nx, -ny)                                      # 壁へ向く向き
-sdir = (-tdir[0], -tdir[1])                          # 南西へ
-cx0 = LC[0] + wd[0] * (need - off)
-cy0 = LC[1] + wd[1] * (need - off)
-t0 = math.sqrt(max(0.0, (LAND_R * 1000) ** 2 - (need - off) ** 2))
-S0 = (cx0 + sdir[0] * t0, cy0 + sdir[1] * t0)
-S1 = (S0[0] + sdir[0] * SL_L * 1000, S0[1] + sdir[1] * SL_L * 1000)
+# ---- すべり台：踊り場から北西の斜めの壁に沿って南西へ（壁と柱をよけ、上端は踊り場の上面に合わせる）
+d_lc = (LC[0] - d1.x) * n_in[0] + (LC[1] - d1.y) * n_in[1]     # 踊り場の中心と斜めの壁の線の距離
+for k_ in range(20):                                 # 壁とのあきを、k17 の西の柱に当たらなくなるまで 50 ずつ広げる
+    gap_ = SL_WALL + 0.05 * k_
+    off = (gap_ + SL_W / 2) * 1000                   # 壁の線から滑り台の芯
+    sh_ = off - d_lc
+    t0 = math.sqrt(max(0.0, (LAND_R * 1000) ** 2 - sh_ ** 2))
+    S0 = (LC[0] + n_in[0] * sh_ + sdir[0] * t0, LC[1] + n_in[1] * sh_ + sdir[1] * t0)
+    S1 = (S0[0] + sdir[0] * SL_L * 1000, S0[1] + sdir[1] * SL_L * 1000)
+    if not LineString([S0, S1]).buffer(SL_W * 500 + 20, cap_style=2).intersects(COLS):
+        break
+log.append('すべり台：斜めの壁とのあき %.2f' % gap_)
+wd = (-n_in[0], -n_in[1])
 slide = []
 for b in [box8(S0, S1, LOW_H * 1000, SL_Z1 * 1000, SL_W * 500, 60)]:
     slide.append(b)
