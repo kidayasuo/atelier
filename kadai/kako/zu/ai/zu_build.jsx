@@ -1,4 +1,4 @@
-// zu_build.jsx　版 2026-12-06 22:55
+// zu_build.jsx　版 2026-12-06 23:05
 // A2「構造システム概要」（3枚）を、zu_sheets.py の書き出し（zu/out/S-0x_*.json）から Illustrator に組む（12-06、ユーザー：原本は構造を正しく持てる形に）。
 // - 線・塗りは本物のパス、文字は本物の文字（題・特記・部材リストなどは一つずつの文字のかたまり）。
 // - 概要の文は zu/gaiyou.md を段組のエリア内文字に流す（見出し・本文・箇条・引用を書式で分ける）。
@@ -243,11 +243,20 @@ function gaiyou(ox, it, sheet) {
         if (st.ci >= C.length) { LOG.push("段が足りない"); break; }
         if (B.t == "text") { placeText(B); continue; }
         if (B.t == "img") {
-            var fls = B.files || [], gw = 4 * K, items_ = [];
+            var fls = B.files || [], gw = 4 * K, items_ = [], wants = [];
             for (var fi = 0; fi < fls.length; fi++) {
-                var ff = new File(ATE + "kadai/kako/zu/img/" + fls[fi]);
+                var nm_ = fls[fi].split("@"), ff = new File(ATE + "kadai/kako/zu/img/" + nm_[0]);
                 if (!ff.exists) { LOG.push("画像が無い：" + fls[fi]); continue; }
-                var pi_ = LY["図"].placedItems.add(); pi_.file = ff; items_.push(pi_);
+                var pi_ = LY["図"].placedItems.add(); pi_.file = ff; items_.push(pi_); wants.push(nm_.length > 1 ? parseFloat(nm_[1]) * K : 0);
+            }
+            var fixed = false; for (var q3 = 0; q3 < wants.length; q3++) if (wants[q3]) fixed = true;
+            if (fixed) {                                   // 幅の指定どおりに縮め、下端をそろえて真ん中に並べる（12-06、ユーザー：高さを合わせない）
+                var Hm = 0, tw = 0;
+                for (var q3 = 0; q3 < items_.length; q3++) { var P_ = items_[q3], w_ = wants[q3] || P_.width, sc_ = w_ / P_.width * 100; P_.resize(sc_, sc_); Hm = Math.max(Hm, P_.height); tw += P_.width; }
+                var r = placeBox(Hm / K); if (!r) continue;
+                var x_ = r.x + (r.w - tw - gw * (items_.length - 1)) / 2;
+                for (var q3 = 0; q3 < items_.length; q3++) { var P_ = items_[q3]; P_.position = [x_, r.top - (Hm - P_.height)]; x_ += P_.width + gw; try { P_.embed(); } catch (e) {} }
+                continue;
             }
             var cw_ = C[Math.min(st.ci, C.length - 1)][2] * K, hmax = it.img * K, Hh = hmax;
             if (items_.length) {
@@ -293,6 +302,24 @@ function gaiyou(ox, it, sheet) {
         }
     }
     LOG.push("概要：段" + (st.ci + 1) + "の" + Math.round(st.y) + " mmまで");
+    if (it.axon) {
+        // 文の下の空き（右の区画、x は it.axon[0]〜[1]、下は it.axon[2]）の真ん中へ、アクソメの物をまとめて動かす
+        var topmm = (st.ci >= 2) ? st.y - 6 : 395, ax_ = [];
+        for (var key in GR) {
+            if (key.indexOf(sheet + "/") != 0) continue;
+            var G_ = GR[key];
+            for (var q4 = 0; q4 < G_.pageItems.length; q4++) if (/^アクソメ/.test(G_.pageItems[q4].name)) ax_.push(G_.pageItems[q4]);
+        }
+        if (ax_.length) {
+            var bb = ax_[0].geometricBounds.slice();
+            for (var q4 = 1; q4 < ax_.length; q4++) { var b4 = ax_[q4].geometricBounds; bb[0] = Math.min(bb[0], b4[0]); bb[1] = Math.max(bb[1], b4[1]); bb[2] = Math.max(bb[2], b4[2]); bb[3] = Math.min(bb[3], b4[3]); }
+            var cy_ = (Y(topmm) + Y(it.axon[2])) / 2, cx_ = ox + (it.axon[0] + it.axon[1]) / 2 * K;
+            var dx = cx_ - (bb[0] + bb[2]) / 2, dy = cy_ - (bb[1] + bb[3]) / 2;
+            if (bb[1] + dy > Y(topmm)) dy = Y(topmm) - bb[1];
+            for (var q4 = 0; q4 < ax_.length; q4++) ax_[q4].translate(dx, dy);
+            LOG.push("アクソメ " + ax_.length + "個を動かした");
+        }
+    }
 }
 
 // ---- 組む
@@ -305,22 +332,22 @@ for (var si = 0; si < SHEETS.length; si++) {
         if (it.k == "gaiyou") { gaiyou(ox, it, nm); continue; }
         var g = grp(nm, layerOf(it));
         if (it.k == "text") {
-            var tf_ = addText(g, ox, it); cnt++;
+            var tf_ = addText(g, ox, it); cnt++; if (it.gid) tf_.name = it.gid;
             if (it.gid == "題") TT.push({ tf: tf_, it: it });
             continue;
         }
         if (it.k == "path") {
             var pts = []; for (var q = 0; q < it.pts.length; q++) pts.push(P(ox, it.pts[q]));
-            var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = !!it.closed; stylePath(pi, it); cnt++;
+            var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = !!it.closed; stylePath(pi, it); cnt++; if (it.gid) pi.name = it.gid;
             if (it.gid == "題") TL.push({ pi: pi, it: it });
             continue;
         }
         if (it.k == "poly") {
             if (it.rings.length == 1) {
                 var pts = []; for (var q = 0; q < it.rings[0].length; q++) pts.push(P(ox, it.rings[0][q]));
-                var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = true; stylePath(pi, it);
+                var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = true; stylePath(pi, it); if (it.gid) pi.name = it.gid;
             } else {
-                var cp = g.compoundPathItems.add();
+                var cp = g.compoundPathItems.add(); if (it.gid) cp.name = it.gid;
                 for (var rr = 0; rr < it.rings.length; rr++) {
                     var pts = []; for (var q = 0; q < it.rings[rr].length; q++) pts.push(P(ox, it.rings[rr][q]));
                     var pi = cp.pathItems.add(); pi.setEntirePath(pts); pi.closed = true;
