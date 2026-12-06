@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'yugu 2026-12-06 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yugu 2026-12-06 13:10'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 遊戯室の遊具（キャットウォーク・輪の通路・摺鉢ネット・短い橋・吊り橋・踊り場・はしご・すべり台・デッキ・ついたて）。
 
@@ -12,7 +12,7 @@ u は南の妻から北へ（m、架構 k は u＝3(k−1)、半径 RW の円弧
 育ち舎の「東から」w は v−0.9 から測るので、e＝w−0.15（同じ所）。
 
 入力  inner（外壁の内の面の曲線、平面）・cols（柱の Brep の並び、通路の床を抜く）
-出力  catwalk・ring・bridge・landing・rails・net・ladder・slide・deck・screen・pit・log
+出力  catwalk・ring・bridge・landing・rails・net・ladder・slide・deck・screen・pit・soft・log
 """
 import math
 import Rhino.Geometry as rg
@@ -37,6 +37,9 @@ SL_W, SL_L, SL_Z1, SL_WALL = 0.6, 3.19, 0.35, 0.2                  # すべり�
 DECK = (36.2, 39.4, 0.10, 2.45, 1.2)                               # デッキ（育ち舎 w0.25〜2.6）
 DSTEP = (35.0, 36.2, 0.25, 2.25, (0.3, 0.6, 0.9))                  # 家具階段（育ち舎 w0.4〜2.4）
 SCREEN = (45.1, 48.1, 1.35, 0.12, 2.4, 0.0)                        # ついたて（育ち舎 w1.5、返しは壁まで）
+SOFT_M, SOFT_FROM, SOFT_T = 1.5, 0.6, 0.03                         # デッキの縁の下のやわらかい床：縁から1.5、0.6より高い段だけ、厚さ30（育ち舎 10-28）
+STUMP = (32.0, 7.45, 3.3)                                          # 切り株のやわらかい床（育ち舎 u32・w7.6、φ6.6）。重ねない
+STAIR_BOX = (29.9, 33.1, -1.15, 5.37)                              # 階段の箱（育ち舎の範囲）。重ねない
 
 log = [VERSION]
 
@@ -311,5 +314,17 @@ for k, h in enumerate(hs):
 u0, u1, e, t, h, er = SCREEN
 screen = prism(region(u0, u1, e, e + t).intersection(ROOM), 0.0, h * 1000)
 screen += prism(region(u0, u0 + t, er, e + t).intersection(ROOM).difference(COLS), 0.0, h * 1000)
+
+# デッキ・家具階段の落ちうる縁の下のやわらかい床（育ち舎 10-28 の決定。デッキ・階段・穴・切り株の床・階段の箱と重ねない）
+u0, u1, e0, e1, h = DECK
+DK = region(u0, u1, e0, e1)
+su0, su1, se0, se1, hs = DSTEP
+dst = [region(su0 + (su1 - su0) * k / len(hs), su0 + (su1 - su0) * (k + 1) / len(hs), se0, se1) for k in range(len(hs))]
+DK_ALL = unary_union([DK] + dst)
+DK_HI = unary_union([DK] + [g for g, hh in zip(dst, hs) if hh > SOFT_FROM])
+stump_soft = Point(P(STUMP[0], STUMP[1])).buffer(STUMP[2] * 1000, resolution=48)
+SOFT = (DK_HI.buffer(SOFT_M * 1000, join_style=3).intersection(ROOM).difference(DK_ALL.buffer(5))
+        .difference(Point(NC).buffer(PIT_R * 1000, resolution=64)).difference(stump_soft).difference(region(*STAIR_BOX)).difference(COLS))
+soft = prism(SOFT, 0.0, SOFT_T * 1000)
 
 log = '\n'.join(log)

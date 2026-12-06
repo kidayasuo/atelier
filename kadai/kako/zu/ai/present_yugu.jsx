@@ -1,8 +1,9 @@
-// present_yugu.jsx — 版 2026-12-06 12:45
+// present_yugu.jsx — 版 2026-12-06 13:20
 // 育ち舎架構プレゼン.ai の3枚目（1階平面）・4枚目（2階平面）の遊具の線を、西館のモデルの遊具で描き替える（12-06）。
 // zu/data/present_yugu1F.json・2F.json（present_yugu.py が Rhino で書く。紙の mm）を読む。先に ZU_PAGE（3か4）と ZU_AI を決めておく。
 // 前の遊具の線（r_81 デッキ・家具階段・ついたて、r_82 キャットウォーク、r_83 摺鉢ネット・吊り橋、r_84 すべり台、
-// r_80 の中の穴の縁、4枚目の「輪の通路の縁」）は、消さずに「外した物」（隠してある）へ移す。r_80 のやわらかい床・r_85 切り株・r_86 ひだは残す。
+// r_80 の中の穴の縁とデッキの周りのやわらかい床、4枚目の「輪の通路の縁」）は、消さずに「外した物」（隠してある）へ移す。
+// r_80 の切り株の周りのやわらかい床・r_85 切り株・r_86 ひだは残す（12-06：デッキの周りのやわらかい床は前のデッキの形をなぞり、新しいデッキと二重に見えた）。
 #target illustrator
 var ZU_PAGE = (typeof ZU_PAGE !== 'undefined') ? ZU_PAGE : 3;
 var ZU_RESULT = (function () {
@@ -55,6 +56,13 @@ var ZU_RESULT = (function () {
         var cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
         if (w > 25 && w < 40 && Math.abs(w - h) < 3 && Math.abs(cx - NC[0]) / K < 25 && Math.abs(cy - NC[1]) / K < 25) { p.move(GOUT, ElementPlacement.PLACEATEND); npit++; }
     }
+    // r_80 のうち、切り株の周りのやわらかい床（中心から stump_r＋10 mm の内）でない物：デッキの周りのやわらかい床
+    var SC = P(J.stump), nsoft = 0;
+    for (var k = 0; k < r80.length; k++) for (var i = r80[k].pathItems.length - 1; i >= 0; i--) {
+        var p = r80[k].pathItems[i], b = p.geometricBounds;
+        var far = Math.max(Math.abs(b[0] - SC[0]), Math.abs(b[2] - SC[0]), Math.abs(b[1] - SC[1]), Math.abs(b[3] - SC[1])) / K;
+        if (far > J.stump_r + 10) { p.move(GOUT, ElementPlacement.PLACEATEND); nsoft++; }
+    }
     var L = lay(ZU_PAGE == 3 ? '西館（架構の課題）' : '西館 2階（架構の課題）'); L.locked = false; L.visible = true;
     var nring = 0;
     for (var i = L.groupItems.length - 1; i >= 0; i--) {
@@ -73,8 +81,9 @@ var ZU_RESULT = (function () {
     for (var i = 0; i < J.items.length; i++) {
         var it = J.items[i], pts = [];
         for (var j = 0; j < it.pts.length; j++) pts.push(P(it.pts[j]));
-        var p = gY.pathItems.add(); setPath(p, pts); p.closed = !!it.closed || it.cls == 'fill';
-        if (it.cls == 'fill') { p.filled = true; p.fillColor = gray(100); p.stroked = false; }
+        var p = gY.pathItems.add(); setPath(p, pts); p.closed = !!it.closed || it.cls == 'fill' || it.cls == 'white';
+        if (it.cls == 'white') { p.closed = true; p.filled = true; p.fillColor = gray(0); p.stroked = false; }
+        else if (it.cls == 'fill') { p.filled = true; p.fillColor = gray(100); p.stroked = false; }
         else {
             p.filled = false; p.stroked = true; p.strokeColor = gray(100); p.strokeWidth = LW[it.cls] * K;
             if (it.cls == 'up') { p.strokeDashes = [1.0 * K, 0.6 * K]; }
@@ -83,6 +92,6 @@ var ZU_RESULT = (function () {
     }
     OUT.visible = ov; OUT.locked = ol; FIG.locked = fl;
     d.save();
-    return '外した組 ' + hit.length + '・穴の縁 ' + npit + '・輪の通路の縁 ' + nring + '・新しい線 ' + cnt + style0;
+    return '外した組 ' + hit.length + '・穴の縁 ' + npit + '・デッキの周りのやわらかい床 ' + nsoft + '・輪の通路の縁 ' + nring + '・新しい線 ' + cnt + style0;
 })();
 ZU_RESULT;

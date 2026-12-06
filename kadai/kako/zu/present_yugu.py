@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'present_yugu 2026-12-06 12:30'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'present_yugu 2026-12-06 13:20'     # 版（直すたびに、そのときの時刻に）
 """育ち舎架構プレゼン.ai の3枚目（1階平面）・4枚目（2階平面）の遊具の線を、西館のモデルの遊具（gh/yugu.py）から描く（12-06）。
 Rhino（kako.3dm を開いた方）で：exec(open('.../kadai/kako/zu/present_yugu.py', encoding='utf-8').read())
 
@@ -10,7 +10,7 @@ Rhino（kako.3dm を開いた方）で：exec(open('.../kadai/kako/zu/present_yu
   1階（3枚目、FL+1500 で切る）：切る高さより上の通路・輪・踊り場・吊り橋は破線（上部）。
     切る高さを通る物（ついたて・はしご・すべり台・ネット）は切り口、下の物（デッキ・家具階段・穴の縁）は外形。
 出力：zu/data/present_yugu1F.json・present_yugu2F.json（紙の mm、左上が原点・下へ y）。線は {cls, pts, closed}。
-  cls：out（外形）・rail（手すり）・thin（細い線）・up（上部の破線）・cut（切り口の線）・fill（切り口の塗り）
+  cls：out（外形）・rail（手すり）・thin（細い線）・up（上部の破線）・cut（切り口の線）・fill（切り口の塗り）・white（白い塗り）
 2階は exec の前に ZU_FLOOR = 2 とする。
 """
 import json, math
@@ -25,6 +25,7 @@ FL2 = 3260.0
 ZCUT = 1500.0 if FLOOR == 1 else FL2 + 1000.0
 SHIFT = (19.0, -4.93) if FLOOR == 1 else (9.28, -7.06)     # present_plan.py と同じ
 
+MYVER = VERSION
 exec(open(ATE + 'kadai/kako/gh/run.py', encoding='utf-8').read())
 V = json.load(open(ATE + 'kadai/sodachiya/drawings/sodachiya_plan%dF_1-100_views.json' % FLOOR, encoding='utf-8'))
 M = V['views'][0]['model_to_paper']
@@ -36,7 +37,7 @@ def paper(p):
 
 
 Y = build(['yugu'])['yugu']
-log_ = [VERSION, str(Y['log']).split('\n')[0]]
+log_ = [MYVER, str(Y['log']).split('\n')[0]]
 CW_H, LOW_H, STEP_N, RAIL, RAIL_T = Y['CW_H'] * 1000, Y['LOW_H'] * 1000, Y['STEP_N'], Y['RAIL'] * 1000, Y['RAIL_T'] * 1000
 COLS = Y['COLS']
 
@@ -76,6 +77,7 @@ u0, u1, e, t, h, er = Y['SCREEN']
 scr = Y['region'](u0, u1, e, e + t).intersection(Y['ROOM']).union(
     Y['region'](u0, u0 + t, er, e + t).intersection(Y['ROOM']).difference(COLS))
 polys.append((scr, h * 1000, 0.0, 'out'))
+polys.append((Y['SOFT'], Y['SOFT_T'] * 1000, 0.0, 'thin'))       # やわらかい床（デッキの縁の下）
 
 # ---- 線だけの物（高さ付き）
 lines = []                                           # (線, 高さ, cls)
@@ -144,13 +146,14 @@ if FLOOR == 2:
     emit(merged(pit.difference(hide)), 'thin', closed=True)
 else:
     # 1階：切る高さより上は破線（上部、外形の和だけ）、通る物は切り口、下の物は外形
+    emit(Polygon(pit.coords), 'white')             # 穴（床の色を白く抜く、いちばん後ろ）
     above = unary_union([g for g, zt, zb, c in polys if zb > ZCUT and c == 'out'] + [bridge])
     emit(merged(above.boundary), 'up')
     emit(rim, 'up', closed=True)
-    below = [(g, zt) for g, zt, zb, c in polys if zt <= ZCUT and c == 'out']
-    for g, zt in below:
-        hide = unary_union([g2 for g2, z2 in below if z2 > zt + 1 and g2.intersects(g)] or [Polygon()])
-        emit(merged(g.boundary.difference(hide)), 'out')
+    below = [(g, zt, c) for g, zt, zb, c in polys if zt <= ZCUT and c in ('out', 'thin')]
+    for g, zt, c in below:
+        hide = unary_union([g2 for g2, z2, c2 in below if z2 > zt + 1 and g2.intersects(g)] or [Polygon()])
+        emit(merged(g.boundary.difference(hide)), c)
     # ついたて：切り口
     emit(scr, 'fill')
     # すべり台：上面の高さが ZCUT を通る所で切る。下の部分は外形、切り口は線
@@ -184,6 +187,6 @@ else:
     emit(Point(NC).buffer(Y['NET_BR'] * 1000, resolution=32).exterior, 'thin', closed=True)
     emit(pit, 'out', closed=True)
 
-json.dump({'items': out, 'zcut': ZCUT, 'version': VERSION}, open(ZU_DIR + 'data/present_yugu%dF.json' % FLOOR, 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump({'items': out, 'zcut': ZCUT, 'version': MYVER, 'stump': paper(Y['P'](Y['STUMP'][0], Y['STUMP'][1])), 'stump_r': Y['STUMP'][2] * 1000 * math.hypot(M['a'], M['b'])}, open(ZU_DIR + 'data/present_yugu%dF.json' % FLOOR, 'w', encoding='utf-8'), ensure_ascii=False)
 from collections import Counter
 print(log_, len(out), dict(Counter(o['cls'] for o in out)))
