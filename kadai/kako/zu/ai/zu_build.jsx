@@ -1,4 +1,4 @@
-// zu_build.jsx　版 2026-12-06 23:05
+// zu_build.jsx　版 2026-12-07 00:00
 // A2「構造システム概要」（3枚）を、zu_sheets.py の書き出し（zu/out/S-0x_*.json）から Illustrator に組む（12-06、ユーザー：原本は構造を正しく持てる形に）。
 // - 線・塗りは本物のパス、文字は本物の文字（題・特記・部材リストなどは一つずつの文字のかたまり）。
 // - 概要の文は zu/gaiyou.md を段組のエリア内文字に流す（見出し・本文・箇条・引用を書式で分ける）。
@@ -132,17 +132,18 @@ function gaiyou(ox, it, sheet) {
     function flushUrls() {
         if (!urls.length) return;
         var a = []; for (var u = 0; u < urls.length; u++) a.push(CIRC[u] + urls[u]);
-        push("QRは（1）の末尾に：" + a.join("　"), "qu"); urls = [];
+        push("下のQR：" + a.join("　"), "qu"); urls = [];
     }
     function cut(box) { flushUrls(); if (cur.paras.length) blocks.push(cur); if (box) blocks.push(box); cur = { t: "text", paras: [], kinds: [] }; }
     for (var i = 0; i < md.length; i++) {
         var line = md[i].replace(/\s+$/, "");
         if (/^\\?</.test(line)) {
-            var mf = line.match(/図[:：]\s*([^＞>]+)/), fl = mf ? mf[1].replace(/^\s+|\s+$/g, "").split(/[\s、,]+/) : [];
-            cut({ t: "img", files: fl }); continue;
+            var mf = line.match(/図(?:[（(]([^）)]+)[）)])?[:：]\s*([^＞>]+)/), body = mf ? mf[2] : "", cap = "";
+            if (body.indexOf("｜") >= 0) { cap = body.split("｜")[1].replace(/^\s+|\s+$/g, ""); body = body.split("｜")[0]; }
+            var fl = body.replace(/^\s+|\s+$/g, "") ? body.replace(/^\s+|\s+$/g, "").split(/[\s、,]+/) : [];
+            cut({ t: "img", files: fl, where: mf ? (mf[1] || "") : "", cap: cap }); continue;
         }
-        if (/^## （2）/.test(line)) { cut({ t: "qr" }); }
-        if (/^#{1,3} /.test(line) && cur.box) cut(null);
+        if (/^#{1,3} /.test(line) && cur.box) cut({ t: "qr" });           // QR は引用の囲みのすぐ後（12-06、ユーザー）
         if (/^#{1,4} /.test(line)) flushUrls();
         if (/^# /.test(line)) continue;                                     // 大見出しはシートの題で描く
         if (/^#### /.test(line)) { cut(null); cur.box = true; push(line.substr(5), "qh"); continue; }
@@ -161,6 +162,7 @@ function gaiyou(ox, it, sheet) {
         push(t, "p");
     }
     flushUrls(); if (cur.paras.length) blocks.push(cur);
+    for (var b0 = 0; b0 < blocks.length; b0++) if (blocks[b0].t == "text") { blocks[b0].first = true; break; }
 
     var C = it.cols, st = { ci: 0, y: C[0][1] }, GAPB = 3.0;
     function X(ci) { return ox + C[ci][0] * K; }
@@ -172,8 +174,8 @@ function gaiyou(ox, it, sheet) {
         return prev ? g.textFrames.areaText(r, TextOrientation.HORIZONTAL, prev) : g.textFrames.areaText(r);
     }
     function setH(tf, topmm, hmm) { var tp = tf.textPath; tp.height = hmm * K; tp.top = Y(topmm); }
-    var BS = 3.0 * K;        // 本文 3.0 mm（約8.5 pt、12-06：7.7 pt はきつい）
-    function style(story, kinds) {
+    var BS = 2.85 * K;       // 本文 2.85 mm（約8.1 pt。12-06：7.7 pt はきつい、文は2段に収めたい）
+    function style(story, kinds, keep) {          // keep：最初の段落の前の空きも残す（一続きの文と同じ組みにする）
         var ps = story.paragraphs;
         for (var i = 0; i < ps.length && i < kinds.length; i++) {
             var p = ps[i], k = kinds[i], ca = p.characterAttributes, pa = p.paragraphAttributes;
@@ -182,8 +184,8 @@ function gaiyou(ox, it, sheet) {
             pa.justification = Justification.FULLJUSTIFYLASTLINELEFT;
             pa.spaceBefore = 0; pa.spaceAfter = 0; pa.leftIndent = 0; pa.firstLineIndent = 0;
             var sz = BS;
-            if (k == "h2") { sz = 3.2 * K; pa.spaceBefore = (i ? 3.0 : 0) * K; pa.spaceAfter = 1.2 * K; pa.justification = Justification.LEFT; }
-            else if (k == "h3") { sz = 2.9 * K; pa.spaceBefore = (i ? 2.0 : 0) * K; pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
+            if (k == "h2") { sz = 3.7 * K; pa.spaceBefore = ((i || keep) ? 6.0 : 0) * K; pa.spaceAfter = 2.2 * K; pa.justification = Justification.LEFT; }   // （1）（2）：大きく、前後を空ける（12-06、ユーザー）
+            else if (k == "h3") { sz = 2.9 * K; pa.spaceBefore = ((i || keep) ? 2.0 : 0) * K; pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
             else if (k == "li") { pa.leftIndent = BS; pa.firstLineIndent = -BS; pa.spaceAfter = 0.4 * K; }
             else if (k == "qh") { pa.spaceAfter = 0.6 * K; pa.justification = Justification.LEFT; }
             else if (k == "q") { pa.spaceAfter = 0.6 * K; }
@@ -195,7 +197,9 @@ function gaiyou(ox, it, sheet) {
     }
     function nextCol() { st.ci++; if (st.ci < C.length) st.y = C[st.ci][1]; }
     // 文の塊を段に流す。枠はつながず、段をまたぐときは段落の切れ目で分ける（つないだ枠の lines は当てにならない、12-06）
+    var MAINF = [], MP = [], MK = [], WR = [];      // 本文の仮の枠・本文の段落・回り込ませる物（12-06、ユーザー：本文は一続きに）
     function placeText(b) {
+        if (!b.box) { MP = MP.concat(b.paras); MK = MK.concat(b.kinds); }
         var PADX = b.box ? 3.0 : 0, PADY = b.box ? 2.5 : 0, idx = 0, n = b.paras.length, guard = 0;
         while (idx < n && guard++ < 20) {
             if (st.ci >= C.length) { LOG.push("段が足りない"); return; }
@@ -203,7 +207,8 @@ function gaiyou(ox, it, sheet) {
             var c = C[st.ci], top = st.y - PADY, h = top - c[3];
             var r = g.pathItems.rectangle(Y(top), X(st.ci) + PADX * K, (c[2] - 2 * PADX) * K, h * K);
             var tf = g.textFrames.areaText(r);
-            function fill(m) { tf.contents = b.paras.slice(idx, m).join("\r"); style(tf.story, b.kinds.slice(idx, m)); app.redraw(); }
+            if (!b.box) MAINF.push(tf);
+            function fill(m) { tf.contents = b.paras.slice(idx, m).join("\r"); style(tf.story, b.kinds.slice(idx, m), !b.box && !(b.first && idx == 0)); app.redraw(); }
             fill(n);
             var m = n, full = !over(tf);
             if (!full) {
@@ -226,6 +231,9 @@ function gaiyou(ox, it, sheet) {
                 var l1 = g.pathItems.add(); l1.setEntirePath([[X(st.ci), Y(bt)], [X(st.ci) + c[2] * K, Y(bt)]]);
                 var l2 = g.pathItems.add(); l2.setEntirePath([[X(st.ci), Y(bb)], [X(st.ci) + c[2] * K, Y(bb)]]);
                 l1.filled = l2.filled = false; l1.stroked = l2.stroked = true; l1.strokeWidth = l2.strokeWidth = 0.6; l1.strokeColor = l2.strokeColor = rgb("#000000");
+                var gb = g.groupItems.add(); gb.name = "引用の囲み";
+                l2.move(gb, ElementPlacement.PLACEATEND); l1.move(gb, ElementPlacement.PLACEATEND); tf.move(gb, ElementPlacement.PLACEATEND); bg.move(gb, ElementPlacement.PLACEATEND);
+                WR.push({ top: Y(bt), bot: Y(bb), x: X(st.ci) });
             }
             idx = m;
             if (full) st.y = top - used - PADY - GAPB; else nextCol();
@@ -247,15 +255,22 @@ function gaiyou(ox, it, sheet) {
             for (var fi = 0; fi < fls.length; fi++) {
                 var nm_ = fls[fi].split("@"), ff = new File(ATE + "kadai/kako/zu/img/" + nm_[0]);
                 if (!ff.exists) { LOG.push("画像が無い：" + fls[fi]); continue; }
-                var pi_ = LY["図"].placedItems.add(); pi_.file = ff; items_.push(pi_); wants.push(nm_.length > 1 ? parseFloat(nm_[1]) * K : 0);
+                var pi_ = g.placedItems.add(); pi_.file = ff; pi_.name = nm_[0]; items_.push(pi_); wants.push(nm_.length > 1 ? parseFloat(nm_[1]) * K : 0);
             }
             var fixed = false; for (var q3 = 0; q3 < wants.length; q3++) if (wants[q3]) fixed = true;
             if (fixed) {                                   // 幅の指定どおりに縮め、下端をそろえて真ん中に並べる（12-06、ユーザー：高さを合わせない）
                 var Hm = 0, tw = 0;
                 for (var q3 = 0; q3 < items_.length; q3++) { var P_ = items_[q3], w_ = wants[q3] || P_.width, sc_ = w_ / P_.width * 100; P_.resize(sc_, sc_); Hm = Math.max(Hm, P_.height); tw += P_.width; }
-                var r = placeBox(Hm / K); if (!r) continue;
+                var capH = B.cap ? 6 * K : 0, r;
+                if (B.where == "右上" && it.axon) r = { x: ox + it.axon[1] * K - tw - gw * (items_.length - 1), top: Y(C[0][1]), w: tw + gw * (items_.length - 1), h: Hm + capH };
+                else { r = placeBox((Hm + capH) / K); if (!r) continue; }
                 var x_ = r.x + (r.w - tw - gw * (items_.length - 1)) / 2;
-                for (var q3 = 0; q3 < items_.length; q3++) { var P_ = items_[q3]; P_.position = [x_, r.top - (Hm - P_.height)]; x_ += P_.width + gw; try { P_.embed(); } catch (e) {} }
+                for (var q3 = 0; q3 < items_.length; q3++) { var P_ = items_[q3]; P_.position = [x_, r.top - (Hm - P_.height)]; x_ += P_.width + gw; }
+                if (B.cap) {
+                    var cp_ = g.textFrames.pointText([r.x, r.top - Hm - 4 * K]); cp_.contents = B.cap; cp_.name = "図の見出し";
+                    cp_.textRange.characterAttributes.size = 2.5 * K; if (F3) cp_.textRange.characterAttributes.textFont = F3;
+                }
+                if (B.where != "右上") WR.push({ top: r.top, bot: r.top - r.h, x: r.x });
                 continue;
             }
             var cw_ = C[Math.min(st.ci, C.length - 1)][2] * K, hmax = it.img * K, Hh = hmax;
@@ -282,7 +297,7 @@ function gaiyou(ox, it, sheet) {
         }
         if (B.t == "qr" && QR.length) {
             var r = placeBox(it.qr); if (!r) continue;
-            var qs = 18 * K, qg = 8 * K, gq = g.groupItems.add(); gq.name = "QR";
+            var qs = 18 * K, qg = 8 * K, gq = g.groupItems.add(); gq.name = "QR"; WR.push({ top: r.top, bot: r.top - r.h, x: r.x });
             for (var u = 0; u < QR.length; u++) {
                 var Q = QR[u], md_ = qs / Q.n, ox_ = r.x + u * (qs + qg), qy = r.top - 2 * K;
                 var cp = gq.compoundPathItems.add();
@@ -318,8 +333,28 @@ function gaiyou(ox, it, sheet) {
             if (bb[1] + dy > Y(topmm)) dy = Y(topmm) - bb[1];
             for (var q4 = 0; q4 < ax_.length; q4++) ax_[q4].translate(dx, dy);
             LOG.push("アクソメ " + ax_.length + "個を動かした");
+            WR.push({ top: bb[1] + dy + 4 * K, bot: bb[3] + dy - 4 * K, x: ox + it.axon[0] * K });
         }
     }
+    // 本文を一続きに：仮の枠を消し、3段組の一つのエリア内文字に流し直す。図・QR・引用の囲み・アクソメは回り込みにする
+    // （行を足しても引いても後ろが送られ、段の幅も「エリア内文字オプション」で一度に変えられる。12-06、ユーザー）
+    for (var q5 = 0; q5 < MAINF.length; q5++) MAINF[q5].remove();
+    var xL = C[0][0], xR = C[C.length - 1][0] + C[C.length - 1][2], gut = C[1][0] - (C[0][0] + C[0][2]);
+    var big = g.textFrames.areaText(g.pathItems.rectangle(Y(C[0][1]), ox + xL * K, (xR - xL) * K, (C[0][1] - C[0][3]) * K));
+    big.name = "本文（3段）";
+    big.contents = MP.join("\r");
+    try { big.columnCount = C.length; big.columnGutter = gut * K; } catch (e) { LOG.push("段組の設定に失敗：" + e); }
+    style(big.story, MK, false);
+    big.zOrder(ZOrderMethod.SENDTOBACK);
+    for (var q5 = 0; q5 < WR.length; q5++) {
+        var w_ = WR[q5], ci_ = 0;
+        for (var c5 = 0; c5 < C.length; c5++) if (w_.x >= X(c5) - 2 * K) ci_ = c5;
+        var rw = g.pathItems.rectangle(w_.top, X(ci_) - 1 * K, C[ci_][2] * K + 2 * K, w_.top - w_.bot + 1 * K);
+        rw.filled = false; rw.stroked = false; rw.name = "文字をよける所";
+        try { rw.wrapped = true; rw.wrapOffset = 1 * K; rw.wrapInside = false; } catch (e) { LOG.push("回り込み：" + e); }
+    }
+    app.redraw();
+    LOG.push("本文：" + (over(big) ? "あふれ" : "入りきった"));
 }
 
 // ---- 組む
