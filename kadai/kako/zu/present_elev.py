@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'present_elev 2026-12-06 14:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'present_elev 2026-12-06 15:40'     # 版（直すたびに、そのときの時刻に）
 """育ち舎架構プレゼン.ai の5枚目「道路の側の立面図」（西から、右が南）の西館を、西館のモデル（kako.3dm）から描く（12-06）。
 Rhino（kako.3dm を開いた方）で：exec(open('.../kadai/kako/zu/present_elev.py', encoding='utf-8').read())
 
@@ -21,7 +21,7 @@ MYVER = VERSION
 T_WALL, T_EAST = 238.0, 150.0
 BOARD = 135.0                      # 大和張りの板の幅（杉 135×15）
 Z_BOT = 0.0                        # 外壁の下端（FL±0、土台の下。下は基礎の保護の板金）
-OUT = 3.0                          # 線を面より外へ浮かす（面に隠されないように）
+OUT = 8.0                          # 線を面より外へ浮かす（面に隠されないように。大和張りの厚さ15の内）
 SHIFT = (0.0, 28.93)               # 育ち舎の立面図の紙→.ai の5枚目（GL の線と梁の先の位置から割り出した、12-06）
 
 exec(open(ATE + 'kadai/kako/gh/run.py', encoding='utf-8').read())
@@ -107,7 +107,7 @@ def layer_geoms(names):
 
 
 under = rg.Mesh()
-for g in layer_geoms(['屋根::屋根の構造用合板', '屋根::縁の材', '屋根::野地板']):
+for g in layer_geoms(['屋根::屋根の構造用合板', '屋根::縁の材', '屋根::野地板', '屋根::光の筋のガラス']):   # 光の筋（対の梁のあいだ）には合板が無い（12-06：壁の上端がそこで落ちて嘴に見えた）
     if isinstance(g, rg.Brep):
         for m in rg.Mesh.CreateFromBrep(g, mp) or []:
             under.Append(m)
@@ -129,9 +129,17 @@ for s in S:
     p = W.at(s % W.L, thick(s % W.L))
     zt = z_top(p)
     pts.append((s, p, zt))
-miss = [round(s) for s, p, zt in pts if zt is None]
-if miss:
-    print('屋根の下面が見つからない所（s）：', miss[:10], len(miss))
+# 見つからない所（東の壁の、屋根の縁より外など）は、隣の見つかった所から直線で補う
+idx = [i for i, (s, p, zt) in enumerate(pts) if zt is not None]
+for i, (s, p, zt) in enumerate(pts):
+    if zt is None and idx:
+        lo = max([j for j in idx if j < i], default=None)
+        hi = min([j for j in idx if j > i], default=None)
+        if lo is not None and hi is not None:
+            zt = pts[lo][2] + (pts[hi][2] - pts[lo][2]) * (i - lo) / float(hi - lo)
+        else:
+            zt = pts[lo if lo is not None else hi][2]
+        pts[i] = (s, p, zt)
 wall = rg.Mesh()
 for s, p, zt in pts:
     zt = zt if zt is not None else 4500.0
