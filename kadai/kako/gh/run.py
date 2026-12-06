@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-04 01:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-06 10:30'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -31,12 +31,15 @@ INPUT = dict(
 # 部品ごとの上流（前のキャンバスのつなぎ方）
 NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],
             naiheki=['yane', 'kakou'], yanesou=['kabe', 'yane'],
-            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], tsuppari=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe'], yuka=['kabe', 'kiso'])
+            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], tsuppari=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe'], yuka=['kabe', 'kiso'], yugu=['kabe', 'yane', 'kakou'])
 # 内の耐力壁（naiheki、階段の箱）はやめた（ユーザー 12-01：階段室は耐力にしない、11-30のエスキス）。基礎と床はその壁の線を使わない
 
 
 # 新しい部品の焼き付け先（bake.py の MAP に足すもの）
 MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('jikumi', 'dosa', '外壁::胴差', '杉'), ('jikumi', 'dosa2', '外壁::2本目の胴差', '杉'), ('jikumi', 'obi', '外壁::東の帯のまぐさ', '杉'), ('jikumi', 'noki', '外壁::東の軒桁', '杉'), ('jikumi', 'band', '外壁::低い窓の帯の横材', '杉'), ('jikumi', 'heads', '外壁::まぐさ', '杉'), ('jikumi', 'sills', '外壁::窓台', '杉'), ('jikumi', 'ukezai', '外壁::柱の面の受け材', '杉'), ('jikumi', 'studs', '外壁::間柱と縦材', '杉'), ('jikumi', 'tsuke', '外壁::付け柱', '杉'), ('yuka', 'uke', '基礎::大引受け', 'コンクリート'),
+           ('yugu', 'catwalk', '遊具::キャットウォーク', '杉'), ('yugu', 'ring', '遊具::輪の通路と短い橋', '杉'), ('yugu', 'landing', '遊具::踊り場', '杉'),
+           ('yugu', 'rails', '遊具::手すり', '杉'), ('yugu', 'bridge', '遊具::吊り橋', '鋼'), ('yugu', 'net', '遊具::摺鉢ネット', '鋼'), ('yugu', 'pit', '遊具::穴の縁', 'コンクリート'),
+           ('yugu', 'ladder', '遊具::はしご', '杉'), ('yugu', 'slide', '遊具::すべり台', '鋼'), ('yugu', 'deck', '遊具::デッキと家具階段', '杉'), ('yugu', 'screen', '遊具::ついたて', '杉'),
            ('tsuppari', 'dosa', '外壁::ツッパリ::胴差', '杉'), ('tsuppari', 'dosa2', '外壁::ツッパリ::2本目の胴差', '杉'), ('tsuppari', 'obi', '外壁::ツッパリ::東の帯のまぐさ', '杉'), ('tsuppari', 'band', '外壁::ツッパリ::低い帯の横材', '杉')]
 
 
@@ -93,6 +96,8 @@ def _inputs(name, r):
         te = r['tenjo']
         return dict(inner=kb['inner'], roof=r['yane']['roof'], obst=obst + _flat(te.get('ply'), te.get('edge')),
                     table=ka.get('table'), k=K)
+    if name == 'yugu':
+        return dict(inner=kb['inner'], cols=ka.get('cols'))
     if name == 'kiso':
         return dict(inner=kb['inner'], k=K, wl=None)
     if name == 'yuka':
