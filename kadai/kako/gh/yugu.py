@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #! python 3
 # r: shapely==2.0.6
-VERSION = 'yugu 2026-12-06 11:30'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
+VERSION = 'yugu 2026-12-06 12:00'     # 版（直すたびに、そのときの時刻に）。log の1行目にも出る
 """
 遊戯室の遊具（キャットウォーク・輪の通路・摺鉢ネット・短い橋・吊り橋・踊り場・はしご・すべり台・デッキ・ついたて）。
 
@@ -286,7 +286,8 @@ su, se = UE(*S1)
 log.append('すべり台：下端 u%.2f・東から%.2f' % (su, se))
 
 # ---- 手すり（h1.1、厚さ30）：通路の縁のうち、壁沿い・ネットの縁・橋・はしご・すべり台のつなぎを除く所
-WALK = unary_union([HI, low, LAND, RING, SHORT] + STEPS)
+WALK = unary_union([HI, low, LAND, RING, SHORT] + STEPS).buffer(5, join_style=2).buffer(-5, join_style=2)
+# 部分どうしの継ぎ目の細いすき間を閉じる（12-06、ユーザー：段の北の端で通路を横切る手すりが、通路の途中の扉に見えた）
 skip = unary_union([ROOM.exterior.buffer(60), circle(NET_C, RIM_R + 0.01).exterior.buffer(30),
                     Point(B0).buffer(BR_W * 500 + 10), Point(B1).buffer(BR_W * 500 + 10),
                     Point(top).buffer(LAD_W * 500 + 10), Point(S0).buffer(SL_W * 500 + 10)])
@@ -297,6 +298,7 @@ for g, h in pieces:
     if e_.is_empty:
         continue
     strip = e_.buffer(RAIL_T * 500, cap_style=2).intersection(g.buffer(1)).intersection(WALK)
+    strip = unary_union([p for p in getattr(strip, 'geoms', [strip]) if p.area > RAIL_T * 1000 * 150])   # 150より短い切れ端は捨てる
     rails += prism(strip.difference(COLS), h * 1000, (h + RAIL) * 1000)
 
 # ---- デッキ・家具階段・ついたて（育ち舎の寸法、位置は同じ所）
