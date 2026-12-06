@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #! python 3
-VERSION = 'run 2026-12-06 13:10'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'run 2026-12-06 13:30'     # 版（直すたびに、そのときの時刻に）
 """
 部品を Grasshopper なしで走らせて焼き付ける（12-01、ユーザー：このプロジェクトでは Grasshopper を使わない）。
 
@@ -31,7 +31,7 @@ INPUT = dict(
 # 部品ごとの上流（前のキャンバスのつなぎ方）
 NEED = dict(kabe=[], yane=['kabe'], kakou=['kabe', 'yane'], tenjo=['kabe', 'yane'],
             naiheki=['yane', 'kakou'], yanesou=['kabe', 'yane'],
-            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], tsuppari=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe'], yuka=['kabe', 'kiso'], yugu=['kabe', 'yane', 'kakou'])
+            kabeji=['kabe', 'yane', 'kakou', 'tenjo'], jikumi=['kabe', 'yane', 'kakou', 'tenjo'], tsuppari=['kabe', 'yane', 'kakou', 'tenjo'], kiso=['kabe'], yuka=['kabe', 'kiso'], yugu=['kabe', 'yane', 'kakou'], yamatobari=['kabe', 'yane', 'kakou', 'tenjo'])
 # 内の耐力壁（naiheki、階段の箱）はやめた（ユーザー 12-01：階段室は耐力にしない、11-30のエスキス）。基礎と床はその壁の線を使わない
 
 
@@ -40,6 +40,7 @@ MAP_NEW = [('jikumi', 'dodai', '外壁::土台', '杉'), ('jikumi', 'dosa', '外
            ('yugu', 'catwalk', '遊具::キャットウォーク', '杉'), ('yugu', 'ring', '遊具::輪の通路と短い橋', '杉'), ('yugu', 'landing', '遊具::踊り場', '杉'),
            ('yugu', 'rails', '遊具::手すり', '杉'), ('yugu', 'bridge', '遊具::吊り橋', '鋼'), ('yugu', 'net', '遊具::摺鉢ネット', '鋼'), ('yugu', 'pit', '遊具::穴の縁', 'コンクリート'),
            ('yugu', 'ladder', '遊具::はしご', '杉'), ('yugu', 'slide', '遊具::すべり台', '鋼'), ('yugu', 'deck', '遊具::デッキと家具階段', '杉'), ('yugu', 'screen', '遊具::ついたて', '杉'), ('yugu', 'soft', '遊具::やわらかい床', '床の仕上げ'),
+           ('yamatobari', 'ue', '外壁::大和張り::上板', '大和張り'), ('yamatobari', 'ura', '外壁::大和張り::裏の板', '大和張り'),
            ('tsuppari', 'dosa', '外壁::ツッパリ::胴差', '杉'), ('tsuppari', 'dosa2', '外壁::ツッパリ::2本目の胴差', '杉'), ('tsuppari', 'obi', '外壁::ツッパリ::東の帯のまぐさ', '杉'), ('tsuppari', 'band', '外壁::ツッパリ::低い帯の横材', '杉')]
 
 
@@ -92,7 +93,7 @@ def _inputs(name, r):
         return dict(roof=r['yane']['roof'], obst=obst)
     if name == 'yanesou':
         return dict(roof=r['yane']['roof'], outer=kb['outer'], outline=kb['roofB'], k=K)
-    if name in ('kabeji', 'jikumi', 'tsuppari'):
+    if name in ('kabeji', 'jikumi', 'tsuppari', 'yamatobari'):
         te = r['tenjo']
         return dict(inner=kb['inner'], roof=r['yane']['roof'], obst=obst + _flat(te.get('ply'), te.get('edge')),
                     table=ka.get('table'), k=K)
