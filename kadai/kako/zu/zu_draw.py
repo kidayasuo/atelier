@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_draw 2026-12-04 02:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_draw 2026-12-06 15:30'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面（A2）を描く。線は Rhino の zu_export.py が書いた zu/data/zu_*.json。
 
@@ -72,15 +72,23 @@ class Sheet:
         for xx in (x0 + 60, x0 + 135):
             ax.plot([xx, xx], [y0, y0 + h], color='k', lw=0.18 * PT)
         ax.plot([x0, x0 + 60], [y0 + 11, y0 + 11], color='k', lw=0.18 * PT)
-        ax.text(x0 + 2, y0 + 16.5, '建築設計実習Ⅱ 第4課題「架構と建築」', fontsize=6.0, va='center')
-        ax.text(x0 + 2, y0 + 5.5, 'こどもたちの育ち舎 西館 遊戯室', fontsize=6.0, va='center')
-        ax.text(x0 + 62, y0 + 11, self.title, fontsize=10.5, va='center', weight='bold')
-        ax.text(x0 + 137, y0 + 16.5, '図面番号  S-%02d' % self.no, fontsize=6.0, va='center')
-        ax.text(x0 + 137, y0 + 5.5, '2026-12-07  木田', fontsize=6.0, va='center')
+        ax.text(x0 + 2, y0 + 16.5, '建築設計実習II–2「架構と建築」　構造システム概要', fontsize=6.0, va='center', gid='表題欄')
+        ax.text(x0 + 2, y0 + 5.5, 'こどもたちの育ち舎　西館の遊戯室', fontsize=6.0, va='center', gid='表題欄')
+        ax.text(x0 + 62, y0 + 11, self.title, fontsize=10.5, va='center', weight='bold', gid='表題欄')
+        ax.text(x0 + 137, y0 + 16.5, '図面番号　S-%02d' % self.no, fontsize=6.0, va='center', gid='表題欄')
+        ax.text(x0 + 137, y0 + 5.5, '2026.12.07　木田', fontsize=6.0, va='center', gid='表題欄')
 
     def save(self, base):
+        """12-06（ユーザー：原本は構造を正しく持てる形に）：.ai を原本にするため、描いた物を JSON に書き出す
+        （zu/ai/zu_build.jsx が Illustrator で本物の線と文字に組む）。PNG は見直し用。"""
         os.makedirs(OUTD, exist_ok=True)
-        self.fig.savefig(os.path.join(OUTD, base + '.pdf'))
+        items = export_items(self.ax)
+        items += getattr(self, 'extra', [])
+        json.dump(dict(version=VERSION, base=base, no=self.no, title=self.title, page_mm=list(A2), items=items),
+                  open(os.path.join(OUTD, base + '.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        self.fig.savefig(os.path.join(OUTD, base + '.png'), dpi=110)
+        plt.close(self.fig)
+        return
         sv = os.path.join(OUTD, base + '.svg')
         self.fig.savefig(sv)
         plt.close(self.fig)
@@ -139,7 +147,7 @@ class Plan:
                 d = (math.cos(th), math.sin(th))
                 c = (pa[0] + d[0] * 4.5, pa[1] + d[1] * 4.5)
                 self.ax.add_patch(Circle(c, 4.0, fill=False, lw=0.25 * PT, zorder=5)).set_gid('通り芯')
-                self.ax.text(c[0], c[1], 'K%d' % k, fontsize=2.6 * PT, ha='center', va='center', zorder=6)
+                self.ax.text(c[0], c[1], 'K%d' % k, fontsize=2.6 * PT, ha='center', va='center', zorder=6, gid='通り芯')
 
     def dim_frames(self, ks=range(8, 19), r=RW - 2600.0, off=0.0):
         """架構の間隔の寸法（東の柱の通りで3000）：弧の上の寸法線"""
@@ -167,15 +175,43 @@ class Plan:
         ax.text(x, y + size / 2 + 2.2, 'N', fontsize=3.0 * PT, ha='center')
 
     def title(self, x, y, s, scale='1/100'):
-        t = self.ax.text(x, y, s, fontsize=4.2 * PT, ha='left', va='bottom', weight='bold')
-        self.ax.text(x + 4.2 * len(s) + 3, y, scale, fontsize=3.0 * PT, ha='left', va='bottom')
-        self.ax.plot([x, x + 4.2 * len(s) + 16], [y - 1.2, y - 1.2], color='k', lw=0.35 * PT)
+        title_at(self.ax, x, y, s, scale)
 
     def notes(self, x, y, lines, size=2.3, head='特記なき限り下記とする'):
-        self.ax.text(x, y, head, fontsize=size * PT, ha='left', va='top')
-        for i, s in enumerate(lines):
-            self.ax.text(x + 2, y - (i + 1) * size * 1.55, '%d. %s' % (i + 1, s), fontsize=size * PT, ha='left', va='top')
+        notes_at(self.ax, x, y, lines, size, head)
 
+    # 東の柱の列（E1）と内の柱の列（E2）の通り芯：円弧の一点鎖線と、南の端に記号（12-06、60周年の構造図にならって両方向に）
+    def grid_arcs(self, k0=7.55, k1=18.45, rows=(('E1', RW + 1200.0), ('E2', RW + 3400.0))):
+        for nm, r in rows:
+            n = 60
+            pts = [(CX + r * math.cos(theta(k0 + (k1 - k0) * i / n)), CY + r * math.sin(theta(k0 + (k1 - k0) * i / n))) for i in range(n + 1)]
+            self.line(pts, lw=0.13, ls=(0, (12, 2, 1.5, 2)), z=1, gid='通り芯')
+            th = theta(k0)
+            a = self.P(*pts[0]); b = self.P(*pts[1])
+            d = np.array(a) - np.array(b); d = d / np.linalg.norm(d)
+            c = (a[0] + d[0] * 4.5, a[1] + d[1] * 4.5)
+            self.ax.add_patch(Circle(c, 4.0, fill=False, lw=0.25 * PT, zorder=5)).set_gid('通り芯')
+            self.ax.text(c[0], c[1], nm, fontsize=2.6 * PT, ha='center', va='center', zorder=6, gid='通り芯')
+
+
+def text_w(s, size):
+    """文字の幅（mm）のめやす：全角1、半角0.55"""
+    return sum(0.55 if ch.isascii() else 1.0 for ch in s) * size
+
+
+def title_at(ax, x, y, s, scale='1/100', size=4.2):
+    ax.text(x, y, s, fontsize=size * PT, ha='left', va='bottom', weight='bold', gid='題')
+    w = text_w(s, size)
+    if scale:
+        ax.text(x + w + 3, y, scale, fontsize=3.0 * PT, ha='left', va='bottom', gid='題')
+        w += 3 + text_w(scale, 3.0)
+    ax.plot([x, x + w + 2], [y - 1.2, y - 1.2], color='k', lw=0.35 * PT, gid='題')
+
+
+def notes_at(ax, x, y, lines, size=2.3, head='特記なき限り下記とする'):
+    """特記：一つの文字のかたまり（Illustrator で一つの文字に）"""
+    txt = '\n'.join([head] + ['%d. %s' % (i + 1, t) for i, t in enumerate(lines)])
+    ax.text(x, y, txt, fontsize=size * PT, ha='left', va='top', linespacing=1.55, gid='特記')
 
 
 # ---------------------------------------------------------------- 面のデータ（zu_export.zu_faces）
@@ -282,3 +318,111 @@ def frame_ang(k):
     th = theta(k)
     a = math.degrees(th) % 180.0
     return a - 180.0 if a > 90 else a
+
+
+# ---------------------------------------------------------------- 書き出し（12-06）：matplotlib の描いた物 → JSON（紙の mm、左下が原点・上へ y）
+from matplotlib.colors import to_hex, to_rgba
+from matplotlib.lines import Line2D
+from matplotlib.text import Text
+from matplotlib.patches import Patch
+from matplotlib.collections import Collection
+
+
+def _col(c):
+    if c is None:
+        return None
+    r = to_rgba(c)
+    if r[3] == 0:
+        return None
+    return to_hex(r[:3])
+
+
+def _dash(ls, lw):
+    """(offset, seq) → pt の並び（matplotlib は線の太さを掛けている）"""
+    try:
+        off, seq = ls
+    except Exception:
+        return None
+    if not seq:
+        return None
+    return [round(float(v), 2) for v in seq]
+
+
+def _merge_segs(segs):
+    """同じ書式の線分を、つながる所でつなぐ（Illustrator の物の数を減らす）"""
+    from shapely.ops import linemerge
+    from shapely.geometry import MultiLineString
+    L = [list(map(tuple, s)) for s in segs if len(s) >= 2]
+    two = [s for s in L if len(s) == 2]
+    many = [s for s in L if len(s) > 2]
+    out = many
+    if two:
+        m = linemerge(MultiLineString([[tuple(round(c, 3) for c in p) for p in s] for s in two]))
+        gs = getattr(m, 'geoms', [m])
+        out += [list(g.coords) for g in gs]
+    return out
+
+
+def export_items(ax):
+    arts = []
+    for a in ax.get_children():
+        if not a.get_visible():
+            continue
+        if isinstance(a, (Line2D, Text, Patch, Collection)):
+            arts.append(a)
+    arts.sort(key=lambda a: a.get_zorder())
+    items = []
+    for a in arts:
+        gid = a.get_gid() or ''
+        if isinstance(a, Text):
+            t = a.get_text()
+            if not t.strip():
+                continue
+            x, y = a.get_position()
+            bb = a.get_bbox_patch()
+            items.append(dict(k='text', s=t, x=round(float(x), 3), y=round(float(y), 3), size=round(a.get_fontsize(), 2),
+                              ha=a.get_ha(), va=a.get_va(), rot=round(a.get_rotation(), 2), bold=a.get_weight() in ('bold', 700, 'heavy'),
+                              color=_col(a.get_color()), bg=bool(bb is not None and _col(bb.get_facecolor()) == '#ffffff'),
+                              ls=a.get_linespacing(), gid=gid))
+        elif isinstance(a, Line2D):
+            xy = a.get_xydata()
+            if len(xy) < 2:
+                continue
+            items.append(dict(k='path', pts=[[round(float(p[0]), 3), round(float(p[1]), 3)] for p in xy], closed=False,
+                              stroke=_col(a.get_color()), lw=round(a.get_linewidth(), 3),
+                              dash=None if a.get_linestyle() in ('-', 'solid') else _dash(a._dash_pattern, a.get_linewidth()),
+                              fill=None, gid=gid))
+        elif isinstance(a, Patch):
+            polys = a.get_path().to_polygons(a.get_patch_transform())
+            fc = _col(a.get_facecolor()) if a.get_fill() else None
+            ec = _col(a.get_edgecolor()) if a.get_linewidth() > 0 else None
+            if not polys or (fc is None and ec is None):
+                continue
+            items.append(dict(k='poly', rings=[[[round(float(p[0]), 3), round(float(p[1]), 3)] for p in r] for r in polys],
+                              fill=fc, stroke=ec, lw=round(a.get_linewidth(), 3),
+                              dash=None if a.get_linestyle() in ('-', 'solid') else _dash(a._dash_pattern, a.get_linewidth()), gid=gid))
+        elif isinstance(a, Collection):
+            from matplotlib.collections import LineCollection as _LC
+            lws = a.get_linewidths()
+            ecs = a.get_edgecolors()
+            if isinstance(a, _LC):
+                segs = a.get_segments()
+                ls = a.get_linestyles()
+                d = None
+                if ls and ls[0][1]:
+                    d = [round(float(v), 2) for v in ls[0][1]]
+                st = dict(stroke=_col(ecs[0]) if len(ecs) else '#000000', lw=round(float(lws[0]), 3) if len(lws) else 0.3, dash=d)
+                for sg in _merge_segs([[[float(p[0]), float(p[1])] for p in s] for s in segs]):
+                    items.append(dict(k='path', pts=[[round(p[0], 3), round(p[1], 3)] for p in sg], closed=False, fill=None, gid=gid, **st))
+            else:
+                fcs = a.get_facecolors()
+                for i, p in enumerate(a.get_paths()):
+                    polys = p.to_polygons()
+                    if not polys:
+                        continue
+                    fc = _col(fcs[i % len(fcs)]) if len(fcs) else None
+                    ec = _col(ecs[i % len(ecs)]) if len(ecs) else None
+                    lw = float(lws[i % len(lws)]) if len(lws) else 0.0
+                    items.append(dict(k='poly', rings=[[[round(float(q[0]), 3), round(float(q[1]), 3)] for q in r] for r in polys],
+                                      fill=fc, stroke=ec if lw > 0 else None, lw=round(lw, 3), dash=None, gid=gid))
+    return items
