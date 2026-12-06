@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_draw 2026-12-06 15:30'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_draw 2026-12-06 16:40'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面（A2）を描く。線は Rhino の zu_export.py が書いた zu/data/zu_*.json。
 
@@ -8,7 +8,7 @@ VERSION = 'zu_draw 2026-12-06 15:30'     # 版（直すたびに、そのとき�
 紙の単位は mm。伏図は 1/100。文字の書体は SVG ではヒラギノ角ゴ（Mac で開くと）、PDF は Noto Sans CJK（クラウドで作るとき）。
 線の太さ（1/100 の構造図の慣例）：切断した柱 0.5（塗り）、見えの大梁 0.35、小梁・母屋 0.18、通り芯 0.13 の一点鎖線、寸法 0.13。
 """
-import json, math, os, sys
+import json, math, os, re, sys
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -363,6 +363,15 @@ def _merge_segs(segs):
     return out
 
 
+_OPS = '＋＝×／'
+_JP_SP = re.compile(r'(?<=[^\x00-\x7F\s%s]) (?=[^\s%s])|(?<=[^\s.%s]) (?=[^\x00-\x7F\s%s])' % ((_OPS,) * 4))
+
+
+def jp_tight(s):
+    """日本語の文中の半角スペースを詰める（CLAUDE.md）。数式の演算子（＋＝×／）の前後と、番号「1. 」の後ろは残す"""
+    return _JP_SP.sub('', s)
+
+
 def export_items(ax):
     arts = []
     for a in ax.get_children():
@@ -380,7 +389,7 @@ def export_items(ax):
                 continue
             x, y = a.get_position()
             bb = a.get_bbox_patch()
-            items.append(dict(k='text', s=t, x=round(float(x), 3), y=round(float(y), 3), size=round(a.get_fontsize(), 2),
+            items.append(dict(k='text', s=jp_tight(t), x=round(float(x), 3), y=round(float(y), 3), size=round(a.get_fontsize(), 2),
                               ha=a.get_ha(), va=a.get_va(), rot=round(a.get_rotation(), 2), bold=a.get_weight() in ('bold', 700, 'heavy'),
                               color=_col(a.get_color()), bg=bool(bb is not None and _col(bb.get_facecolor()) == '#ffffff'),
                               ls=a.get_linespacing(), gid=gid))

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-VERSION = 'zu_sheets 2026-12-06 15:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'zu_sheets 2026-12-06 16:40'     # 版（直すたびに、そのときの時刻に）
 """
 課題の図面の割付（A2 横）。zu_draw.py の道具を使う。
 
@@ -767,7 +767,7 @@ def wall_r(pl):
         pl.line([tuple(c + u * (sg['R'] - 0)), tuple(q0)], lw=0.13, z=7, gid='寸法')
         for p_ in (sg['p0'], sg['p1']):
             pl.ax.add_patch(Circle(pl.P(*p_), 0.45, fc='k', ec='none', zorder=7)).set_gid('寸法')
-        lab = 'R%s（壁の内の面、K%.2f〜K%.2f）' % (_fmt(sg['R']), ka, kb)
+        lab = 'R%s\n（壁の内の面、K%.2f〜K%.2f）' % (_fmt(sg['R']), ka, kb)
         q = pl.P(*q0)
         pl.ax.text(q[0] + (1.0 if u[0] < 0 else -1.0) * -0.0, q[1], lab, fontsize=2.2 * PT,
                    ha='right' if u[0] < 0 else 'left', va='top' if u[1] < -0.5 else ('bottom' if u[1] > 0.5 else 'center'), zorder=7,

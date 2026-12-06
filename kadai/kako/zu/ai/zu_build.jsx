@@ -1,4 +1,4 @@
-// zu_build.jsx　版 2026-12-06 15:50
+// zu_build.jsx　版 2026-12-06 16:40
 // A2「構造システム概要」（3枚）を、zu_sheets.py の書き出し（zu/out/S-0x_*.json）から Illustrator に組む（12-06、ユーザー：原本は構造を正しく持てる形に）。
 // - 線・塗りは本物のパス、文字は本物の文字（題・特記・部材リストなどは一つずつの文字のかたまり）。
 // - 概要の文は zu/gaiyou.md を段組のエリア内文字に流す（見出し・本文・箇条・引用を書式で分ける）。
@@ -76,7 +76,9 @@ function stylePath(pi, it) {
 }
 
 function addText(g, ox, it) {
-    var t = g.textFrames.pointText([0, 0]);
+    var a = (it.rot || 0) * Math.PI / 180;
+    var tgt0 = P(ox, [it.x, it.y]);
+    var t = g.textFrames.pointText(tgt0);
     t.contents = it.s.replace(/\n/g, "\r");
     var ca = t.textRange.characterAttributes;
     var fnt = it.bold ? F6 : F3;
@@ -84,21 +86,28 @@ function addText(g, ox, it) {
     ca.size = it.size;
     if (it.color && it.color != "#000000") ca.fillColor = rgb(it.color);
     var nl = it.s.split("\n").length;
-    if (nl > 1) { ca.autoLeading = false; ca.leading = it.size * (it.ls || 1.2) * 1.2; }
+    if (nl > 1) { ca.autoLeading = false; ca.leading = it.size * (Number(it.ls) || 1.2) * 1.2; }
     var j = it.ha == "center" ? Justification.CENTER : (it.ha == "right" ? Justification.RIGHT : Justification.LEFT);
     t.textRange.paragraphAttributes.justification = j;
     // 縦の揃え（基準線のずらし、pt）
-    var em = it.size, dy = 0;
+    var em = Number(it.size) || 8, dy = 0;
     if (it.va == "center" || it.va == "center_baseline") dy = -0.36 * em;
     else if (it.va == "top") dy = -0.86 * em;
-    else if (it.va == "bottom") dy = 0.14 * em + (nl - 1) * (it.size * (it.ls || 1.2) * 1.2);
-    if (it.va == "center" && nl > 1) dy += (nl - 1) * it.size * (it.ls || 1.2) * 1.2 / 2;
-    var a = (it.rot || 0) * Math.PI / 180;
-    if (it.rot) t.rotate(it.rot);
-    var tgt = P(ox, [it.x, it.y]);
-    tgt = [tgt[0] - Math.sin(a) * dy, tgt[1] + Math.cos(a) * dy];
-    var an = t.anchor;
-    t.translate(tgt[0] - an[0], tgt[1] - an[1]);
+    else if (it.va == "bottom") dy = 0.14 * em + (nl - 1) * (it.size * (Number(it.ls) || 1.2) * 1.2);
+    if (it.va == "center" && nl > 1) dy += (nl - 1) * it.size * (Number(it.ls) || 1.2) * 1.2 / 2;
+    // 基準線をずらす（回す前は縦だけ）
+    if (isNaN(dy)) { LOG.push('dy? ' + it.s.substr(0, 10) + ' ' + it.va + ' ' + it.size); dy = 0; }
+    t.translate(0, dy);
+    if (it.rot) {
+        // 字の基準点（tgt0 から dy 上下）を中心に回す：左下を中心に回したあと、基準点が動いた分を戻す
+        var b = t.geometricBounds, pv = [b[0], b[3]], an = [tgt0[0], tgt0[1] + dy];
+        t.rotate(it.rot, true, true, true, true, Transformation.BOTTOMLEFT);
+        var c = Math.cos(a), s_ = Math.sin(a), vx = an[0] - pv[0], vy = an[1] - pv[1];
+        var nx = pv[0] + c * vx - s_ * vy, ny = pv[1] + s_ * vx + c * vy;
+        // 回したあとの基準点を、回した基準線のずれの位置へ
+        var want = [tgt0[0] - Math.sin(a) * dy, tgt0[1] + Math.cos(a) * dy];
+        t.translate(want[0] - nx, want[1] - ny);
+    }
     if (it.bg) {
         var b = t.geometricBounds, pd = 0.3 * K;
         var r = g.pathItems.rectangle(b[1] + pd, b[0] - pd, b[2] - b[0] + 2 * pd, b[1] - b[3] + 2 * pd);
@@ -115,7 +124,7 @@ function gaiyou(ox, it, sheet) {
     var paras = [], kinds = [];
     var inBox = false;
     for (var i = 0; i < md.length; i++) {
-        var line = md[i], t = line.replace(/^\s+|\s+$/g, "").replace(/^`+|`+$/g, "").replace(/^\s+|\s+$/g, "");
+        var line = md[i], t = line.replace(/\\`/g, "").replace(/`/g, "").replace(/^\s+|\s+$/g, "");
         if (/^#### /.test(line)) { inBox = true; paras.push(line.substr(5)); kinds.push("qh"); continue; }
         if (/^#{1,3} /.test(line)) inBox = false;
         if (/^# /.test(line)) { paras.push(line.substr(2)); kinds.push("h1"); continue; }
@@ -152,6 +161,7 @@ function gaiyou(ox, it, sheet) {
         else if (k == "q") { sz = BS * 0.88; pa.leftIndent = 4 * K; pa.spaceAfter = 0.4 * K; ca.fillColor = rgb("#444444"); }
         else if (k == "qu") { sz = BS * 0.72; pa.leftIndent = 4 * K; ca.fillColor = rgb("#666666"); pa.justification = Justification.LEFT; }
         else { pa.spaceAfter = 0.4 * K; }
+        if (/https?:/.test(paras[i])) pa.justification = Justification.LEFT;
         ca.size = sz; ca.leading = sz * (k.charAt(0) == "h" ? 1.3 : 1.6);
     }
     var last = frames[frames.length - 1];
@@ -164,15 +174,21 @@ function gaiyou(ox, it, sheet) {
 for (var si = 0; si < SHEETS.length; si++) {
     var D = readJSON(OUT + SHEETS[si] + ".json");
     var ox = si * (PW + GAP) * K, nm = SHEETS[si].substr(0, 4);
-    var cnt = 0;
+    var cnt = 0, TT = [], TL = [];
     for (var ii = 0; ii < D.items.length; ii++) {
         var it = D.items[ii];
         if (it.k == "gaiyou") { gaiyou(ox, it, nm); continue; }
         var g = grp(nm, layerOf(it));
-        if (it.k == "text") { addText(g, ox, it); cnt++; continue; }
+        if (it.k == "text") {
+            var tf_ = addText(g, ox, it); cnt++;
+            if (it.gid == "題") TT.push({ tf: tf_, it: it });
+            continue;
+        }
         if (it.k == "path") {
             var pts = []; for (var q = 0; q < it.pts.length; q++) pts.push(P(ox, it.pts[q]));
-            var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = !!it.closed; stylePath(pi, it); cnt++; continue;
+            var pi = g.pathItems.add(); pi.setEntirePath(pts); pi.closed = !!it.closed; stylePath(pi, it); cnt++;
+            if (it.gid == "題") TL.push({ pi: pi, it: it });
+            continue;
         }
         if (it.k == "poly") {
             if (it.rings.length == 1) {
@@ -189,11 +205,29 @@ for (var si = 0; si < SHEETS.length; si++) {
             cnt++;
         }
     }
+    // 題の縮尺（1/100）は題の字の右へ 3 mm、下線は右端の 2 mm 先まで（Python の字幅の見積もりに頼らない）
+    for (var q = 0; q < TT.length; q++) {
+        var A = TT[q];
+        if (!A.it.bold) continue;
+        var right = A.tf.geometricBounds[2];
+        for (var r2 = 0; r2 < TT.length; r2++) {
+            var B = TT[r2];
+            if (B.it.bold || Math.abs(B.it.y - A.it.y) > 0.01 || B.it.x <= A.it.x) continue;
+            B.tf.translate(right + 3 * K - B.tf.geometricBounds[0], 0);
+            right = B.tf.geometricBounds[2];
+        }
+        for (var r3 = 0; r3 < TL.length; r3++) {
+            var Lq = TL[r3], p0 = Lq.it.pts[0];
+            if (Math.abs(p0[0] - A.it.x) > 0.01 || Math.abs(p0[1] - (A.it.y - 1.2)) > 0.01) continue;
+            var pp = Lq.pi.pathPoints, e = pp[pp.length - 1], x1 = right + 2 * K;
+            e.anchor = [x1, e.anchor[1]]; e.leftDirection = [x1, e.anchor[1]]; e.rightDirection = [x1, e.anchor[1]];
+        }
+    }
     LOG.push(nm + " " + cnt);
 }
 d.save();
 // 見直し用の PNG と印刷用の PDF
-var o = new ExportOptionsPNG24(); o.horizontalScale = 150; o.verticalScale = 150; o.artBoardClipping = true;
+var o = new ExportOptionsPNG24(); o.horizontalScale = 150; o.verticalScale = 150; o.artBoardClipping = true; o.transparency = false;
 for (var a = 0; a < 3; a++) { d.artboards.setActiveArtboardIndex(a); d.exportFile(new File(OUT + "A2_" + SHEETS[a].substr(0, 4) + ".png"), ExportType.PNG24, o); }
 var po = new PDFSaveOptions(); po.compatibility = PDFCompatibility.ACROBAT7; po.preserveEditability = false;
 d.saveAs(new File(f0.parent.fsName + "/構造システム概要.pdf"), po);
