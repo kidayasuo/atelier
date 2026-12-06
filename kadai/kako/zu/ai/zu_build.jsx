@@ -1,4 +1,4 @@
-// zu_build.jsx　版 2026-12-06 16:40
+// zu_build.jsx　版 2026-12-06 21:10
 // A2「構造システム概要」（3枚）を、zu_sheets.py の書き出し（zu/out/S-0x_*.json）から Illustrator に組む（12-06、ユーザー：原本は構造を正しく持てる形に）。
 // - 線・塗りは本物のパス、文字は本物の文字（題・特記・部材リストなどは一つずつの文字のかたまり）。
 // - 概要の文は zu/gaiyou.md を段組のエリア内文字に流す（見出し・本文・箇条・引用を書式で分ける）。
@@ -121,25 +121,42 @@ function addText(g, ox, it) {
 function gaiyou(ox, it, sheet) {
     var md = readText(ATE + "kadai/kako/zu/gaiyou.md").split(/\r?\n/);
     var g = LY["概要の文"].groupItems.add(); g.name = sheet;
-    var paras = [], kinds = [];
-    var inBox = false;
+    var paras = [], kinds = [], QR = [];
+    try { QR = readJSON(OUT + "qr.json").qr; } catch (e) { QR = []; }
+    var CIRC = ["①", "②", "③", "④", "⑤"];
+    var inBox = false, urls = [];
+    function flushUrls() {
+        if (!urls.length) return;
+        var a = [];
+        for (var u = 0; u < urls.length; u++) a.push(CIRC[u] + urls[u]);
+        paras.push("QR（右の段の下）：" + a.join("　")); kinds.push("qu"); urls = [];
+    }
     for (var i = 0; i < md.length; i++) {
-        var line = md[i], t = line.replace(/\\`/g, "").replace(/`/g, "").replace(/^\s+|\s+$/g, "");
+        var line = md[i].replace(/\s+$/, "");
+        if (/^\\?</.test(line)) continue;                       // 図の置き場所のメモ（「\<ここに…」）は流さない
+        if (/^#{1,4} /.test(line)) { flushUrls(); inBox = false; }
         if (/^#### /.test(line)) { inBox = true; paras.push(line.substr(5)); kinds.push("qh"); continue; }
-        if (/^#{1,3} /.test(line)) inBox = false;
         if (/^# /.test(line)) { paras.push(line.substr(2)); kinds.push("h1"); continue; }
         if (/^## /.test(line)) { paras.push(line.substr(3)); kinds.push("h2"); continue; }
         if (/^### /.test(line)) { paras.push(line.substr(4)); kinds.push("h3"); continue; }
+        var t = line.replace(/\\`/g, "").replace(/`/g, "").replace(/^\s+|\s+$/g, "");
         if (!t) continue;
-        if (inBox) { paras.push(t); kinds.push(/^https?:/.test(t) ? "qu" : "q"); continue; }
+        if (/^>/.test(t)) {
+            t = t.replace(/^>\s*/, "");
+            var mu = t.match(/^(.+?):\s*(https?:\S+)$/);
+            if (mu) { urls.push(mu[1]); continue; }
+            paras.push(t); kinds.push("q"); continue;
+        }
+        flushUrls();
         if (/^[-・] ?/.test(t)) { paras.push("・" + t.replace(/^[-・] ?/, "")); kinds.push("li"); continue; }
         paras.push(t); kinds.push("p");
     }
+    flushUrls();
     var x0 = ox + it.x * K, y0 = -(PH - it.y) * K, w = it.w * K, gap = it.gap * K, n = it.cols;
     var cw = (w - gap * (n - 1)) / n, h = (it.y - it.ybot) * K;
-    var frames = [];
+    var frames = [], QRH = QR.length ? 30 * K : 0;
     for (var c = 0; c < n; c++) {
-        var r = g.pathItems.rectangle(y0, x0 + c * (cw + gap), cw, h);
+        var r = g.pathItems.rectangle(y0, x0 + c * (cw + gap), cw, h - (c == n - 1 ? QRH : 0));
         var tf = (c == 0) ? g.textFrames.areaText(r) : g.textFrames.areaText(r, TextOrientation.HORIZONTAL, frames[c - 1]);
         frames.push(tf);
     }
@@ -164,10 +181,34 @@ function gaiyou(ox, it, sheet) {
         if (/https?:/.test(paras[i])) pa.justification = Justification.LEFT;
         ca.size = sz; ca.leading = sz * (k.charAt(0) == "h" ? 1.3 : 1.6);
     }
-    var last = frames[frames.length - 1];
-    LOG.push("概要 " + paras.length + "段落" + (last.lines.length && frames[0].story.textRange.length > 0 ? "" : ""));
-    // あふれの確かめ：最後の枠の後ろに続く文字があるか
-    try { if (last.nextFrame == null && last.textRange.length && frames[0].story.length > 0) {} } catch (e) {}
+    // QR：最後の段の下に並べる（番号は本文の「QR（右の段の下）：①…」と同じ）
+    if (QR.length) {
+        var qs = 18 * K, qg = 8 * K, qx = x0 + (n - 1) * (cw + gap), qy = y0 - h + 26 * K;
+        var gq = g.groupItems.add(); gq.name = "QR";
+        for (var u = 0; u < QR.length; u++) {
+            var Q = QR[u], md_ = qs / Q.n, ox_ = qx + u * (qs + qg);
+            var cp = gq.compoundPathItems.add();
+            for (var rr = 0; rr < Q.n; rr++) {
+                var c0 = -1;
+                for (var cc = 0; cc <= Q.n; cc++) {
+                    var on = cc < Q.n && Q.m[rr][cc];
+                    if (on && c0 < 0) c0 = cc;
+                    if (!on && c0 >= 0) {
+                        var p = cp.pathItems.rectangle(qy - rr * md_, ox_ + c0 * md_, (cc - c0) * md_, md_);
+                        c0 = -1;
+                    }
+                }
+            }
+            for (var pi_ = 0; pi_ < cp.pathItems.length; pi_++) { cp.pathItems[pi_].filled = true; cp.pathItems[pi_].stroked = false; cp.pathItems[pi_].fillColor = rgb("#000000"); }
+            var lb = gq.textFrames.pointText([ox_, qy - qs - 3.2 * K]);
+            lb.contents = CIRC[u] + Q.name;
+            lb.textRange.characterAttributes.size = 2.2 * K; if (F3) lb.textRange.characterAttributes.textFont = F3;
+        }
+    }
+    // あふれ：段に入りきった字数と全体の字数
+    var shown = 0; for (var c = 0; c < frames.length; c++) shown += frames[c].characters.length;
+    var total = frames[0].story.characters.length;
+    LOG.push("概要 " + paras.length + "段落" + (shown < total ? "　あふれ " + (total - shown) + "字" : "　入りきった"));
 }
 
 // ---- 組む
