@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-VERSION = 'present_elev 2026-12-06 15:40'     # 版（直すたびに、そのときの時刻に）
+VERSION = 'present_elev 2026-12-06 16:30'     # 版（直すたびに、そのときの時刻に）
 """育ち舎架構プレゼン.ai の5枚目「道路の側の立面図」（西から、右が南）の西館を、西館のモデル（kako.3dm）から描く（12-06）。
 Rhino（kako.3dm を開いた方）で：exec(open('.../kadai/kako/zu/present_elev.py', encoding='utf-8').read())
 
-ユーザー 12-06：外壁の大和張りは板の線を全部（135 ごと）。屋根の下に見える架構は梁の先だけ（ガラスの奥の物は描かない）。
+ユーザー 12-06：外壁の大和張りは板の線を全部。屋根の下に見える架構は梁の先だけ（ガラスの奥の物は描かない）。
+大和張り：上板 135・割り 240（裏の板の見え 105）、南の妻から北の妻まで一続き（育ち舎 nishikan 111・mokei 24、kako 11-30）。
+  上板の両端に線、裏の板の見えは薄いグレー（ユーザー 12-06：均等な線はおかしい、裏の板に陰影）。下端は FL−250（kabeji の CLAD_BOT）。
+梁が外壁を抜ける所は、梁と外壁の面の交わりの線を描く（ユーザー 12-06）。
 モデルには外壁の仕上げの面が無い（下地の部品 jikumi まで）ので、ここで作る：
   外壁の外の面＝壁の内の面から 238（東は150）外の線を、FL±0 から屋根の構造用合板・縁の材の下面まで立てた面（隠す物）。
   板の線＝その面の上、135 ごと（開口の所は切る）。開口＝kabeji の OPEN_DEF の四角（面の上の線）。
@@ -19,8 +22,8 @@ ATE = '/Users/kida/Developer/atelier/'
 ZU_DIR = ATE + 'kadai/kako/zu/'
 MYVER = VERSION
 T_WALL, T_EAST = 238.0, 150.0
-BOARD = 135.0                      # 大和張りの板の幅（杉 135×15）
-Z_BOT = 0.0                        # 外壁の下端（FL±0、土台の下。下は基礎の保護の板金）
+BOARD, PITCH = 135.0, 240.0        # 大和張りの上板の幅（杉 135×15）と割り
+Z_BOT = -250.0                     # 大和張りの下端（FL−250、kabeji の CLAD_BOT）
 OUT = 8.0                          # 線を面より外へ浮かす（面に隠されないように。大和張りの厚さ15の内）
 SHIFT = (0.0, 28.93)               # 育ち舎の立面図の紙→.ai の5枚目（GL の線と梁の先の位置から割り出した、12-06）
 
@@ -121,9 +124,8 @@ def z_top(p):
     return 1000.0 + t if t >= 0 else None
 
 
-# ---- 外壁の外の面（メッシュ）と板の線・開口の線
-n = int(W.L // BOARD)
-S = [i * BOARD for i in range(n + 1)] + [W.L]
+# ---- 外壁の外の面（メッシュ）と板の線・開口の線。点は上板の両端（割り 240 の 0 と 135）
+S = sorted(set([i * PITCH for i in range(int(W.L // PITCH) + 1)] + [i * PITCH + BOARD for i in range(int(W.L // PITCH) + 1) if i * PITCH + BOARD < W.L] + [W.L]))
 pts = []
 for s in S:
     p = W.at(s % W.L, thick(s % W.L))
@@ -160,8 +162,7 @@ curves = []                                         # (曲線, cls)
 for s, p, zt in pts[:-1]:
     if zt is None:
         continue
-    nv = outward(s)
-    q = p + nv * OUT
+    q = p - VDIR * OUT                              # 見る人の側へ浮かす
     segs = [(Z_BOT, zt)]
     for a, b, z0, z1, nm in opens:
         if a <= s <= b:
@@ -177,13 +178,84 @@ for s, p, zt in pts[:-1]:
 for a, b, z0, z1, nm in opens:
     m_ = max(2, int((b - a) // 100))
     ss = [a + (b - a) * i / m_ for i in range(m_ + 1)]
-    ring = [W.at(s % W.L, thick(s % W.L)) + outward(s) * OUT for s in ss]
+    ring = [W.at(s % W.L, thick(s % W.L)) - VDIR * OUT for s in ss]
     poly = [rg.Point3d(q.X, q.Y, z0) for q in ring] + [rg.Point3d(q.X, q.Y, z1) for q in reversed(ring)]
     poly.append(poly[0])
     curves.append((rg.PolylineCurve(poly), 'open'))
     if '大戸' in nm:                                 # 外付けの引き戸2枚：真ん中の召し合わせ
-        q = W.at(((a + b) / 2) % W.L, thick(((a + b) / 2) % W.L)) + outward((a + b) / 2) * OUT
+        q = W.at(((a + b) / 2) % W.L, thick(((a + b) / 2) % W.L)) - VDIR * OUT
         curves.append((rg.LineCurve(rg.Point3d(q.X, q.Y, z0), rg.Point3d(q.X, q.Y, z1)), 'open'))
+
+# ---- 梁が外壁を抜ける所：梁と外壁の面の交わりの線（見る人の側へ浮かす）
+beam_m = []
+for g in layer_geoms(['架構::梁']):
+    ms = rg.Mesh.CreateFromBrep(g, mp) if isinstance(g, rg.Brep) else [g]
+    m1 = rg.Mesh()
+    for m in ms or []:
+        m1.Append(m)
+    beam_m.append(m1)
+nx = 0
+for m in beam_m:
+    lines = rg.Intersect.Intersection.MeshMeshFast(m, wall)
+    if not lines:
+        continue
+    for c in rg.Curve.JoinCurves([rg.LineCurve(l) for l in lines], 1.0) or []:
+        c.Translate(-VDIR * OUT)
+        curves.append((c, 'beam'))
+        nx += 1
+print('梁と外壁の交わりの線', nx)
+
+# ---- 裏の板の見え（割りの 135〜240）：紙の上の四角。外を向く面だけ、開口と、壁より外の梁の形を抜く
+from shapely.geometry import Polygon as _P, Point as _Pt
+from shapely.ops import unary_union as _U
+outer_ring = _P([(W.at(s, thick(s)).X, W.at(s, thick(s)).Y) for s in [i * 50.0 for i in range(int(W.L // 50.0))]]).buffer(0)
+front = []
+for m in beam_m:
+    m.Faces.ConvertQuadsToTriangles()
+    V_ = [rg.Point3d(v) for v in m.Vertices]
+    for f in m.Faces:
+        c_ = (V_[f.A] + V_[f.B] + V_[f.C]) / 3.0
+        if outer_ring.contains(_Pt(c_.X, c_.Y)):
+            continue                                # 壁の内の部分（壁に隠れる）
+        t_ = _P([paper(V_[f.A]), paper(V_[f.B]), paper(V_[f.C])])
+        if t_.area > 1e-6:
+            front.append(t_.buffer(0.01))
+for g in layer_geoms(['屋根::屋根材とPV', '屋根::縁の材', '屋根::棟のガラスの帯', '屋根::光の筋のガラス', '屋根::屋根の構造用合板', '屋根::野地板']):
+    for m in (rg.Mesh.CreateFromBrep(g, mp) or []) if isinstance(g, rg.Brep) else [g]:
+        m.Faces.ConvertQuadsToTriangles()
+        V_ = [rg.Point3d(v) for v in m.Vertices]
+        for f in m.Faces:
+            t_ = _P([paper(V_[f.A]), paper(V_[f.B]), paper(V_[f.C])])
+            if t_.area > 1e-6:
+                front.append(t_.buffer(0.01))     # 屋根は外壁の上で手前にある（軒の出）
+holes = list(front)
+for a, b, z0, z1, nm in opens:
+    if -(outward((a + b) / 2.0) * VDIR) < 0.05:
+        continue                                    # 見る人に向かない面の開口（東の壁など）は関係ない
+    m_ = max(2, int((b - a) // 100))
+    ss = [a + (b - a) * i / m_ for i in range(m_ + 1)]
+    ring = [W.at(s % W.L, thick(s % W.L)) for s in ss]
+    holes.append(_P([paper(rg.Point3d(q.X, q.Y, z0)) for q in ring] + [paper(rg.Point3d(q.X, q.Y, z1)) for q in reversed(ring)]).buffer(0))
+HOLE = _U(holes) if holes else _P()
+backs = []
+zt_of = dict((round(s, 3), zt) for s, p, zt in pts)
+for i in range(int(W.L // PITCH) + 1):
+    s0, s1 = i * PITCH + BOARD, min((i + 1) * PITCH, W.L)
+    if s1 - s0 < 1:
+        continue
+    sm = (s0 + s1) / 2.0
+    if east_at(sm % W.L):
+        continue                                    # 東の壁（本館とのすき間）は張らない
+    nv = outward(sm)
+    if -(nv * VDIR) < 0.05:
+        continue                                    # 見る人に向かない面
+    p0, p1 = W.at(s0 % W.L, thick(s0 % W.L)), W.at(s1 % W.L, thick(s1 % W.L))
+    z0_, z1_ = zt_of.get(round(s0, 3), 4500.0), zt_of.get(round(s1, 3), 4500.0)
+    q = _P([paper(rg.Point3d(p0.X, p0.Y, Z_BOT)), paper(rg.Point3d(p1.X, p1.Y, Z_BOT)), paper(rg.Point3d(p1.X, p1.Y, z1_)), paper(rg.Point3d(p0.X, p0.Y, z0_))]).buffer(0)
+    q = q.difference(HOLE)
+    for g in getattr(q, 'geoms', [q]):
+        if g.area > 0.01:
+            backs.append([[round(x, 3), round(y, 3)] for x, y in g.exterior.coords])
 
 # ---- 隠れ線
 hp = rg.HiddenLineDrawingParameters()
@@ -258,6 +330,6 @@ for m in msh:
             tris.append(t_.buffer(0.02))
 sil = _union(tris).buffer(-0.02)
 mask = [[[round(x, 3), round(y, 3)] for x, y in p.exterior.coords] for p in getattr(sil, 'geoms', [sil])]
-json.dump({'items': out, 'mask': mask, 'version': MYVER}, open(ZU_DIR + 'data/present_elev_road.json', 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump({'items': out, 'mask': mask, 'backs': backs, 'version': MYVER}, open(ZU_DIR + 'data/present_elev_road.json', 'w', encoding='utf-8'), ensure_ascii=False)
 from collections import Counter
 print(MYVER, tags, len(out), dict(Counter(o['cls'] for o in out)))

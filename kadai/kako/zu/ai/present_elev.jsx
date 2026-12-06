@@ -1,4 +1,4 @@
-// present_elev.jsx — 版 2026-12-06 14:15
+// present_elev.jsx — 版 2026-12-06 16:15
 // 育ち舎架構プレゼン.ai の5枚目「道路の側の立面図」（西から）の西館を、西館のモデルの立面で描き替える（12-06）。
 // zu/data/present_elev_road.json（present_elev.py が Rhino で書く。紙の mm）を読む。先に ZU_AI を決めておく。
 // 前の西館の線（組の名前に「西館」「搬入の大戸」）は、消さずに「外した物」（隠してある）へ移す。
@@ -43,8 +43,13 @@ var ZU_RESULT = (function () {
         var pts = []; for (var j = 0; j < J.mask[i].length; j++) pts.push(P(J.mask[i][j]));
         var p = gm.pathItems.add(); setPath(p, pts); p.closed = true; p.filled = true; p.fillColor = gray(0); p.stroked = false;
     }
+    var gb = G.groupItems.add(); gb.name = '大和張りの裏の板（見え105、薄いグレー）';
+    for (var i = 0; i < (J.backs || []).length; i++) {
+        var pts = []; for (var j = 0; j < J.backs[i].length; j++) pts.push(P(J.backs[i][j]));
+        var p = gb.pathItems.add(); setPath(p, pts); p.closed = true; p.filled = true; p.fillColor = gray(18); p.stroked = false;
+    }
     var LW = { wall: 0.13, roof: 0.13, open: 0.13, beam: 0.09, board: 0.05 };
-    var GR = { wall: 100, roof: 100, open: 100, beam: 100, board: 70 };
+    var GR = { wall: 100, roof: 100, open: 100, beam: 100, board: 75 };
     var gl = {};
     var NAME = { board: '大和張りの板（135）', wall: '外壁', roof: '屋根', open: '窓・戸', beam: '梁の先・母屋' };
     var cnt = 0;
@@ -56,6 +61,7 @@ var ZU_RESULT = (function () {
         p.stroked = true; p.strokeColor = gray(GR[it.cls]); p.strokeWidth = LW[it.cls] * K;
         cnt++;
     }
+    gb.zOrder(ZOrderMethod.SENDTOBACK);
     gm.zOrder(ZOrderMethod.SENDTOBACK);
     OUT.visible = ov; OUT.locked = ol; EXP.locked = el;
     d.save();
