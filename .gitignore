@@ -1,7 +1,6 @@
+*.3dm
 .Ulysses-*
 .DS_Store
 *.aibak
 __pycache__/
 *.pyc
-sodachiya/renkei/files/report_*.md
-sodachiya/presentation.pdf
