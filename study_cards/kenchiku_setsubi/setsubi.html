@@ -598,15 +598,17 @@ function renderProg(){
   box.appendChild(sp);
   if(n){ const bt=el('button','',(box.classList.contains('go')?'確かめる ':'まとめて確かめる ')+n+'問'); bt.onclick=()=>startChecks(); box.appendChild(bt); }
 }
-/* 先に読むと、明日からの目安が何語減るか */
+/* 先に読むと、読み終わりが何日早まるか（＝ほかの科目に回せる日） */
 function aheadMsg(){
   const unread=T.filter(t=>!isRead(t.id)).length;
-  if(!unread) return '275語をすべて読んだ。あとは確かめて、定着させるだけ。';
-  const days=Math.max(1, daysLeft()-1-10);           // 明日から、読み終える日まで
-  const cur=Math.ceil(unread/days);
-  const k=unread-(cur-1)*days;                         // あと何語で目安が1語減るか
-  if(cur<=1) return 'あと'+unread+'語で、275語を読み終える。';
-  return 'あと'+k+'語読むと、明日からの目安が'+cur+'語→'+(cur-1)+'語に減る。';
+  if(!unread) return '275語をすべて読んだ。残りの時間は、確かめとほかの科目に。';
+  const pace=Math.max(1, readPlan().target);          // きょうの目安のペースで読むとして
+  const need=Math.ceil(unread/pace);                  // 明日から読み終えるまでの日数
+  const k=unread-(need-1)*pace;                       // あと何語で1日早まるか
+  const end=new Date(dayStart(Date.now())+need*DAY+5*3600e3);
+  const md=(end.getMonth()+1)+'/'+end.getDate();
+  if(need<=1) return 'あと'+unread+'語で、275語を読み終える。明日からはほかの科目に。';
+  return 'あと'+k+'語読めば、読み終わりが1日早まる（いまは'+md+'）。その1日はほかの科目に回せる。';
 }
 function startChecks(){
   // 期限の来た復習を先に、そのあと読んだ語の新しい問題
