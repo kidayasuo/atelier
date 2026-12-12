@@ -107,6 +107,27 @@ button{font-family:inherit;color:inherit}
 textarea{width:100%;min-height:90px;font-family:var(--mono);font-size:11px;padding:8px;border:1px solid var(--rule);border-radius:2px;background:var(--sheet);color:var(--ink)}
 input[type=date]{font-family:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--rule);border-radius:2px;background:var(--sheet);color:var(--ink)}
 .msg{font-size:12px;color:var(--ok);margin:6px 0 0;min-height:1em}
+.seal{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--shu);color:var(--shu);display:flex;align-items:center;justify-content:center;
+  font-family:var(--mincho);font-size:20px;font-weight:700;transform:rotate(-9deg);opacity:.85;flex:none}
+.seal.press{animation:press .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes press{0%{transform:rotate(-9deg) scale(1.9);opacity:0}60%{opacity:.95}100%{transform:rotate(-9deg) scale(1);opacity:.85}}
+.dayline{display:flex;gap:12px;align-items:center;padding:12px 14px;margin:10px 0 0}
+.dayline p{margin:0;font-size:13.5px;line-height:1.7;color:var(--ink-2)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal .wd{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);text-align:center}
+.cal .c{aspect-ratio:1;border:1px solid var(--rule-2);border-radius:2px;position:relative;font-family:var(--mono);font-size:9px;color:var(--ink-3);padding:2px 3px;background:var(--sheet)}
+.cal .c.past{background:transparent}
+.cal .c.today{border-color:var(--ink)}
+.cal .c.exam{border-color:var(--shu);color:var(--shu)}
+.cal .c.blank{border:0;background:none}
+.cal .c i{position:absolute;inset:3px;margin:auto;width:70%;height:70%;border:1.6px solid var(--shu);border-radius:50%;color:var(--shu);
+  font-style:normal;font-family:var(--mincho);font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;transform:rotate(-9deg);opacity:.85}
+.toast{position:fixed;left:50%;bottom:calc(18px + var(--safe-b));transform:translateX(-50%);width:min(480px,calc(100% - 28px));z-index:30;
+  background:var(--sheet);border:1px solid var(--ink);border-radius:3px;box-shadow:0 4px 14px rgba(23,35,58,.18);display:flex;gap:12px;align-items:center;padding:12px 14px;
+  transition:opacity .4s ease}
+.toast p{margin:0;font-size:13.5px;line-height:1.7;color:var(--ink-2)}
+.toast.hide{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.seal.press{animation:none}}
 .fig{margin:4px 0 16px;padding:10px 6px 6px;border:1px solid var(--rule-2);border-radius:3px;background:#fff}
 .fig svg{width:100%;height:auto;display:block;font-family:var(--sans)}
 .fig figcaption{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--ink-3);margin:6px 4px 0}
@@ -127,6 +148,7 @@ a.tl{color:var(--ai);text-decoration:underline;text-decoration-thickness:1px;tex
 </head>
 <body>
 <div id="figdefs"><svg width="0" height="0" style="position:absolute"><defs><marker id="ark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" class="fk"/></marker><marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" class="fa"/></marker><marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" class="fb"/></marker><marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" class="fg"/></marker></defs></svg></div>
+<div class="toast hide" id="toast" role="status"></div>
 <div class="shell">
   <div class="top">
     <div class="brand">建築設備<em>単語</em></div>
@@ -236,7 +258,7 @@ function daysLeft(){ return Math.max(0,Math.round((examTs()-dayStart(Date.now())
    状態と保存
    ============================================================ */
 const LKEY='setsubi2';
-function blank(){ return {v:2, set:{goal:3, exam:'2027-02-04', u:0}, read:{}, srs:{}, days:{}}; }
+function blank(){ return {v:2, set:{goal:3, exam:'2027-02-04', u:0}, read:{}, srs:{}, days:{}, stamps:{}}; }
 let S=blank();
 let lsOK=false; try{ localStorage.setItem(LKEY+':t','1'); localStorage.removeItem(LKEY+':t'); lsOK=true; }catch(e){}
 function loadLocal(){ if(!lsOK) return null; try{ const v=localStorage.getItem(LKEY); return v?JSON.parse(v):null; }catch(e){ return null; } }
@@ -252,7 +274,8 @@ function merge(a,b){
   o.srs={...(a.srs||{})};
   Object.entries(b.srs||{}).forEach(([k,v])=>{ if(!o.srs[k]||(v.u||0)>(o.srs[k].u||0)) o.srs[k]=v; });
   o.days={...(a.days||{})};
-  Object.entries(b.days||{}).forEach(([k,v])=>{ const c=o.days[k]||{}; o.days[k]={r:Math.max(c.r||0,v.r||0), a:Math.max(c.a||0,v.a||0)}; });
+  Object.entries(b.days||{}).forEach(([k,v])=>{ const c=o.days[k]||{}; o.days[k]={r:Math.max(c.r||0,v.r||0), a:Math.max(c.a||0,v.a||0), w:Math.max(c.w||0,v.w||0)}; });
+  o.stamps={...(a.stamps||{}),...(b.stamps||{})};
   return o;
 }
 
@@ -262,7 +285,7 @@ function srsDocKey(qid){ const q=QBY[qid]; return q ? 'srs_'+TBY[q.t].ch : 'srs_
 function markDirty(keys){ keys.forEach(k=>SYNC.dirty.add(k)); saveLocal(); if(SYNC.on) schedule(); }
 function schedule(){ clearTimeout(SYNC.timer); SYNC.timer=setTimeout(flush,1500); }
 function docPayload(k){
-  if(k==='meta') return {set:S.set, read:S.read, days:S.days};
+  if(k==='meta') return {set:S.set, read:S.read, days:S.days, stamps:S.stamps};
   const ch=k.slice(4), out={};
   Object.entries(S.srs).forEach(([id,v])=>{ if(srsDocKey(id)===k) out[id]=v; });
   return {srs:out};
@@ -287,7 +310,7 @@ async function pull(){
     try{
       const snap=await SYNC.db.doc(SYNC.base+k).get();
       if(snap && snap.exists){ any=true; const d=snap.data()||{};
-        if(k==='meta'){ remote.set=d.set||remote.set; remote.read=d.read||{}; remote.days=d.days||{}; }
+        if(k==='meta'){ remote.set=d.set||remote.set; remote.read=d.read||{}; remote.days=d.days||{}; remote.stamps=d.stamps||{}; }
         else Object.assign(remote.srs,d.srs||{});
       }
     }catch(e){}
@@ -336,7 +359,7 @@ function grade(qid,g){
   }
   st.r=(st.r||0)+1; st.g=g; st.u=now;
   S.srs[qid]=st;
-  const dk=dayKey(now); const d=S.days[dk]||{r:0,a:0}; d.a=(d.a||0)+1; S.days[dk]=d;
+  const dk=dayKey(now); const d=S.days[dk]||{r:0,a:0}; d.a=(d.a||0)+1; if(g===0) d.w=(d.w||0)+1; S.days[dk]=d;
   markDirty(['meta',srsDocKey(qid)]);
 }
 function dueList(){
@@ -366,10 +389,70 @@ function readPlan(){
 }
 
 /* ============================================================
+   きょうの分の達成：朱印とひとこと
+   ============================================================ */
+function readToday(){ const dk=dayKey(Date.now()); return T.filter(t=>S.read[t.id]&&dayKey(S.read[t.id])===dk); }
+function dueLeft(){ const dk=dayKey(Date.now()); return dueList().filter(q=>dayKey(S.srs[q.id].u||0)!==dk); }  // 今日まだ一度も解いていない期限切れ
+function achieved(){
+  const plan=readPlan(), d=S.days[dayKey(Date.now())]||{};
+  if(!plan.today && !d.a) return false;
+  const ids=new Set(readToday().map(t=>t.id));
+  const newToday=Q.filter(q=>inGoal(q)&&ids.has(q.t)&&!S.srs[q.id]).length;   // 今日読んだ語の、まだ解いていない問題
+  return !dueLeft().length && !newToday && plan.today>=plan.target;
+}
+function dayLine(){
+  const dk=dayKey(Date.now()), rt=readToday(), d=S.days[dk]||{};
+  let pair=null;
+  // 今日読んだ語どうしで、説明の中に相手の名前が出てくる組を探す
+  for(const a of rt){ for(const b of rt){ if(a!==b && (a.n+a.a).includes(b.term)){ pair=[a.term,b.term]; break; } } if(pair) break; }
+  let s = d.a ? '今日は'+rt.length+'語を読み、'+d.a+'問に答えた。' : '今日は'+rt.length+'語を読んだ。';
+  if(pair) s+='「'+pair[0]+'」と「'+pair[1]+'」がつながった。';
+  else if(rt.length) s+='「'+rt[rt.length-1].term+'」まで来た。';
+  if(d.w) s+='だめだった'+d.w+'問は、また出ます。';
+  return s;
+}
+let toastTimer=null;
+function checkStamp(){
+  const dk=dayKey(Date.now());
+  if(S.stamps[dk] || !achieved()) return;
+  S.stamps[dk]=Date.now(); markDirty(['meta']);
+  const tt=$('#toast'); tt.innerHTML='';
+  tt.appendChild(el('div','seal press','済'));
+  tt.appendChild(el('p','',dayLine()));
+  tt.classList.remove('hide');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>tt.classList.add('hide'),6000);
+  if(VIEW==='today') renderToday(true);
+}
+function renderCal(box,fresh){
+  const dk=dayKey(Date.now()), sec=el('div','sec');
+  sec.appendChild(el('h3','','試験までの印'));
+  const days=Object.keys(S.stamps).sort();
+  const today=dayStart(Date.now()), exam=examTs();
+  let start=days.length ? Math.min(today, new Date(days[0]+'T04:00').getTime()) : today;
+  const st=new Date(start); const wd=(st.getDay()+6)%7;   // 月曜はじまり
+  const g=el('div','cal');
+  ['月','火','水','木','金','土','日'].forEach(w=>g.appendChild(el('div','wd',w)));
+  for(let i=0;i<wd;i++) g.appendChild(el('div','c blank'));
+  for(let ts=start; ts<=exam; ts+=DAY){
+    const k=dayKey(ts+5*3600e3), c=el('div','c'), dt=new Date(ts+5*3600e3);
+    c.appendChild(document.createTextNode(String(dt.getDate())));
+    if(ts<today) c.classList.add('past');
+    if(k===dk) c.classList.add('today');
+    if(Math.abs(ts-exam)<DAY/2){ c.classList.add('exam'); c.title='試験'; }
+    if(S.stamps[k]){ const m=el('i','', '済'); c.appendChild(m); }
+    g.appendChild(c);
+  }
+  sec.appendChild(g);
+  const n=days.length;
+  sec.appendChild(el('p','note', n ? '印 '+n+'日。赤い枠が試験日。' : 'きょうの分（期限の来た復習、読む目安、読んだ語の問題）を終えると、印が押されます。赤い枠が試験日。'));
+  box.appendChild(sec);
+}
+
+/* ============================================================
    画面：今日
    ============================================================ */
 let VIEW='today';
-function renderToday(){
+function renderToday(fresh){
   const box=$('#today'); box.innerHTML='';
   const left=daysLeft(), plan=readPlan(), due=dueList().length, nw=newList().length;
   const readN=T.filter(t=>isRead(t.id)).length;
@@ -395,12 +478,19 @@ function renderToday(){
   b3.innerHTML='<span>読む　きょうの目安</span><b>'+plan.today+' / '+plan.target+'語</b>';
   b3.onclick=()=>show('read');
   c.append(b1,b2,b3);
-  const msg = !readN ? 'まず「読む」から。語を読んだら、その語の問題が「確かめる」に入ります。'
+  const msg = S.stamps[dayKey(Date.now())] ? 'きょうの分は済み。続けるなら、新しい問題か、もう少し読み進めて。'
+           : !readN ? 'まず「読む」から。語を読んだら、その語の問題が「確かめる」に入ります。'
            : due ? '復習の期限が来た問題があります。先に復習を片付けるのがおすすめです。'
            : plan.today>=plan.target ? 'きょうの読む目安は達成。余力があれば新しい問題か、もう少し読み進めて。'
            : '復習は済んでいます。読み進めましょう。';
   c.appendChild(el('p','note',msg));
   box.appendChild(c);
+  if(S.stamps[dayKey(Date.now())]){
+    const dl=el('div','sheet dayline');
+    dl.appendChild(el('div','seal'+(fresh?' press':''),'済'));
+    dl.appendChild(el('p','',dayLine()));
+    box.insertBefore(dl,c);
+  }
 
   const g=el('div','sec'); g.appendChild(el('h3','','目標'));
   const gc=el('div','chips');
@@ -412,6 +502,7 @@ function renderToday(){
   const bar2=el('div','bar'); const bi2=el('i','r'); bi2.style.width=(gq.length?lr/gq.length*100:0)+'%'; bar2.appendChild(bi2); g.appendChild(bar2);
   box.appendChild(g);
 
+  renderCal(box);
   const s=el('div','sec'); s.appendChild(el('h3','','まとめて'));
   const r1=el('button','cta ghost');
   const allRead=Q.filter(q=>inGoal(q)&&isRead(q.t));
@@ -442,7 +533,7 @@ function pickNextTerm(){
   if(!pool.length){ pool=T.filter(t=>t.id!==CUR_T).sort((a,b)=>S.read[a.id]-S.read[b.id]).slice(0,30); }
   return pool[Math.floor(Math.random()*pool.length)].id;
 }
-function markRead(tid){ S.read[tid]=Date.now(); markDirty(['meta']); }
+function markRead(tid){ S.read[tid]=Date.now(); markDirty(['meta']); setTimeout(checkStamp,0); }
 let BACK=[];   // 戻り先：{t:id} か {q:1}
 function renderRead(){
   if(!CUR_T) CUR_T=pickNextTerm();
@@ -563,6 +654,7 @@ function answer(g){
   SES.i++; SES.open=false; renderQuiz();
 }
 function renderDone(){
+  setTimeout(checkStamp,300);
   const card=$('#qcard'); card.innerHTML=''; card.className='sheet qcard';
   $('#grades').hidden=true; $('#q-bar').style.width='100%';
   const d=el('div','body done');
@@ -665,6 +757,7 @@ function rerender(){
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
 (function init(){
+  $('#toast').onclick=()=>$('#toast').classList.add('hide');
   const l=loadLocal(); if(l) S=merge(blank(),l);
   show('today');
   startSync();
