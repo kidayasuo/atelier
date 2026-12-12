@@ -283,7 +283,7 @@ function merge(a,b){
   o.srs={...(a.srs||{})};
   Object.entries(b.srs||{}).forEach(([k,v])=>{ if(!o.srs[k]||(v.u||0)>(o.srs[k].u||0)) o.srs[k]=v; });
   o.days={...(a.days||{})};
-  Object.entries(b.days||{}).forEach(([k,v])=>{ const c=o.days[k]||{}; o.days[k]={r:Math.max(c.r||0,v.r||0), a:Math.max(c.a||0,v.a||0), w:Math.max(c.w||0,v.w||0)}; });
+  Object.entries(b.days||{}).forEach(([k,v])=>{ const c=o.days[k]||{}; o.days[k]={r:Math.max(c.r||0,v.r||0), a:Math.max(c.a||0,v.a||0), w:Math.max(c.w||0,v.w||0), g:Math.max(c.g||0,v.g||0)}; });
   o.stamps={...(a.stamps||{}),...(b.stamps||{})};
   return o;
 }
@@ -418,6 +418,7 @@ function dayLine(){
   if(pair) s+='「'+pair[0]+'」と「'+pair[1]+'」がつながった。';
   else if(rt.length) s+='「'+rt[rt.length-1].term+'」まで来た。';
   if(d.w) s+='だめだった'+d.w+'問は、また出ます。';
+  const n=streak(); if(n>=2) s+='印は'+n+'日続いている。';
   return s;
 }
 let toastTimer=null;
@@ -491,7 +492,8 @@ function renderToday(fresh){
     bt.onclick=st.go;
     c.appendChild(bt);
   });
-  const msg = stamped ? 'きょうの分は済み。'+aheadMsg()
+  const td=tomorrowDue();
+  const msg = stamped ? 'きょうの分は済み。'+aheadMsg()+(td?'　明日は、復習'+td+'問から。':'')
            : next===0 ? 'まず期限の来た復習から。'
            : next===1 ? (readN ? 'つぎは読む。目安まで読んだら、読む画面の上の帯が朱色になり、確かめる番を知らせます。' : 'まず「読む」から。語を読んだら、その語の問題が確かめるに入ります。')
            : next===2 ? '読む目安は達成。読んだ語の問題を確かめれば、きょうの分はおわり。'
@@ -546,7 +548,19 @@ function pickNextTerm(){
   if(!pool.length){ pool=T.filter(t=>t.id!==CUR_T).sort((a,b)=>S.read[a.id]-S.read[b.id]).slice(0,30); }
   return pool[Math.floor(Math.random()*pool.length)].id;
 }
-function markRead(tid){ S.read[tid]=Date.now(); markDirty(['meta']); setTimeout(checkStamp,0); }
+function markRead(tid){
+  const already=!!S.read[tid], before=finishInfo();
+  S.read[tid]=Date.now(); markDirty(['meta']);
+  const plan=readPlan();
+  if(!already && plan.today>plan.target){               // きょうの目安を超えて読んだ分
+    const after=finishInfo();
+    if(after.need<before.need && after.unread){
+      const dk=dayKey(Date.now()), d=S.days[dk]||{r:0,a:0}; d.g=(d.g||0)+1; S.days[dk]=d; markDirty(['meta']);
+      quiet('読み終わりが1日早まった（'+before.md+'→'+after.md+'）。');
+    }
+  }
+  setTimeout(checkStamp,0);
+}
 let BACK=[];   // 戻り先：{t:id} か {q:1}
 function renderRead(){
   if(!CUR_T) CUR_T=pickNextTerm();
@@ -599,16 +613,34 @@ function renderProg(){
   if(n){ const bt=el('button','',(box.classList.contains('go')?'確かめる ':'まとめて確かめる ')+n+'問'); bt.onclick=()=>startChecks(); box.appendChild(bt); }
 }
 /* 先に読むと、読み終わりが何日早まるか（＝ほかの科目に回せる日） */
-function aheadMsg(){
+function finishInfo(){
   const unread=T.filter(t=>!isRead(t.id)).length;
-  if(!unread) return '275語をすべて読んだ。残りの時間は、確かめとほかの科目に。';
-  const pace=Math.max(1, readPlan().target);          // きょうの目安のペースで読むとして
-  const need=Math.ceil(unread/pace);                  // 明日から読み終えるまでの日数
-  const k=unread-(need-1)*pace;                       // あと何語で1日早まるか
+  const pace=Math.max(1, readPlan().target);           // きょうの目安のペースで読み続けるとして
+  const need=Math.ceil(unread/pace);                   // 明日から読み終えるまでの日数
+  const k=unread-(need-1)*pace;                        // あと何語で1日早まるか
   const end=new Date(dayStart(Date.now())+need*DAY+5*3600e3);
-  const md=(end.getMonth()+1)+'/'+end.getDate();
-  if(need<=1) return 'あと'+unread+'語で、275語を読み終える。明日からはほかの科目に。';
-  return 'あと'+k+'語読めば、読み終わりが1日早まる（いまは'+md+'）。その1日はほかの科目に回せる。';
+  return {unread, need, k, md:(end.getMonth()+1)+'/'+end.getDate()};
+}
+function aheadMsg(){
+  const f=finishInfo(), g=(S.days[dayKey(Date.now())]||{}).g||0;
+  if(!f.unread) return '275語をすべて読んだ。残りの時間は、確かめとほかの科目に。';
+  if(f.need<=1) return 'あと'+f.unread+'語で、275語を読み終える。';
+  if(g) return 'きょうは読み終わりを'+g+'日早めた（いまは'+f.md+'）。あと'+f.k+'語で、もう1日。';
+  return 'あと'+f.k+'語読めば、読み終わりが1日早まる（いまは'+f.md+'）。その1日はほかの科目に回せる。';
+}
+function streak(){
+  let n=0, ts=dayStart(Date.now());
+  if(!S.stamps[dayKey(ts+5*3600e3)]) ts-=DAY;           // きょうがまだなら、きのうから数える
+  while(S.stamps[dayKey(ts+5*3600e3)]){ n++; ts-=DAY; }
+  return n;
+}
+function tomorrowDue(){
+  const lim=dayStart(Date.now())+2*DAY;                // あすの終わりまでに期限が来る復習
+  return Q.filter(q=>inGoal(q)&&S.srs[q.id]&&S.srs[q.id].d<lim).length;
+}
+function quiet(msg){
+  const tt=$('#toast'); tt.innerHTML=''; tt.appendChild(el('p','',msg)); tt.classList.remove('hide');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>tt.classList.add('hide'),4500);
 }
 function startChecks(){
   // 期限の来た復習を先に、そのあと読んだ語の新しい問題
