@@ -107,6 +107,14 @@ button{font-family:inherit;color:inherit}
 textarea{width:100%;min-height:90px;font-family:var(--mono);font-size:11px;padding:8px;border:1px solid var(--rule);border-radius:2px;background:var(--sheet);color:var(--ink)}
 input[type=date]{font-family:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--rule);border-radius:2px;background:var(--sheet);color:var(--ink)}
 .msg{font-size:12px;color:var(--ok);margin:6px 0 0;min-height:1em}
+.rprog{display:flex;align-items:center;gap:8px;flex:none;margin:0 0 8px;padding:7px 10px;border:1px solid var(--rule);border-radius:3px;font-size:12px;color:var(--ink-2);line-height:1.5}
+.rprog span{flex:1}
+.rprog b{color:var(--ink);font-weight:600}
+.rprog button{appearance:none;border:1px solid var(--ink);background:transparent;border-radius:2px;font-size:12px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.rprog.go{border-color:var(--shu);background:rgba(185,59,36,.07);color:var(--shu)}
+.rprog.go b{color:var(--shu)}
+.rprog.go button{background:var(--shu);border-color:var(--shu);color:#fff}
+.rprog.ok{border-color:var(--ok);color:var(--ok)}
 .seal{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--shu);color:var(--shu);display:flex;align-items:center;justify-content:center;
   font-family:var(--mincho);font-size:20px;font-weight:700;transform:rotate(-9deg);opacity:.85;flex:none}
 .seal.press{animation:press .45s cubic-bezier(.2,1.6,.4,1) both}
@@ -169,6 +177,7 @@ a.tl{color:var(--ai);text-decoration:underline;text-decoration-thickness:1px;tex
       <select id="pick-ch" aria-label="章"></select>
       <select id="pick-t" aria-label="語"></select>
     </div>
+    <div class="rprog" id="rprog"></div>
     <div class="sheet scroll" id="read-card" style="padding-bottom:0"></div>
     <div class="read-actions">
       <button class="cta" id="btn-check">この語を確かめる</button>
@@ -467,22 +476,26 @@ function renderToday(fresh){
   top.append(a,b); box.appendChild(top);
 
   const c=el('div','sheet'); c.style.padding='14px';
-  c.appendChild(el('p','lbl','きょうの分'));
-  const b1=el('button','cta');
-  b1.innerHTML='<span>確かめる（復習）</span><b>'+due+'問</b>';
-  b1.disabled=!due; b1.onclick=()=>startSession(dueList().map(q=>q.id),'復習');
-  const b2=el('button','cta ghost');
-  b2.innerHTML='<span>新しい問題（読んだ語）</span><b>'+nw+'問</b>';
-  b2.disabled=!nw; b2.onclick=()=>startSession(newList().slice(0,30).map(q=>q.id),'新しい問題');
-  const b3=el('button','cta ghost');
-  b3.innerHTML='<span>読む　きょうの目安</span><b>'+plan.today+' / '+plan.target+'語</b>';
-  b3.onclick=()=>show('read');
-  c.append(b1,b2,b3);
-  const msg = S.stamps[dayKey(Date.now())] ? 'きょうの分は済み。続けるなら、新しい問題か、もう少し読み進めて。'
-           : !readN ? 'まず「読む」から。語を読んだら、その語の問題が「確かめる」に入ります。'
-           : due ? '復習の期限が来た問題があります。先に復習を片付けるのがおすすめです。'
-           : plan.today>=plan.target ? 'きょうの読む目安は達成。余力があれば新しい問題か、もう少し読み進めて。'
-           : '復習は済んでいます。読み進めましょう。';
+  c.appendChild(el('p','lbl','きょうの分　この順で'));
+  const dl=dueLeft().length, nwAll=newList().length, stamped=!!S.stamps[dayKey(Date.now())];
+  const steps=[
+    {label:'復習', n:dl, unit:'問', done:!dl, go:()=>startSession(dueLeft().map(q=>q.id),'復習')},
+    {label:'読む', n:plan.today+' / '+plan.target, unit:'語', done:plan.today>=plan.target, go:()=>show('read')},
+    {label:'読んだ語を確かめる', n:nwAll, unit:'問', done:!nwAll && plan.today>0, go:()=>startChecks()},
+  ];
+  const next=steps.findIndex(x=>!x.done);
+  steps.forEach((st,i)=>{
+    const bt=el('button', i===next ? 'cta' : 'cta ghost');
+    bt.innerHTML='<span>'+(st.done?'✓ ':'①②③'[i]+' ')+st.label+'</span><b>'+st.n+st.unit+'</b>';
+    if(st.done && i!==1) bt.disabled=true;
+    bt.onclick=st.go;
+    c.appendChild(bt);
+  });
+  const msg = stamped ? 'きょうの分は済み。続けるなら、もう少し読み進めて、また確かめて。'
+           : next===0 ? 'まず期限の来た復習から。'
+           : next===1 ? (readN ? 'つぎは読む。目安まで読んだら、読む画面の上の帯が朱色になり、確かめる番を知らせます。' : 'まず「読む」から。語を読んだら、その語の問題が確かめるに入ります。')
+           : next===2 ? '読む目安は達成。読んだ語の問題を確かめれば、きょうの分はおわり。'
+           : 'きょうの分は済み。';
   c.appendChild(el('p','note',msg));
   box.appendChild(c);
   if(S.stamps[dayKey(Date.now())]){
@@ -567,6 +580,28 @@ function renderRead(){
   bc.textContent = qs.length ? '確かめる（'+qs.length+'問）' : '確認問題は準備中';
   bc.disabled=!qs.length;
   syncPickers();
+  renderProg();
+}
+function renderProg(){
+  const box=$('#rprog'); box.innerHTML=''; box.className='rprog';
+  const plan=readPlan(), nw=newList().length, dl=dueLeft().length, n=nw+dl;
+  const stamped=!!S.stamps[dayKey(Date.now())];
+  const sp=el('span');
+  if(plan.today>=plan.target && n){
+    box.classList.add('go');
+    sp.innerHTML='きょうの目安を読み終えた。<b>読んだ語の問題を確かめよう</b>';
+  } else if(stamped && !n){
+    box.classList.add('ok'); sp.textContent='きょうの分は済み。読み進めるのは自由。';
+  } else {
+    sp.innerHTML='きょう <b>'+plan.today+' / '+plan.target+'語</b>　まだ確かめていない問題 <b>'+n+'問</b>';
+  }
+  box.appendChild(sp);
+  if(n){ const bt=el('button','',(box.classList.contains('go')?'確かめる ':'まとめて確かめる ')+n+'問'); bt.onclick=()=>startChecks(); box.appendChild(bt); }
+}
+function startChecks(){
+  // 期限の来た復習を先に、そのあと読んだ語の新しい問題
+  const ids=[...dueLeft().map(q=>q.id),...newList().map(q=>q.id)];
+  startSession(ids,'読んだ語を確かめる');
 }
 function syncPickers(){
   const t=TBY[CUR_T];
