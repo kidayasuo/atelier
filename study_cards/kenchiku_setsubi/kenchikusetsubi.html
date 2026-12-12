@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#E4E9E7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>建築設備 単語カード</title>
+<style>
+*{touch-action:manipulation}
+:root{
+  --paper:#E4E9E7;
+  --sheet:#F8FAF9;
+  --ink:#17233A;
+  --ink-2:#4B5B6C;
+  --ink-3:#93A0A8;
+  --rule:#C6CFCC;
+  --rule-2:#DDE3E1;
+  --shu:#B93B24;
+  --ai:#2C5A78;
+  --grid:rgba(44,90,120,.07);
+  --sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic Medium","Yu Gothic",Meiryo,system-ui,sans-serif;
+  --mincho:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0;height:100%;overscroll-behavior:none}
+body{
+  background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;
+  height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+}
+.shell{
+  width:100%;max-width:480px;margin:0 auto;flex:1;min-height:0;
+  display:flex;flex-direction:column;padding:0 14px calc(10px + var(--safe-b));
+}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0 8px;flex:none}
+.brand{font-family:var(--mincho);font-size:15px;letter-spacing:.1em;font-weight:600;white-space:nowrap}
+.brand em{font-style:normal;color:var(--shu)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden}
+.seg button{
+  appearance:none;background:none;border:0;padding:5px 11px;cursor:pointer;
+  font-family:var(--sans);font-size:11.5px;letter-spacing:.06em;color:var(--ink-2);
+}
+.seg button[aria-selected="true"]{background:var(--ink);color:var(--sheet)}
+.seg button:focus-visible{outline:2px solid var(--ai);outline-offset:-2px}
+
+.meta{display:flex;align-items:center;gap:10px;flex:none;padding-bottom:9px}
+.bar{flex:1;height:3px;background:var(--rule-2);position:relative;border-radius:2px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ai);border-radius:2px;transition:width .25s ease}
+.count{font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.06em;white-space:nowrap}
+.gear{
+  appearance:none;background:none;border:1px solid var(--rule);border-radius:2px;cursor:pointer;
+  font-family:var(--sans);font-size:11.5px;color:var(--ink-2);padding:4px 10px;white-space:nowrap;
+}
+.gear:active{background:rgba(23,35,58,.06)}
+
+/* ---------- card ---------- */
+.stage{flex:1;min-height:0;position:relative;perspective:1400px}
+.stack{position:absolute;inset:0;will-change:transform}
+.flipper{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.25,1)}
+.stage.flipped .flipper{transform:rotateY(180deg)}
+.face{
+  position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:var(--sheet);border:1px solid var(--ink);border-radius:3px;
+  box-shadow:0 2px 0 rgba(23,35,58,.10);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.front{
+  background-image:
+    repeating-linear-gradient(to right, var(--grid) 0 1px, transparent 1px 19px),
+    repeating-linear-gradient(to bottom, var(--grid) 0 1px, transparent 1px 19px);
+}
+.back{transform:rotateY(180deg)}
+.face-head{
+  display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex:none;
+  padding:9px 14px;border-bottom:1px solid var(--rule-2);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--ink-3);
+}
+.cat{color:var(--ink-2);white-space:nowrap}
+.srcs{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.srcs b{font-weight:400;color:var(--ai);border:1px solid rgba(44,90,120,.3);padding:0 4px;font-size:9px;white-space:nowrap;border-radius:1px}
+.srcs b.hot{color:var(--shu);border-color:rgba(185,59,36,.35)}
+.face-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 20px 82px;position:relative}
+.q{font-family:var(--mincho);font-size:20px;line-height:1.8;letter-spacing:.02em;margin:0;font-weight:500}
+.a{
+  white-space:pre-line;
+  font-family:var(--mincho);font-size:24px;line-height:1.6;color:var(--shu);font-weight:600;letter-spacing:.03em;margin:0 0 14px;
+}
+.a.long{font-size:18px;line-height:1.7}
+.n{font-size:13px;line-height:1.85;color:var(--ink-2);margin:0;padding-top:13px;border-top:1px dashed var(--rule)}
+.n p{margin:0 0 9px}
+.n p:last-child{margin-bottom:0}
+.n ul{margin:0 0 9px;padding-left:1.15em}
+.n li{margin:1px 0}
+.n li::marker{color:var(--ink-3)}
+.n b{color:var(--ink);font-weight:700}
+.n .nh{margin:16px 0 6px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--ai)}
+.n.warn{color:var(--shu);border-top-color:rgba(185,59,36,.35)}
+.qs{font-size:12.5px;color:var(--ink-3);margin:0 0 12px;line-height:1.7}
+.hint{
+  position:absolute;left:0;right:0;bottom:10px;text-align:center;
+  font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--ink-3);
+  transition:opacity .4s ease;
+}
+.hint.gone{opacity:0}
+
+/* 覚えたハンコ（押せる） */
+.stamp{
+  appearance:none;cursor:pointer;background:transparent;
+  position:absolute;left:14px;bottom:12px;width:56px;height:56px;border-radius:50%;
+  border:2px dotted rgba(185,59,36,.30);color:rgba(185,59,36,.32);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mincho);font-size:23px;font-weight:700;letter-spacing:0;
+  transform:rotate(-11deg) scale(.88);opacity:1;z-index:3;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  transition:transform .28s cubic-bezier(.2,1.5,.4,1), opacity .2s ease, border-color .2s ease, color .2s ease;
+}
+.stamp b{font-weight:700}
+.stamp:active{transform:rotate(-11deg) scale(.78)}
+.stamp.on{
+  border:2.5px solid var(--shu);color:var(--shu);
+  transform:rotate(-11deg) scale(1);opacity:.82;
+}
+.stamp:focus-visible{outline:2px solid var(--ai);outline-offset:3px}
+/* 見えていない側のハンコは消す（透けて鏡文字で出るのを防ぐ） */
+.stage.flipped .front .stamp{visibility:hidden;pointer-events:none}
+.stage:not(.flipped) .back .stamp{visibility:hidden;pointer-events:none}
+
+/* めくり中の左右ヒント */
+.swipe-tag{
+  position:absolute;top:50%;transform:translateY(-50%);
+  font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--ink-3);
+  opacity:0;transition:opacity .15s ease;pointer-events:none;
+}
+.swipe-tag.l{left:-2px}
+.swipe-tag.r{right:-2px}
+
+/* ---------- 下部ボタン ---------- */
+.pad{display:flex;align-items:center;justify-content:center;gap:36px;flex:none;padding:16px 0 6px}
+.big{
+  appearance:none;cursor:pointer;width:66px;height:66px;border-radius:50%;
+  background:var(--sheet);display:flex;align-items:center;justify-content:center;
+  font-size:27px;line-height:1;transition:transform .12s ease;
+}
+.big:active{transform:scale(.9)}
+.big.nav{border:1.5px solid var(--ink-3);color:var(--ink-2);font-size:22px}
+.big:focus-visible{outline:2px solid var(--ai);outline-offset:3px}
+.pad-label{
+  display:flex;justify-content:center;gap:36px;flex:none;
+  font-family:var(--sans);font-size:10.5px;color:var(--ink-3);letter-spacing:.1em;
+}
+.pad-label span{width:66px;text-align:center}
+
+/* ---------- 設定シート ---------- */
+.sheet-bg{
+  position:fixed;inset:0;background:rgba(23,35,58,.35);opacity:0;pointer-events:none;
+  transition:opacity .25s ease;z-index:20;
+}
+.sheet-bg.on{opacity:1;pointer-events:auto}
+.sheet{
+  position:fixed;left:0;right:0;bottom:0;z-index:21;
+  background:var(--paper);border-top:1px solid var(--ink);
+  border-radius:10px 10px 0 0;padding:16px 18px calc(20px + var(--safe-b));
+  max-width:480px;margin:0 auto;max-height:82dvh;overflow-y:auto;
+  transform:translateY(102%);transition:transform .28s cubic-bezier(.2,.8,.25,1);
+}
+.sheet.on{transform:none}
+.sheet h3{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--ink-3);margin:0 0 9px;font-weight:400}
+.sheet .grp{margin-bottom:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  appearance:none;cursor:pointer;border:1px solid var(--rule);background:transparent;color:var(--ink-2);
+  font-family:var(--sans);font-size:12px;padding:5px 11px;border-radius:2px;
+}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--sheet)}
+.chip.year[aria-pressed="true"]{background:var(--ai);border-color:var(--ai)}
+.chip.freq[aria-pressed="true"]{background:var(--shu);border-color:var(--shu)}
+.sheet-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tbtn{
+  appearance:none;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);
+  font-family:var(--sans);font-size:13px;padding:9px 16px;border-radius:2px;flex:1;min-width:120px;
+}
+.tbtn.solid{background:var(--ink);color:var(--sheet)}
+.tally{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);letter-spacing:.06em;margin:0 0 14px}
+.tally b{color:var(--shu)}
+
+/* ---------- 一覧・傾向 ---------- */
+.scroller{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:20px}
+.search{
+  width:100%;padding:9px 12px;border:1px solid var(--rule);background:var(--sheet);
+  font-family:var(--sans);font-size:16px;color:var(--ink);border-radius:2px;margin-bottom:12px;
+}
+.search:focus{outline:none;border-color:var(--ai)}
+.row{border-bottom:1px solid var(--rule-2);padding:11px 2px}
+.row .rq{font-size:14px;line-height:1.65;margin:0 0 4px}
+.row .ra{white-space:pre-line;font-size:14px;color:var(--shu);font-weight:600;margin:0 0 4px;font-family:var(--mincho)}
+.row .rs{font-family:var(--mono);font-size:10px;color:var(--ai);letter-spacing:.04em}
+.empty{padding:40px 0;text-align:center;color:var(--ink-3);font-size:14px}
+.sec{margin:0 0 32px}
+.sec h2{font-family:var(--mincho);font-size:17px;letter-spacing:.08em;font-weight:600;margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--ink)}
+.sec .eyebrow{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:var(--ai);margin:0 0 12px}
+.sec p{margin:0 0 12px;font-size:13.5px;line-height:1.8}
+.mwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:8px}
+.matrix{border-collapse:collapse;font-size:12px;min-width:100%}
+.matrix th{font-family:var(--mono);font-size:9.5px;padding:5px 3px;text-align:center;color:var(--ink-2);font-weight:400}
+.matrix th:first-child{text-align:left;padding-right:8px}
+.matrix td{padding:5px 3px;text-align:center;border-bottom:1px solid var(--rule-2)}
+.matrix td:first-child{text-align:left;font-size:12.5px;white-space:nowrap;padding-right:8px}
+.dot{display:inline-block;width:9px;height:9px;background:var(--ai);border-radius:50%}
+.dot.off{background:transparent;border:1px solid var(--rule)}
+.cnt{font-family:var(--mono);font-size:10.5px;color:var(--shu);font-weight:600}
+.note-list{margin:0;padding-left:1.15em;font-size:13.5px;line-height:1.8}
+.note-list li{margin-bottom:8px}
+.kv2{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.65}
+.kv2 th{font-weight:600;text-align:left;font-size:11px;color:var(--ink-2);padding:5px 4px;border-bottom:1px solid var(--ink)}
+.kv2 td{padding:7px 4px;border-bottom:1px solid var(--rule-2);vertical-align:top}
+.kv2 td:first-child{font-weight:600;width:30%;padding-right:10px}
+.kv2 b{color:var(--shu)}
+.q.term{font-size:26px;letter-spacing:.04em;font-weight:600}
+.q-sub{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--ink-3);margin:0 0 10px}
+.kv{width:100%;border-collapse:collapse;font-size:13px}
+.kv td{padding:6px 2px;border-bottom:1px solid var(--rule-2)}
+.kv td:last-child{font-family:var(--mono);color:var(--shu);text-align:right;white-space:nowrap}
+
+@media (min-width:520px){
+  .shell{padding-bottom:18px}
+  .q{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="top">
+    <div class="brand">建築設備<em>単語</em></div>
+    <div class="seg" role="tablist">
+      <button role="tab" id="tab-study" aria-selected="true">カード</button>
+      <button role="tab" id="tab-list" aria-selected="false">一覧</button>
+      <button role="tab" id="tab-trend" aria-selected="false">まとめ</button>
+    </div>
+  </div>
+
+  <!-- ========== カード ========== -->
+  <div class="meta" id="meta">
+    <span class="count" id="count">0 / 0</span>
+    <span class="bar"><i id="bar" style="width:0%"></i></span>
+    <button class="gear" id="btn-gear">絞り込み</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <span class="swipe-tag l" id="tag-l">← まえ</span>
+    <span class="swipe-tag r" id="tag-r">つぎ →</span>
+    <div class="stack" id="stack">
+      <div class="flipper">
+        <div class="face front">
+          <div class="face-head"><span class="cat" id="f-cat">—</span><span class="srcs" id="f-src"></span></div>
+          <div class="face-body">
+            <p class="q-sub" id="f-sub">この語を説明できるか</p>
+            <p class="q" id="f-q">読み込み中</p>
+            <p class="hint" id="hint">タップで答え　左右にスワイプでめくる</p>
+          </div>
+          <button class="stamp" id="stamp" aria-label="覚えた"><b>覚</b></button>
+        </div>
+        <div class="face back">
+          <div class="face-head"><span class="cat">こたえ</span><span class="srcs" id="b-src"></span></div>
+          <div class="face-body">
+            <p class="qs" id="b-q"></p>
+            <p class="a" id="b-a"></p>
+            <div class="n" id="b-n"></div>
+          </div>
+          <button class="stamp" id="stamp-b" aria-label="覚えた"><b>覚</b></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pad">
+    <button class="big nav" id="btn-prev" aria-label="まえ">←</button>
+    <button class="big nav" id="btn-next" aria-label="つぎ">→</button>
+  </div>
+  <div class="pad-label"><span>まえ</span><span>つぎ</span></div>
+
+  <!-- ========== 一覧 ========== -->
+  <div class="scroller" id="view-list" hidden>
+    <input class="search" id="q-search" type="search" placeholder="用語・意味・章で検索">
+    <div id="list-body"></div>
+  </div>
+
+  <!-- ========== 傾向 ========== -->
+  <div class="scroller" id="view-trend" hidden>
+    <div class="sec">
+      <p class="eyebrow">00 — この単語帳について</p>
+      <h2>覚えるより、問いをつなぐ</h2>
+      <p>試験に出る単語275語を、単語集の順に<b>14の章</b>に分けたカードです。表は用語、裏は一言の意味と、その下に<b>【どこで】【数字の意味】【比べる】【間違えやすい】【使ってみる】</b>などの補足があります。</p>
+      <ul class="note-list">
+        <li><b>意味を説明する問題</b>へ：裏の一言を、自分の言葉で言えるか。</li>
+        <li><b>誤りを指摘する問題</b>へ：【数字の意味】と【間違えやすい】。数字の大小、上限と下限、似た語の取り違えがよく狙われます。</li>
+        <li><b>単語を使って書く問題</b>へ：【使ってみる】の例文を真似て、自分で一文を作ってみる。</li>
+        <li>朱色のタグは特に大事な語。絞り込みの<b>「重要」</b>で、それだけを回せます。</li>
+        <li>絞り込みの<b>「意味から用語」</b>で、裏表を逆にして出題します。</li>
+      </ul>
+    </div>
+
+    <div class="sec">
+      <p class="eyebrow">01 — 問いの連鎖の例</p>
+      <h2>冷却塔から、どこまで行けるか</h2>
+      <p>先生が例に挙げた冷却塔の問いに、カードの内容でひととおり答えてみたものです。ほかの語でも、同じように問いを作ってはカードと教科書で確かめてください。</p>
+      <table class="kv2">
+        <tr><td>冷却水は何のため？</td><td>冷凍機の<b>凝縮器</b>で冷媒の熱を受け取り、冷却塔で外へ捨てるため。</td></tr>
+        <tr><td>冷却水と冷水の違いは？</td><td>冷水は7℃前後で空調機に送り、<b>空気を冷やす</b>水。冷却水は32〜37℃前後で、冷凍機の<b>熱を捨てる</b>水。別の系統。</td></tr>
+        <tr><td>なぜ冷却塔で冷水を作らない？</td><td>冷却塔の水は<b>外気の湿球温度</b>より下には冷えない。空気を除湿するには、<b>露点温度</b>より低い7℃前後の水が要る。</td></tr>
+        <tr><td>冷却塔だけで冷やす方法は？</td><td>冬や中間期は外気の湿球温度が低いので、冷却塔で冷やした水を熱交換器を介して冷房に使える（フリークーリング）。内部発熱の多いインテリアゾーンや電算室で有効。</td></tr>
+        <tr><td>冷却塔がないチラーは？</td><td><b>空冷式</b>（空気熱源ヒートポンプ・チリングユニット）。屋外機のファンで直接外気に熱を捨てる。補給水やレジオネラの心配はないが、効率は水冷式より低め。</td></tr>
+        <tr><td>どんな見た目？</td><td>上部に大きなファン、側面にルーバー（中に充填材）。丸形・角形。冬は白い湯気（白煙）が出る。</td></tr>
+        <tr><td>建築に入れるときの注意は？</td><td>騒音・振動、白煙、水しぶきの飛散と<b>レジオネラ属菌</b>、<b>外気取入口</b>や隣地との距離、排気を吸い込む<b>ショートサーキット</b>、荷重と地震時の固定、補給水、冬の凍結。</td></tr>
+        <tr><td>どう隠す？</td><td>屋上の目隠しルーバー（通気のため開口率を確保）、塔屋と一体のデザイン。<b>地域冷暖房</b>から熱を買えば、そもそも要らない。</td></tr>
+        <tr><td>代わる手段は？</td><td>空冷式、地域冷暖房、地中熱・河川水・下水熱などの水熱源。逆に<b>吸収冷凍機</b>は捨てる熱が多く、冷却塔が大きくなる。</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <p class="eyebrow">02 — 比べて覚える</p>
+      <h2>給水方式</h2>
+      <table class="kv2">
+        <tr><th>方式</th><th>受水槽</th><th>ポンプ</th><th>特徴</th></tr>
+        <tr><td>直結直圧</td><td>なし</td><td>なし</td><td>最も衛生的。低層だけ。停電に強く、断水に弱い</td></tr>
+        <tr><td>直結増圧</td><td>なし</td><td>増圧</td><td>中高層まで。逆流防止器が必須</td></tr>
+        <tr><td>高置水槽</td><td>あり</td><td>揚水</td><td>水圧が一定。最上階は不足、下階は過大になりやすい</td></tr>
+        <tr><td>ポンプ直送</td><td>あり</td><td>加圧</td><td>高置水槽なし。インバータで圧力一定。停電に弱い</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>換気の種別</h2>
+      <table class="kv2">
+        <tr><th>種別</th><th>給気</th><th>排気</th><th>室内</th><th>どこで</th></tr>
+        <tr><td>第一種</td><td>機械</td><td>機械</td><td>自由</td><td>一般の空調建物、厨房、機械室</td></tr>
+        <tr><td>第二種</td><td>機械</td><td>自然</td><td>正圧</td><td>クリーンルーム、手術室、ボイラー室</td></tr>
+        <tr><td>第三種</td><td>自然</td><td>機械</td><td>負圧</td><td>便所、浴室、感染症の病室、住宅</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>消火設備の使い分け</h2>
+      <table class="kv2">
+        <tr><td>屋内消火栓</td><td>1号：25m・130L/min・0.17MPa（2人）／2号：15m・60L/min・0.25MPa（1人）</td></tr>
+        <tr><td>屋外消火栓</td><td>40m・350L/min・0.25MPa</td></tr>
+        <tr><td>閉鎖型SP</td><td>湿式（一般）、乾式（凍結のおそれ）、予作動式（電算室など水損を嫌う所）</td></tr>
+        <tr><td>開放型SP</td><td>劇場の舞台部。一斉開放弁で区域全体に</td></tr>
+        <tr><td>泡・粉末</td><td>駐車場・格納庫など油火災</td></tr>
+        <tr><td>不活性ガス</td><td>電気室・通信機器室。CO2は無人の部屋で</td></tr>
+        <tr><td>連結送水管</td><td>7階以上など。放水口は3階以上、50m以内</td></tr>
+        <tr><td>連結散水設備</td><td>地階700m²以上</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>冷凍機</h2>
+      <table class="kv2">
+        <tr><th></th><th>ターボ冷凍機</th><th>吸収冷凍機</th></tr>
+        <tr><td>動かすもの</td><td>電気（圧縮機）</td><td>熱（ガス・蒸気・排熱）</td></tr>
+        <tr><td>冷媒</td><td>フロン類など</td><td>水（吸収液は臭化リチウム）</td></tr>
+        <tr><td>COP</td><td>高い</td><td>低い</td></tr>
+        <tr><td>冷却塔</td><td>普通</td><td>大きい</td></tr>
+        <tr><td>良い所</td><td>大容量・高効率</td><td>電力ピークを減らす、排熱が使える、静か</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>熱の伝わり方の指標</h2>
+      <table class="kv2">
+        <tr><td>熱伝導率</td><td>W/(m・K)</td><td>材料の中。小さいほど断熱</td></tr>
+        <tr><td>熱伝達率</td><td>W/(m²・K)</td><td>表面と空気の間。風が強いほど大きい</td></tr>
+        <tr><td>熱貫流率</td><td>W/(m²・K)</td><td>壁全体。小さいほど断熱</td></tr>
+        <tr><td>熱抵抗</td><td>m²・K/W</td><td>厚さ÷熱伝導率。大きいほど断熱</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>光の4つの単位</h2>
+      <table class="kv2">
+        <tr><td>光束</td><td>lm</td><td>光源から出る光の量</td></tr>
+        <tr><td>光度</td><td>cd</td><td>ある方向への強さ</td></tr>
+        <tr><td>照度</td><td>lx</td><td>面に入る光（lm/m²）</td></tr>
+        <tr><td>輝度</td><td>cd/m²</td><td>見た明るさ。グレアに効く</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>覚えておきたい数字</h2>
+      <table class="kv2">
+        <tr><td>給水圧力</td><td>一般水栓30kPa、洗浄弁・シャワー70kPa</td></tr>
+        <tr><td>受水槽の点検</td><td>上部100cm、周囲・下部60cm、マンホール60cm</td></tr>
+        <tr><td>給水の流速</td><td>2.0m/s以下</td></tr>
+        <tr><td>残留塩素</td><td>遊離0.1mg/L以上</td></tr>
+        <tr><td>給湯</td><td>貯湯槽60℃以上、末端55℃以上</td></tr>
+        <tr><td>封水深</td><td>50〜100mm</td></tr>
+        <tr><td>排水横管の勾配</td><td>65mm以下1/50、75・100mm 1/100</td></tr>
+        <tr><td>排水口空間</td><td>飲料用の水槽は150mm以上</td></tr>
+        <tr><td>中央管理方式</td><td>CO2 1000ppm、CO 6ppm、粉じん0.15mg/m³、18〜28℃、40〜70%、0.5m/s</td></tr>
+        <tr><td>PMV・PPD</td><td>±0.5で10%未満。PMV0でもPPD5%</td></tr>
+        <tr><td>1met・1clo</td><td>58.2W/m²、0.155m²・K/W</td></tr>
+        <tr><td>24時間換気</td><td>住宅の居室0.5回/h以上</td></tr>
+        <tr><td>防煙区画</td><td>500m²以内、垂れ壁50cm以上</td></tr>
+        <tr><td>排煙</td><td>自然1/50以上、排煙口30m以内・天井から80cm以内</td></tr>
+        <tr><td>防火ダンパー</td><td>一般72℃、厨房120℃、排煙280℃</td></tr>
+        <tr><td>電圧</td><td>低圧：交流600V以下／高圧：7000V以下</td></tr>
+        <tr><td>受電</td><td>50kW以上で高圧、2000kW以上で特別高圧</td></tr>
+        <tr><td>非常用の照明</td><td>床面1lx（LEDは2lx）、30分</td></tr>
+        <tr><td>避雷設備</td><td>高さ20m超</td></tr>
+        <tr><td>非常用エレベーター</td><td>高さ31m超</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <p class="eyebrow">03 — 注意</p>
+      <h2>カードを使うときに</h2>
+      <ul class="note-list">
+        <li><b>法改正</b>— 中央管理方式の基準は2022年に改正されました（CO 10→6ppm、温度17→18℃）。古い過去問は改正前の数字で書かれていることがあります。</li>
+        <li><b>数字は目安を含む</b>— 冷水・冷却水の温度、効率、機器の容量などは一般的な目安です。法令の数字と設計の目安を区別して覚えてください。</li>
+        <li><b>教科書が正</b>— 授業の教科書と表現や数字が違うときは、教科書に合わせてください。</li>
+        <li>カードはAIが作ったものです。おかしいと思ったら、それ自体が良い問いです。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 設定シート ========== -->
+<div class="sheet-bg" id="sheet-bg"></div>
+<div class="sheet" id="sheet">
+  <p class="tally" id="tally">—</p>
+  <div class="grp"><h3>クイック</h3><div class="chips" id="f-preset"></div></div>
+  <div class="grp"><h3>章</h3><div class="chips" id="f-catchips"></div></div>
+  <div class="grp" hidden><h3>出典</h3><div class="chips" id="f-yearchips"></div></div>
+  <div class="grp"><h3>しぼりこみ</h3><div class="chips" id="f-optchips"></div></div>
+  <div class="sheet-actions">
+    <button class="tbtn" id="btn-shuffle">シャッフル</button>
+    <button class="tbtn" id="btn-reset">覚えた記録を消す</button>
+    <button class="tbtn solid" id="btn-close">とじる</button>
+  </div>
+</div>
+
+<script>
+const YEARS = ['単語集'];
+const EXAM_YEARS = YEARS;
+const CATS = {"soron": "1 総論・省エネ", "kyusui": "2 給水", "kyuto": "3 給湯・ガス", "haisui": "4 排水・通気・衛生器具", "shoka": "5 消火", "shitsunai": "6 室内環境・空気質", "netsu": "7 湿り空気・熱負荷・断熱", "kucho": "8 空調方式・熱源・機器", "kanki": "9 換気・排煙", "denki": "10 電気", "shomei": "11 照明", "bosai": "12 情報・防災・避雷", "shokoki": "13 昇降機", "nissha": "14 日射・採光"};
+
+const CARDS = [
+{"c": "soron", "q": "設備シャフト", "a": "配管・ダクト・配線を上下階に通すための縦の通り道（PS・DS・EPS）", "n": "【どこで・なぜ】\n平面計画の初期に、**コアの近く**に位置と大きさを確保する。後から広げるのはほぼ不可能。\n・PS：パイプシャフト（配管）\n・DS：ダクトシャフト\n・EPS：電気シャフト（幹線・弱電）\n【気をつけること】\n・**点検・更新**のための扉とスペース。設備は建物より寿命が短い（15〜30年）\n・上下階を貫くので**竪穴区画**。貫通部は防火上の処理が要る\n・排水立て管は真っすぐ下ろしたい→上下階でシャフトの位置をそろえる\n【使ってみる】\n設備シャフトを各階同じ位置に積み重ねることで、配管を曲げずに立て下ろせ、将来の更新も容易になる。", "y": [["単語集", "No.1"]], "k": true},
+{"c": "soron", "q": "設備機械室", "a": "熱源機器・ポンプ・受変電設備などを収める部屋", "n": "【どこで・なぜ】\n・熱源機械室（冷凍機・ボイラー）、電気室、ポンプ室、発電機室など\n・地下・屋上・中間階に置く。どこに置くかで**ダクト・配管の長さ（搬送動力）**が変わる\n【気をつけること】\n・**搬入・更新経路**：大きな機器を入れ替えられる開口やルート\n・**床荷重**、騒音・振動（防振・遮音）、天井高\n・地下の電気室は**浸水**に弱い。重要な受変電設備を上階に置く例が増えた\n【問い】\n地域冷暖房から熱を買うと、熱源機械室は小さくできるか？→できる。冷凍機も冷却塔も要らない。", "y": [["単語集", "No.2"]]},
+{"c": "soron", "q": "パッシブ手法", "a": "機械に頼らず、建築の形や材料で熱・光・風を制御する手法", "n": "【例】\n・**日射遮蔽**（庇・ルーバー）、**断熱・気密**\n・**自然換気**・ナイトパージ、**昼光利用**（ライトシェルフ）\n・熱容量（蓄熱）の利用\n【つながる語】\n対になるのが**アクティブ手法**（空調機・照明など機械による制御）。\nZEBへは、まずパッシブで負荷を減らし→高効率機器（アクティブ）→再エネ、の順に考える。\n【使ってみる】\n外付けルーバーによる日射遮蔽などのパッシブ手法で冷房負荷を減らせば、熱源機器の容量そのものを小さくできる。", "y": [["単語集", "No.3"]], "k": true},
+{"c": "soron", "q": "ZEB", "a": "ネット・ゼロ・エネルギー・ビル。年間の一次エネルギー収支をゼロにすることを目指す建物", "n": "【段階（基準一次エネルギー消費量からの削減率）】\n・**ZEB**：省エネ＋創エネで100%以上削減\n・**Nearly ZEB**：省エネ＋創エネで75%以上削減\n・**ZEB Ready**：省エネだけで50%以上削減\n・**ZEB Oriented**：延べ1万m²以上で、用途により30%または40%以上削減＋未評価技術の導入\nいずれも**省エネだけで50%**（Orientedは30〜40%）の削減が前提。創エネでごまかせない。\n【間違えやすい】\n「ゼロ」は**年間の収支**。瞬間的に電力を買わない、という意味ではない。\n【つながる語】\n一次エネルギー消費量、BEI、パッシブ手法、太陽光発電。住宅版は**ZEH**。", "y": [["単語集", "No.4"]], "k": true},
+{"c": "soron", "q": "一次エネルギー消費量", "a": "電気・ガス・油などを、自然界から得たままのエネルギー（一次エネルギー）に換算して合計した消費量", "n": "【なぜ一次エネルギーで比べるか】\n電気は発電所で燃料を燃やし、損失を出してから届く。電気1kWhとガス1m³を**同じ物差しで比べる**ため、燃料に戻して（MJ）合計する。\n【どこで】\n建築物省エネ法の省エネ基準は、**一次エネルギー消費量**（と外皮性能）で判定する。\n対象は空調・換気・照明・給湯・昇降機。OA機器・家電などの「その他」は判定から除く。\n【つながる語】\nBEI、ZEB、COP（電気の機器とガスの機器を比べるときも一次エネルギー換算が要る）。", "y": [["単語集", "No.5"]], "k": true},
+{"c": "soron", "q": "BEI", "a": "設計一次エネルギー消費量÷基準一次エネルギー消費量。省エネ性能の指標", "n": "【数字の意味】\n・**小さいほど省エネ**\n・**1.0以下**で省エネ基準に適合\n・ZEB Readyは0.5以下（50%削減）\n・いずれも「その他」（OA機器など）を除いて計算する\n【どこで】\n2025年4月から、原則すべての新築建物に省エネ基準への**適合が義務**になった。\n【使ってみる】\nBEIが0.6の事務所ビルは、基準となる建物より一次エネルギー消費量を40%削減していることになる。\n【似た語】\n外皮の指標は**PAL***（年間熱負荷係数）。BEIは設備まで含めた指標。", "y": [["単語集", "No.6"]], "k": true},
+{"c": "soron", "q": "LCC", "a": "ライフサイクルコスト。企画・設計・建設から運用・保全・更新・解体までの生涯費用", "n": "【数字の意味】\n建設費は生涯費用の**一部（数分の1程度）**にすぎず、光熱水費・保全費・更新費の方が大きい、とよく言われる（「氷山の一角」）。\n【どこで】\n・高効率だが高価な機器を選ぶとき、**初期費用の差を運用費の削減で何年で回収できるか**で判断する\n・設備は建物より寿命が短く、**更新費**が効いてくる\n【つながる語】\nLCA（環境負荷の生涯評価）、コミッショニング、BEMS。", "y": [["単語集", "No.7"]]},
+{"c": "soron", "q": "LCA", "a": "ライフサイクルアセスメント。製品や建物の生涯にわたる環境負荷を評価する手法", "n": "【どこで】\n建築では**LCCO2**（生涯CO2排出量）で表すことが多い。\n・建設時：材料の製造・輸送・施工（**エンボディド・カーボン**）\n・運用時：冷暖房・照明などのエネルギー（**オペレーショナル・カーボン**）\n・解体・廃棄時\n【いま大事な理由】\n運用時のエネルギーが減る（ZEB化）ほど、相対的に**建設時の排出**の割合が大きくなる。長寿命化・改修・木材利用が効く。\n【間違えやすい】\nLCC＝**費用**、LCA＝**環境負荷**。", "y": [["単語集", "No.8"]]},
+{"c": "soron", "q": "BEMS", "a": "ビル・エネルギー・マネジメント・システム。建物のエネルギーや設備の運転を計測・監視・制御する仕組み", "n": "【何をするか】\n・電力・熱・水の使用量を**用途別・系統別に計測**し、見える化する\n・空調・照明などを**最適に制御**（スケジュール、デマンド制御）\n・データから無駄な運転や故障の兆しを見つける\n【つながる語】\nコミッショニング（BEMSのデータで性能を検証）、ZEB、中央監視。住宅版は**HEMS**。\n【使ってみる】\nBEMSで計測した熱源の運転データを分析し、冷水の送水温度を見直したところ、冷凍機のCOPが改善した。", "y": [["単語集", "No.9"]]},
+{"c": "soron", "q": "コミッショニング", "a": "性能検証。建物の設備が、発注者の求める性能どおりに設計・施工・運用されているかを検証すること", "n": "【どこで】\n企画→設計→施工→**運用**まで、各段階で行う。\n・企画：**要求性能**（OPR）を文書にする\n・設計：図面がそれを満たすか確認\n・施工・受渡し：試運転・調整・**機能性能試験**\n・運用：季節ごとの調整、BEMSデータでの検証（**継続コミッショニング**）\n【なぜ要るか】\n設計どおりに作っても、制御の設定や調整が不十分で、**本来の性能が出ていない**建物は多い。\n【つながる語】\nBEMS、LCC。", "y": [["単語集", "No.10"]]},
+{"c": "soron", "q": "コージェネレーション", "a": "一つの燃料から電気と熱を同時に作り、両方を使うシステム（熱電併給）", "n": "【数字の意味】\n・発電効率だけなら30〜45%程度でも、排熱を給湯・暖房・**吸収冷凍機**に使えば**総合効率70〜80%**\n・**熱を使い切れないと**ただの効率の悪い発電機になる\n【どこで】\n熱需要が年間を通じて多い**病院・ホテル・スポーツ施設**、地域冷暖房。\n**非常用発電機を兼ねる**（BCP）こともある。\n【運転の考え方】\n・電主熱従：電力需要に合わせて運転し、熱は従\n・熱主電従：熱需要に合わせて運転する\n【つながる語】\nガスエンジン、ガスタービン、燃料電池（どれも原動機になる）、吸収冷凍機。", "y": [["単語集", "No.11"]], "k": true},
+{"c": "soron", "q": "地域冷暖房", "a": "一か所のプラントで冷水・温水・蒸気を作り、地域の複数の建物に導管で供給する方式（DHC）", "n": "【良い点】\n・大型で高効率な機器、**未利用エネルギー**（河川水・下水・清掃工場の排熱）を使える\n・各建物に**熱源機械室・冷却塔・煙突が不要**→屋上や地下を有効に使え、景観もよい\n・専門の運転員による管理、大気汚染の集中管理\n【気をつけること】\n・導管の敷設費、受け入れ建物の熱交換器\n・熱料金の契約\n【つながる語】\nコージェネレーション、冷却塔（建物ごとに要らなくなる）。", "y": [["単語集", "No.12"]]},
+{"c": "soron", "q": "太陽光発電", "a": "太陽電池で日射を直接電気に変える発電", "n": "【数字の意味】\n・変換効率は一般的なシリコン系で**約15〜20%前後**\n・**高温になると効率が下がる**（夏の昼より、晴れた春が効率は良い）\n・一部に**影**がかかると、直列につながった回路全体の出力が大きく落ちる\n【どこで】\n・発電は**直流**→**パワーコンディショナ**で交流に変える\n・南向き、傾斜30°前後が年間では有利（地域による）\n・発電は昼間だけ→**蓄電池**との組合せ\n【つながる語】\nZEB（創エネ）、蓄電池設備、日影（パネル配置）。", "y": [["単語集", "No.13"]]},
+{"c": "soron", "q": "グリーン冷媒", "a": "地球温暖化係数（GWP）が小さく、オゾン層も壊さない冷媒の総称", "n": "【流れ】\n・CFC・HCFC（特定フロン）：**オゾン層を破壊**→全廃\n・HFC（代替フロン）：オゾン層は壊さないが**GWPが大きい**→削減へ（キガリ改正）\n・**低GWP冷媒**：HFO、R32など\n・**自然冷媒**：CO2（ヒートポンプ給湯機）、アンモニア、炭化水素、水（吸収冷凍機）\n【気をつけること】\n低GWP冷媒には**微燃性**のもの、アンモニアは**毒性**、CO2は**高圧**、という扱いの難しさがある。\n【つながる語】\nヒートポンプ、ヒートポンプ給湯機、吸収冷凍機。", "y": [["単語集", "No.14"]]},
+{"c": "soron", "q": "バイオマス", "a": "木くず・家畜の排せつ物・生ごみなど、生物由来の資源をエネルギーとして使うもの", "n": "【なぜ環境によいか】\n燃やせばCO2を出すが、そのCO2はもともと植物が成長中に大気から吸収したもの→**カーボンニュートラル**とみなす。\n【どこで】\n・木質ペレット・チップのボイラー\n・下水汚泥や生ごみからの**バイオガス**（メタン）で発電・熱利用\n【気をつけること】\n燃料の**保管場所・搬入**、灰の処理、安定した調達。", "y": [["単語集", "No.15"]]},
+{"c": "soron", "q": "燃料電池", "a": "水素と酸素を電気化学反応させて、直接電気と熱を取り出す装置", "n": "【特徴】\n・燃焼しないので**発電効率が高く**、騒音・振動・排ガスが少ない\n・水素は都市ガスなどから**改質**して作ることが多い\n・排熱を給湯に使う→**コージェネレーション**（家庭用のエネファーム）\n【間違えやすい】\n「電池」だが、電気をためる装置ではない。燃料を入れ続ける**発電装置**。電気をためるのは**蓄電池**。\n【つながる語】\nコージェネレーション、ガスエンジン、ガスタービン。", "y": [["単語集", "No.16"]]},
+{"c": "soron", "q": "ガスエンジン", "a": "ガスを燃料とするピストン式（往復動）の内燃機関。発電機を回す", "n": "【特徴】\n・**発電効率が比較的高い**（ガスタービンより高い）\n・排熱は**温水**（エンジンの冷却水）と排ガスから回収→給湯・暖房・吸収冷凍機\n・振動・騒音が大きい→防振・遮音が要る\n【どこで】\n中規模のコージェネレーション、常用発電。\n【比べる】\nガスタービン：小型軽量で大出力、排熱は**高温の排ガス**（蒸気が作れる）、発電効率は低め。", "y": [["単語集", "No.17"]]},
+{"c": "soron", "q": "ガスタービン", "a": "燃焼ガスでタービン（羽根車）を回す原動機。発電機を回す", "n": "【特徴】\n・**小型・軽量で大出力**、振動が少ない\n・冷却水が要らない（空冷）→**非常用発電機**にも使われる\n・排熱は**高温の排ガス**→排熱ボイラーで**蒸気**を作れる\n・発電効率はガスエンジンより**低め**\n【どこで】\n大規模なコージェネレーション、地域冷暖房、非常用・防災用の発電機。\n【比べる】\nガスエンジンは発電効率が高く、排熱は主に温水。", "y": [["単語集", "No.18"]]},
+{"c": "soron", "q": "年間熱負荷係数", "a": "外皮（壁・窓・屋根）の断熱・日射遮蔽の性能を表す指標（PAL*、パルスター）", "n": "【式】\nペリメーターゾーンの年間熱負荷（MJ/年）÷ペリメーターゾーンの床面積（m²）\n【数字の意味】\n**小さいほど**外皮の性能が良い（外から入る熱・逃げる熱が少ない）。\n【ペリメーターゾーンとは】\n・各階の外壁の中心線から**水平距離5m以内**の部分\n・**屋根の直下の階**\n・**外気に接する床の直上の階**\n【つながる語】\nBEI（設備まで含めた指標）、ペリメータゾーン、日射熱取得率、熱貫流率。", "y": [["単語集", "No.19"]], "k": true},
+{"c": "kyusui", "q": "上水", "a": "飲用に適する水。水道法の水質基準を満たす水", "n": "【どこで】\n飲む・調理・洗面・入浴など、人の口や体に触れる用途に使う。\n【つながる語】\n・**雑用水**：便器洗浄・散水など、飲まない用途の水\n・上水の系統と雑用水の系統は**絶対につながない**（クロスコネクションの禁止）\n・残留塩素（上水の衛生の目安）\n【使ってみる】\n雑用水を導入した建物でも、上水の配管とは系統を完全に分け、誤接続を防ぐため配管に識別表示をする。", "y": [["単語集", "No.20"]]},
+{"c": "kyusui", "q": "雑用水", "a": "便器洗浄・散水・冷却塔の補給水など、飲用以外の用途に使う水", "n": "【どこで】\n・**雨水**や、排水を処理した**再生水**（中水ともいう）を使う\n・大きな建物の**便器洗浄水**が典型。上水の使用量を大きく減らせる\n【気をつけること】\n・上水との**クロスコネクションの禁止**。誤飲を防ぐ表示\n・雑用水が足りないときは上水で補給するが、そのときも**吐水口空間**を取って補給する\n・雑用水にも衛生上の基準（大腸菌・残留塩素など）がある\n【つながる語】\n上水、クロスコネクション、吐水口空間。", "y": [["単語集", "No.21"]]},
+{"c": "kyusui", "q": "汚水", "a": "大便器・小便器など、し尿を含む排水", "n": "【間違えやすい】\n排水の分類は、建物の中と下水道とで言葉の使い方が違う。\n・建物の中（**建築設備**）：汚水＝**便器からの排水**。台所・浴室などは**雑排水**\n・下水道法の「汚水」：生活や事業で生じた排水全般（雨水に対する語）\n【つながる語】\n雑排水、合流式・分流式（建物の中では汚水と雑排水を一緒に流すか分けるか）。", "y": [["単語集", "No.22"]]},
+{"c": "kyusui", "q": "雑排水", "a": "台所・浴室・洗面所・洗濯機など、便器以外の器具からの排水", "n": "【どこで】\n・汚水より汚れは軽い→処理して**再生水（雑用水）**にしやすい\n・**厨房排水**は油脂を含む→グリース阻集器を通す\n【つながる語】\n汚水、合流式・分流式、阻集器。", "y": [["単語集", "No.23"]]},
+{"c": "kyusui", "q": "直結直圧方式", "a": "水道本管の圧力だけで、水栓まで直接給水する方式", "n": "【特徴】\n・水槽もポンプも要らない→**最も衛生的**、設備費が安い\n・停電でも給水できる\n・本管の圧力で届く範囲だけ＝**低層（2〜3階程度）**の小規模建物\n・**断水時は給水できない**（貯めておく水がない）\n【比べる】\n直結増圧方式・高置水槽方式・ポンプ直送方式。給水方式は「水槽があるか」「ポンプがあるか」で整理すると覚えやすい。", "y": [["単語集", "No.24"]], "k": true},
+{"c": "kyusui", "q": "直結増圧方式", "a": "水道本管に増圧ポンプを直結し、圧力を上げて給水する方式", "n": "【特徴】\n・**受水槽が要らない**→水が滞留せず衛生的、受水槽のスペースが不要\n・中高層（10階程度まで）の集合住宅などに使う\n・本管の水を直接吸い上げるので、本管側へ水が戻らないよう**逆流防止器**が必須\n・停電時は増圧ポンプが止まり、高い階は出なくなる。断水時も出ない\n【比べる】\nポンプ直送方式は**受水槽の水**をポンプで送る。直結増圧は**本管から直接**。", "y": [["単語集", "No.25"]], "k": true},
+{"c": "kyusui", "q": "高置水槽方式", "a": "受水槽の水を揚水ポンプで屋上の高置水槽へ上げ、そこから重力で各階に給水する方式", "n": "【特徴】\n・水圧が**ほぼ一定**（高置水槽の高さで決まる）\n・停電・断水しても、高置水槽にある分は使える\n・**最上階**は水槽との高低差が小さく、**水圧が不足**しやすい\n・**下の階ほど水圧が高すぎる**→高層では中間に減圧弁や中間水槽を置き、系統を分ける（ゾーニング）\n・水槽が2つあるので、水が滞留しやすく衛生管理が要る\n【数字の意味】\n水の高さ10mで約100kPa。最上階の器具の必要圧力に合わせて水槽の高さを決める。", "y": [["単語集", "No.26"]], "k": true},
+{"c": "kyusui", "q": "ポンプ直送方式", "a": "受水槽の水を、加圧ポンプで直接各所へ送る方式", "n": "【特徴】\n・高置水槽が要らない→屋上がすっきり、建物の構造負担も減る\n・**インバータ制御**でポンプの回転数を変え、使用量に応じて圧力を一定に保つ\n・**停電するとすぐ止まる**（高置水槽のような貯えがない）→非常用電源が欲しい\n【比べる】\n直結増圧方式は受水槽がない。ポンプ直送方式は受水槽がある。", "y": [["単語集", "No.27"]]},
+{"c": "kyusui", "q": "受水槽", "a": "水道本管から受けた水をいったん貯める水槽", "n": "【大きさの目安】\n1日の使用水量の**約半分**程度（大きすぎると水が滞留し、残留塩素が減って水質が悪くなる）。\n【点検のための決まり（六面点検）】\n・**上部100cm以上**、周囲と下部**60cm以上**の点検スペース\n・マンホールは**直径60cm以上**\n・水槽の壁を建物の構造体と**兼用しない**\n【その他】\n・オーバーフロー管・水抜き管は**間接排水**（排水口空間を取る）\n・**通気管**には防虫網\n【つながる語】\n高置水槽、点検スペース、残留塩素、オーバーフロー管。", "y": [["単語集", "No.28"]], "k": true},
+{"c": "kyusui", "q": "高置水槽", "a": "建物の屋上などの高い位置に置き、重力で給水するための水槽", "n": "【数字の意味】\n・最上階の器具に必要な圧力（例：一般水栓30kPa、洗浄弁70kPa）を確保する高さに置く\n・10m≒100kPa。最上階の器具から水槽の**低水位**まで、必要圧力に配管の損失を加えた高さが要る\n・大きさは1日の使用水量の**約1/10**程度\n【気をつけること】\n受水槽と同じく**六面点検**、間接排水、防虫網。屋上に置くので**地震時の転倒**と構造の荷重に注意。\n【つながる語】\n高置水槽方式、給水圧力、ポンプの全揚程。", "y": [["単語集", "No.29"]]},
+{"c": "kyusui", "q": "給水圧力", "a": "水栓などの器具の手前でかかっている水の圧力", "n": "【最低必要な圧力（目安）】\n・一般の水栓：**30kPa**\n・大便器の洗浄弁、シャワー：**70kPa**\n【上限（目安）】\n・住宅・ホテル：300〜400kPa\n・事務所など：400〜500kPa\n上限を超えると**ウォーターハンマー**・騒音・水はねの原因→**減圧弁**や系統分け（ゾーニング）。\n【つながる語】\n高置水槽、洗浄弁、ウォーターハンマー、ポンプの全揚程。", "y": [["単語集", "No.30"]], "k": true},
+{"c": "kyusui", "q": "同時使用流量", "a": "建物の中の器具が同時に使われる確率を考えて求めた、配管に流れる最大の流量", "n": "【なぜ要るか】\nすべての器具が同時に全開になることはない。器具の流量を**単純に足すと過大**な配管になる。\n【どう求めるか】\n・**器具給水負荷単位**による方法\n・器具数と同時使用率による方法\n器具が多いほど、同時に使う割合は**小さく**なる。\n【どこで】\n給水管の**管径**、ポンプの能力を決めるのに使う。\n【つながる語】\n給水圧力、ポンプの全揚程。", "y": [["単語集", "No.31"]]},
+{"c": "kyusui", "q": "クロスコネクション", "a": "上水の配管と、それ以外の配管（雑用水・井水・排水など）が直接つながってしまうこと", "n": "【なぜ危ないか】\n上水の圧力が下がったときなどに、汚れた水が上水系統に**逆流**し、飲み水が汚染される。\n【決まり】\n**どんな場合も禁止**。弁で仕切っていてもだめ（弁は閉め忘れ・漏れがある）。\n【防ぎ方】\n・系統を完全に分ける、配管に識別表示\n・上水を他の系統へ補給するときは**吐水口空間**を取る\n【つながる語】\n逆流、バキュームブレーカ、吐水口空間。", "y": [["単語集", "No.32"]], "k": true},
+{"c": "kyusui", "q": "逆流", "a": "一度出た水や汚水が、給水管の中に逆向きに戻ってくること", "n": "【起こり方】\n・**逆サイホン作用**：給水管内が**負圧**になり、水槽・便器などの水が吸い込まれる\n・背圧：汚れた側の圧力が給水側より高くなる\n【防ぎ方】\n・**吐水口空間**：水栓の吐水口と、器具の**あふれ縁**の間を空ける（最も確実）\n・吐水口空間が取れないところは**バキュームブレーカ**\n・逆流防止器（直結増圧方式など）\n【つながる語】\nクロスコネクション、バキュームブレーカ。", "y": [["単語集", "No.33"]], "k": true},
+{"c": "kyusui", "q": "バキュームブレーカ", "a": "給水管内が負圧になったとき空気を入れ、汚水の逆流（逆サイホン作用）を防ぐ器具", "n": "【どこで】\n**吐水口空間が取れない**ところ。\n・**大便器の洗浄弁**（便器の水に給水管がつながっている）\n・ホースをつなぐ散水栓、水槽内に吐水する器具など\n【種類】\n・**大気圧式**：使うときだけ圧力がかかる所＝**最終の止水弁より下流（器具側）**に付ける\n・**圧力式**：常時圧力がかかる所（止水弁より上流）にも付けられる\n【間違えやすい】\n大気圧式を、常に水圧がかかる位置に付けるのは誤り。", "y": [["単語集", "No.34"]], "k": true},
+{"c": "kyusui", "q": "ウォーターハンマー", "a": "水の流れを急に止めたとき、圧力が急上昇して管を打つような衝撃音・振動が起こる現象", "n": "【起こりやすい条件】\n・**流速が速い**（給水管の流速は**2.0m/s以下**が目安）\n・**急閉止**の弁（シングルレバー水栓、電磁弁、洗浄弁）\n・**給水圧力が高い**\n【防ぎ方】\n・流速を下げる（管径を太く）、圧力を下げる（**減圧弁**）\n・急閉止の器具の近くに**水撃防止器**（ウォーターハンマー防止器）\n【つながる語】\n給水圧力、ポンプの全揚程（ポンプ停止時にも起こる）。", "y": [["単語集", "No.35"]], "k": true},
+{"c": "kyusui", "q": "ポンプの全揚程", "a": "ポンプが水に与えなければならない圧力（エネルギー）を水の高さ（m）で表したもの", "n": "【式】\n全揚程＝**実揚程**（高低差）＋**配管の摩擦損失・局部損失**＋**器具の必要圧力**（を水頭に換算）\n【数字の意味】\n・揚程が大きいほど、ポンプの軸動力（電気代）が大きい\n・同じ流量なら、軸動力は揚程に比例する\n【使ってみる】\n高置水槽方式の揚水ポンプの全揚程は、受水槽の低水位から高置水槽の流入口までの実揚程に、揚水管の損失を加えて求める。\n【つながる語】\n給水圧力、静圧、局部圧力損失。", "y": [["単語集", "No.36"]]},
+{"c": "kyusui", "q": "オーバーフロー管", "a": "水槽の水位が上がりすぎたとき、あふれた水を排出する管", "n": "【気をつけること】\n・排水管に**直結しない**→**間接排水**とし、**排水口空間**を取る\n・飲料用の水槽では排水口空間を**150mm以上**\n・管の先端に**防虫網**（虫・小動物の侵入防止）\n【なぜ間接排水か】\n排水管が詰まったとき、汚水が水槽に**逆流**して飲み水が汚染されるのを防ぐ。\n【つながる語】\n受水槽、間接排水、排水口空間。", "y": [["単語集", "No.37"]]},
+{"c": "kyusui", "q": "残留塩素", "a": "消毒のために水に入れた塩素のうち、水の中に残っている塩素", "n": "【数字の意味】\n・給水栓（蛇口）で**遊離残留塩素0.1mg/L以上**（結合残留塩素なら0.4mg/L以上）を保つ\n・残留塩素が**減る**＝消毒効果がなくなる＝細菌が増えるおそれ\n【減る原因】\n・水槽が大きすぎて**水が長く滞留**する\n・水温が高い\n【つながる語】\n受水槽（大きすぎない）、直結増圧方式（滞留しない）、雑用水（雑用水にも基準がある）。", "y": [["単語集", "No.38"]], "k": true},
+{"c": "kyusui", "q": "水道用硬質塩化ビニルライニング鋼管", "a": "鋼管の内面に硬質塩化ビニルを張り（ライニング）、錆を防いだ給水管", "n": "【どこで】\n建物の**給水管**の代表。鋼管の強さと、樹脂の錆びにくさを兼ねる。\n【気をつけること】\n・継手の部分は鋼が露出しやすい→**管端防食継手**（コア内蔵継手）を使う\n・**熱に弱い**（給湯には使えない）→給湯は耐熱性硬質塩化ビニルライニング鋼管・銅管・ステンレス鋼管など\n【つながる語】\n（昔の亜鉛めっき鋼管は錆びて**赤水**が出た。それを防ぐためのライニング）", "y": [["単語集", "No.39"]]},
+{"c": "kyusui", "q": "さや管ヘッダー方式", "a": "ヘッダー（分岐の親）から各器具まで、さや管の中に通した樹脂管で1本ずつ配管する方式", "n": "【特徴】\n・途中に継手がない→**漏水しにくい**\n・**さや管**の中を通すので、内側の管を**引き抜いて更新**できる\n・各器具に1本ずつなので、同時に使っても**流量・圧力が安定**\n・管は架橋ポリエチレン管・ポリブテン管（錆びない、柔らかい）\n【どこで】\n集合住宅の住戸内の給水・給湯。\n【つながる語】\n点検スペース（ヘッダーは点検口から触れる所に置く）。", "y": [["単語集", "No.40"]]},
+{"c": "kyusui", "q": "点検スペース", "a": "設備機器・配管の点検、修理、更新のために確保する空間", "n": "【どこで】\n・受水槽・高置水槽の**六面点検**（上部100cm、周囲・下部60cm以上）\n・機器の前面の操作・保守スペース、天井や床下の**点検口**\n・設備シャフトの扉\n【なぜ大事か】\n設備は建物より寿命が短い。**取り替えられない設計**は建物の寿命を縮める。\n【使ってみる】\n天井内の弁やダンパーの真下に点検口を設け、点検スペースを確保しておかないと、天井を壊さなければ保守できなくなる。", "y": [["単語集", "No.41"]]},
+{"c": "kyuto", "q": "中央式給湯方式", "a": "機械室の加熱装置で湯を作り、配管で建物内の各所に送る給湯方式", "n": "【特徴】\n・ホテル・病院など、**湯を大量に、広い範囲で使う**建物に向く\n・配管が長くなる→湯が冷めないよう**給湯循環**（返湯管）が要る\n・**レジオネラ属菌**対策として温度管理が重要\n【比べる】\n**局所式**：使う場所の近くに小型の湯沸器を置く。配管が短く無駄が少ない。事務所の給湯室など。\n【つながる語】\n給湯循環、貯湯槽、膨張タンク、レジオネラ属菌。", "y": [["単語集", "No.42"]], "k": true},
+{"c": "kyuto", "q": "給湯循環", "a": "給湯管と返湯管で湯を循環させ、蛇口を開けるとすぐ湯が出るようにすること", "n": "【なぜ要るか】\n循環させないと、配管の中の湯が冷めて、使い始めに**冷めた水が出続ける**（捨て水）。温度が下がった湯には**レジオネラ属菌**が増えやすい。\n【どうするか】\n・**返湯管**に**循環ポンプ**を設ける\n・配管を**保温**する\n・複数の系統の流量をそろえる（バランス）\n【使ってみる】\n中央式給湯では、返湯管に循環ポンプを設けて給湯循環を行い、末端でも55℃以上を保つ。", "y": [["単語集", "No.43"]]},
+{"c": "kyuto", "q": "レジオネラ属菌", "a": "水中や土の中にいる細菌。汚染された水しぶき（エアロゾル）を吸うと肺炎（レジオネラ症）を起こすことがある", "n": "【増えやすい条件】\n・**20〜50℃**くらいのぬるい水（36℃前後でよく増える）\n・水の滞留、ぬめり（生物膜）\n【どこで注意するか】\n・**中央式給湯**：貯湯槽は**60℃以上**、末端（返湯）でも**55℃以上**\n・**冷却塔**：冷却水がぬるく、しぶきが飛ぶ→薬注・清掃\n・循環式の浴槽、加湿器\n【つながる語】\n貯湯槽、給湯循環、冷却塔。", "y": [["単語集", "No.44"]], "k": true},
+{"c": "kyuto", "q": "貯湯槽", "a": "加熱した湯をためておき、使用量の変動に対応するための槽", "n": "【なぜ要るか】\n湯の使用は朝・夜などに集中する。加熱能力をピークに合わせると過大になるので、**ためて**おいてピークをまかなう。\n【気をつけること】\n・**60℃以上**に保つ（レジオネラ属菌対策）\n・底に沈殿物がたまる→定期的に排出\n・密閉式なら、水の膨張に備え**膨張タンク**と**逃し弁**\n【つながる語】\n中央式給湯方式、膨張タンク、ヒートポンプ給湯機（夜間にためる）。", "y": [["単語集", "No.45"]]},
+{"c": "kyuto", "q": "膨張タンク", "a": "水を加熱したときの体積の膨張分を吸収するタンク", "n": "【なぜ要るか】\n水は温めると膨張する。**密閉した**給湯・温水配管の中で膨張すると、圧力が上がって機器や配管が壊れる。\n【種類】\n・**開放式**：系統の**最も高い所**に置き、大気に開放\n・**密閉式**：中に空気や隔膜があり、それが縮んで膨張を吸収。置き場所を選ばない\n【つながる語】\n貯湯槽、逃し弁、冷温水配管（空調の配管にも使う）。", "y": [["単語集", "No.46"]]},
+{"c": "kyuto", "q": "太陽熱利用給湯", "a": "太陽熱で温めた水を給湯に使う方式", "n": "【特徴】\n・集熱器で太陽の熱を集める。太陽光発電より、**エネルギーとしての変換効率は高い**（熱は熱のまま使える）\n・天候に左右される→**補助熱源**（ガス・ヒートポンプ）と組み合わせる\n・夏は熱が余る、冬は足りない\n【種類】\n・自然循環式（屋根の上に貯湯槽が載る）\n・強制循環式（ポンプで集熱器と貯湯槽を循環）\n【つながる語】\n貯湯槽、ヒートポンプ給湯機、パッシブ手法。", "y": [["単語集", "No.47"]]},
+{"c": "kyuto", "q": "ヒートポンプ給湯機", "a": "ヒートポンプで空気の熱をくみ上げ、湯を沸かす給湯機（CO2冷媒のものはエコキュート）", "n": "【数字の意味】\n・投入した電気の**3倍程度以上の熱**を得られる（COPが高い）\n・電気ヒーターで沸かす（COP＝1）よりはるかに効率が良い\n【特徴】\n・CO2を冷媒に使い、**高温（約90℃）**の湯が作れる\n・**夜間に沸かして貯湯槽にためる**\n・外気温が低いと効率が下がる\n【つながる語】\nヒートポンプ、COP、グリーン冷媒（自然冷媒のCO2）、貯湯槽。", "y": [["単語集", "No.48"]], "k": true},
+{"c": "kyuto", "q": "温水供給管", "a": "加熱した湯（温水）を、使う場所や放熱器へ送る管", "n": "【気をつけること】\n・**熱に強い材料**：銅管、ステンレス鋼管、耐熱性硬質塩化ビニルライニング鋼管、架橋ポリエチレン管など（普通の硬質塩化ビニルライニング鋼管は不可）\n・熱による**伸縮**を逃がす（伸縮継手、配管の曲がり）\n・**保温**して熱損失を減らす\n・空気がたまる所に**空気抜き弁**\n【つながる語】\n給湯循環、膨張タンク、水道用硬質塩化ビニルライニング鋼管。", "y": [["単語集", "No.49"]]},
+{"c": "kyuto", "q": "都市ガス", "a": "導管で供給されるガス。主に天然ガス（メタン）が原料で、多くの地域は13A", "n": "【間違えやすい】\n都市ガス（13A）は**空気より軽い**→漏れると**上**にたまる。\n**ガス漏れ警報器**は**天井付近**（天井面から30cm以内）に付ける。\n【比べる】\nLPガスは**空気より重い**→警報器は**床付近**。\n【つながる語】\nLPガス、ガスエンジン、ガスタービン、コージェネレーション。", "y": [["単語集", "No.50"]], "k": true},
+{"c": "kyuto", "q": "LPガス", "a": "液化石油ガス（プロパン・ブタン）。ボンベやタンクで供給する", "n": "【間違えやすい】\nLPガスは**空気より重い**→漏れると**床付近・低い所**にたまる。\n**ガス漏れ警報器**は**床付近**（床面から30cm以内）に付ける。\n【特徴】\n・発熱量が都市ガスより**大きい**\n・導管のない地域でも使える。災害時の復旧が早いとされる\n【比べる】\n都市ガス（13A）は空気より軽い→警報器は天井付近。", "y": [["単語集", "No.51"]], "k": true},
+{"c": "haisui", "q": "排水トラップ", "a": "排水管の途中に水をためて、下水の臭気や虫が室内に入るのを防ぐ器具・部分", "n": "【数字の意味】\n**封水深は50mm以上100mm以下**。\n・浅いと**破封**しやすい\n・深すぎると、汚れがたまり、流れも悪くなる\n【種類】\n・管トラップ：S・P・Uトラップ\n・隔壁トラップ：わん（ベル）トラップ、ドラムトラップ\n【決まり】\n・**二重トラップの禁止**\n・自分で掃除できる構造\n【つながる語】\n封水、破封、通気（封水を守るのが通気の役目）。", "y": [["単語集", "No.52"]], "k": true},
+{"c": "haisui", "q": "封水", "a": "トラップの中にたまって、臭気や虫を遮る水", "n": "【数字の意味】\n封水の深さ（**封水深**）は**50〜100mm**。\n【つながる語】\n・封水がなくなること＝**破封**\n・封水を守るために**通気管**を設ける\n【使ってみる】\n長期間使わない床排水のトラップは、封水が蒸発して破封し、下水の臭気が室内に上がってくることがある。", "y": [["単語集", "No.53"]]},
+{"c": "haisui", "q": "破封", "a": "トラップの封水がなくなり、臭気や虫が通るようになること", "n": "【原因】\n・**自己サイホン作用**：器具自身の排水が満流で流れ、封水まで引き込む（洗面器のSトラップなど）\n・**誘導サイホン作用（吸出し）**：他の器具の排水で管内が**負圧**になり、封水が吸い出される\n・**はね出し**：管内が**正圧**になり、封水が押し出される\n・**蒸発**：長く使わない\n・**毛管作用**：糸くず・髪の毛が引っかかり、封水を吸い出す\n【防ぎ方】\n**通気管**で管内の圧力変動を抑える。蒸発には補給水。", "y": [["単語集", "No.54"]], "k": true},
+{"c": "haisui", "q": "自己サイホン作用", "a": "器具から排水が満水状態で流れたとき、その勢いでトラップの封水まで引き込まれてしまう現象", "n": "【起こりやすい器具】\n・**洗面器の底が丸い**（排水の最後まで勢いよく流れる）\n・**Sトラップ**（排水管がすぐ下に落ちる）\n【防ぎ方】\n・器具排水管に**各個通気**を取る\n・Pトラップにする、器具の形を変える\n【比べる】\n**誘導サイホン作用**は**他の器具**の排水が原因。自己サイホンは**自分の排水**が原因。", "y": [["単語集", "No.55"]]},
+{"c": "haisui", "q": "二重トラップ", "a": "一つの排水経路に、トラップを直列に二つ設けること。禁止されている", "n": "【なぜ禁止か】\n二つのトラップの間に**空気が閉じ込められ**、排水が流れにくくなる。圧力変動で封水も壊れやすい。\n【間違えやすい】\n・器具にトラップが付いているのに、その先の排水ますにも**トラップます**を付ける→二重トラップになる\n・器具にトラップがない場合に、まとめて**トラップます**で受けるのは可\n【つながる語】\n排水トラップ、トラップます。", "y": [["単語集", "No.56"]], "k": true},
+{"c": "haisui", "q": "トラップます", "a": "トラップの機能を持たせた、敷地の排水ます", "n": "【どこで】\n・**雨水排水管**を**汚水・雑排水の管（合流）**につなぐ所に設け、下水の臭気が雨どいから上がるのを防ぐ\n・トラップのない器具の排水をまとめて受ける\n【気をつけること】\nすでにトラップのある器具の排水を受けると**二重トラップ**になる。\n【つながる語】\n敷地排水管、雨水排水管、二重トラップ、合流式・分流式。", "y": [["単語集", "No.57"]]},
+{"c": "haisui", "q": "間接排水", "a": "機器の排水管を一般の排水管に直結せず、一度大気中に開放してから、排水口空間を取って受ける方法", "n": "【どこで】\n・**飲料用の水槽**のオーバーフロー管・水抜き管\n・**冷蔵庫・食器洗浄機・製氷機**など食品を扱う機器\n・医療・消毒機器、空調機のドレン\n【なぜか】\n排水管が詰まったとき、汚水がその機器や水槽へ**逆流**するのを防ぐ。\n【つながる語】\n排水口空間、オーバーフロー管、受水槽。", "y": [["単語集", "No.58"]], "k": true},
+{"c": "haisui", "q": "排水口空間", "a": "間接排水の管の端と、それを受ける器具（あふれ縁）との間に取るすき間", "n": "【数字の意味】\n・管径に応じて最小**50〜150mm**\n・**飲料用の水槽**（受水槽・高置水槽）の間接排水は**150mm以上**\n【比べる（混同しやすい）】\n・**排水口空間**：**排水**側。間接排水管の出口と受け口の間\n・**吐水口空間**：**給水**側。水栓の吐水口とあふれ縁の間（逆流防止）\nどちらも「空気で縁を切る」考え方。", "y": [["単語集", "No.59"]], "k": true},
+{"c": "haisui", "q": "各個通気方式", "a": "各器具のトラップのすぐ下流から、1器具ごとに通気管を立ち上げる方式", "n": "【特徴】\n・**最も確実**に封水を守る。**自己サイホン作用**も防げる\n・配管が多く**費用がかかる**\n【比べる】\n・ループ通気方式：複数の器具をまとめて、横枝管から1本の通気\n・伸頂通気方式：排水立て管の頂部を延ばすだけ\n【つながる語】\n破封、通気弁方式。", "y": [["単語集", "No.60"]]},
+{"c": "haisui", "q": "ループ通気方式", "a": "排水横枝管につながる複数の器具をまとめて、横枝管から1本の通気管（ループ通気管）を取る方式", "n": "【決まり】\nループ通気管は、横枝管の**最上流の器具排水管がつながった直後の下流側**から立ち上げる。\n【特徴】\n・事務所の便所など、器具が並ぶ所で一般的\n・**自己サイホン作用は防げない**（各器具ごとの通気ではない）\n・器具が多いときは**逃がし通気管**を併用\n【つながる語】\n各個通気方式、伸頂通気方式、排水横枝管。", "y": [["単語集", "No.61"]], "k": true},
+{"c": "haisui", "q": "伸頂通気方式", "a": "排水立て管の頂部をそのまま延ばして大気に開放し、それだけで通気する方式", "n": "【特徴】\n・通気立て管がいらない→配管が簡単、スペースが小さい\n・排水の**許容流量は小さい**\n・**集合住宅**でよく使う。**特殊継手排水方式**と組み合わせて能力を上げる\n【気をつけること】\n・立て管の途中に**オフセット**（横引き）を作らない\n・通気管の末端は、窓などの開口部から600mm以上立ち上げるか、水平に3m以上離す\n【つながる語】\n特殊継手排水方式、排水立て管、通気弁方式。", "y": [["単語集", "No.62"]], "k": true},
+{"c": "haisui", "q": "排水立て管", "a": "各階の排水横枝管からの排水を集めて、下へ流す縦の管", "n": "【決まり・考え方】\n・管径は**最下部の最も大きい径のまま**頂部まで同じにする（上で細くしない）\n・排水は管壁に沿って落ち、中心は空気の通り道。**満水で流さない**\n・最下部や曲がりでは正圧になりやすい→低層階の器具の**はね出し**に注意\n【つながる語】\n伸頂通気方式、特殊継手排水方式、排水横枝管、設備シャフト。", "y": [["単語集", "No.63"]]},
+{"c": "haisui", "q": "排水横枝管", "a": "器具からの排水を受け、排水立て管へつなぐ横の管", "n": "【数字の意味（勾配の最小値）】\n・管径65mm以下：**1/50**\n・75・100mm：**1/100**\n・125mm：**1/150**\n・150mm以上：**1/200**\n勾配が**緩すぎる**と汚物が残る。**急すぎても**水だけ先に流れて固形物が残る。\n【つながる語】\nループ通気方式、排水立て管、掃除口。", "y": [["単語集", "No.64"]], "k": true},
+{"c": "haisui", "q": "排水槽", "a": "地下階など、下水道より低い所の排水をいったんためて、ポンプでくみ上げる槽", "n": "【決まり・考え方】\n・底は**吸込みピット**に向かって**1/15以上1/10以下**の勾配\n・マンホールは**直径60cm以上**\n・**通気管**は単独で大気に開放（他の通気管とまとめない）\n・ためすぎると腐敗して**悪臭**→タイマーで短時間ごとにくみ上げる\n【種類】\n汚水槽・雑排水槽・湧水槽・合併槽。\n【つながる語】\n阻集器、敷地排水管。", "y": [["単語集", "No.65"]]},
+{"c": "haisui", "q": "阻集器", "a": "排水中の有害・危険な物質や、管を詰まらせる物質を、排水管に流す前に分離・回収する器具", "n": "【種類】\n・**グリース阻集器**：厨房の油脂\n・**オイル阻集器**：ガソリン・油（駐車場・給油所）\n・砂阻集器、毛髪阻集器（理美容）、プラスタ阻集器（歯科）など\n【気をつけること】\n・**定期的な清掃**が前提。掃除しやすい位置に置く\n・阻集器にはトラップ機能を兼ねるものが多い→その下流にさらにトラップを付けると**二重トラップ**\n【つながる語】\nグリース阻集器、オイル阻集器。", "y": [["単語集", "No.66"]]},
+{"c": "haisui", "q": "グリース阻集器", "a": "厨房排水の油脂（グリース）を冷やし固めて浮かせ、分離・回収する阻集器", "n": "【なぜ要るか】\n油脂は排水管の中で冷えて固まり、**管を詰まらせる**。下水道にも負担。\n【気をつけること】\n・厨房の床下などに置く。**清掃しやすい**位置に\n・たまった油脂・残渣を**定期的に除去**しないと悪臭・害虫の原因\n【つながる語】\n阻集器、雑排水、ディスポーザー。", "y": [["単語集", "No.67"]]},
+{"c": "haisui", "q": "オイル阻集器", "a": "ガソリン・油を排水から分離し、排水管に流れ込むのを防ぐ阻集器", "n": "【どこで】\n**駐車場**、ガソリンスタンド、自動車整備工場、洗車場。\n【なぜ要るか】\nガソリンが下水管に流れると、**引火・爆発**のおそれがある。\n【気をつけること】\n阻集器の**通気管**は単独で立ち上げる（ガソリンの蒸気をほかの通気管に入れない）。\n【つながる語】\n阻集器、泡消火設備（駐車場の消火）。", "y": [["単語集", "No.68"]]},
+{"c": "haisui", "q": "排水管の掃除口", "a": "排水管が詰まったとき、掃除用の器具を差し込むための開口", "n": "【数字の意味】\n・設ける間隔は、管径**100mm以下で15m以内**、100mmを超える管で**30m以内**\n【どこに設けるか】\n・排水横主管・横枝管の**起点**\n・**曲がり**が45°を超える所\n・排水立て管の**最下部**\n・掃除用具が届く、作業できる所（床上・点検口）\n【つながる語】\n排水横枝管、排水立て管、点検スペース。", "y": [["単語集", "No.69"]]},
+{"c": "haisui", "q": "合流式・分流式", "a": "排水の種類を、一つの管にまとめて流すか、分けて流すかの区別", "n": "【間違えやすい：二つの意味】\n・**建物の中**：汚水と雑排水を一緒に流す＝合流式、分ける＝分流式\n・**下水道**：汚水（生活排水）と雨水を一緒に流す＝合流式、分ける＝分流式\n【下水道の場合】\n・合流式：管が1本で安いが、大雨のとき未処理の汚水があふれることがある（古い都市に多い）\n・分流式：雨水は川へ、汚水は処理場へ。新しい地域はこちら\n【つながる語】\n汚水、雑排水、雨水排水管、トラップます。", "y": [["単語集", "No.70"]], "k": true},
+{"c": "haisui", "q": "ルーフドレン", "a": "屋上やバルコニーの雨水を集めて、雨水排水管（とい）へ流す排水口の金物", "n": "【気をつけること】\n・落ち葉・ごみで**詰まる**→ストレーナー（かご）と定期清掃\n・詰まったときに備え、**2か所以上**設ける、**オーバーフロー**の逃げ道を作る\n・**防水層**との取り合い（雨漏りの原因になりやすい）\n【つながる語】\n雨水排水管、合流式・分流式。", "y": [["単語集", "No.71"]]},
+{"c": "haisui", "q": "ディスポーザー", "a": "台所の生ごみを粉砕して、水と一緒に排水管に流す装置", "n": "【気をつけること】\n・そのまま下水道に流すと負担が大きい→多くの自治体で、**排水処理装置**（専用の処理槽）と組み合わせた**ディスポーザー排水処理システム**とする\n・処理槽の維持管理（汚泥の引き抜き）が要る\n【どこで】\n集合住宅で導入例がある。生ごみの保管・搬出が不要になる。\n【つながる語】\n雑排水、グリース阻集器、排水槽。", "y": [["単語集", "No.72"]]},
+{"c": "haisui", "q": "雨水排水管", "a": "屋根・敷地に降った雨水を流す管", "n": "【決まり・考え方】\n・建物の中では、**汚水・雑排水の管とは別系統**にする（排水管や通気管と兼用しない）\n・敷地で合流式の下水につなぐ場合は、**トラップます**を介す\n・ルーフドレンから立て管へ\n【数字の意味】\n管径は、その地域の**最大雨量**（mm/h）と、受け持つ屋根の**面積**から決める。\n【つながる語】\nルーフドレン、合流式・分流式、トラップます、雑用水（雨水利用）。", "y": [["単語集", "No.73"]]},
+{"c": "haisui", "q": "敷地排水管", "a": "建物の外、敷地内を通って公共下水道へつなぐ排水管", "n": "【気をつけること】\n・**排水ます**を、管の起点・曲がり・合流点・一定間隔ごとに設ける（点検・掃除用）\n・管の**勾配**の確保。深くなりすぎない\n・地盤沈下で**建物との接続部**が壊れやすい→可とう継手\n【つながる語】\nトラップます、雨水排水管、合流式・分流式。", "y": [["単語集", "No.74"]]},
+{"c": "haisui", "q": "Uトラップ", "a": "横に流れる排水管の途中をU字形にしたトラップ", "n": "【どこで】\n**横走りの排水管**の途中（敷地排水管・排水横主管など）。\n【気をつけること】\n・汚水の**流れを悪く**する（流速が落ち、固形物がたまる）\n・上流の器具に**トラップがある**と**二重トラップ**になる\n【比べる】\nSトラップ（器具から下へ）、Pトラップ（器具から壁へ）、Uトラップ（横管の途中）。", "y": [["単語集", "No.75"]]},
+{"c": "haisui", "q": "通気弁方式", "a": "通気管の末端を大気に開放せず、管内が負圧のときだけ空気を吸い込む弁（通気弁）を付ける方式", "n": "【特徴】\n・屋上まで通気管を立ち上げなくてよい→配管が簡単\n・**負圧にしか対応できない**（正圧のときは弁が閉じて空気を逃がせない）\n・弁が故障すると臭気が漏れる→**点検できる**所に付ける\n【つながる語】\n伸頂通気方式、破封（はね出しは防げない）。", "y": [["単語集", "No.76"]]},
+{"c": "haisui", "q": "特殊継手排水方式", "a": "排水立て管と横枝管の合流部に、流れを整える特殊な継手を使い、伸頂通気だけで大きな排水能力を持たせる方式", "n": "【特徴】\n・継手の中で排水に**旋回**を与える、横からの流れを立て管にうまく合流させる→管内の**圧力変動を小さく**する\n・**通気立て管が不要**＝配管スペースが小さい\n・**集合住宅・ホテル**の高層化で広く使われる\n【つながる語】\n伸頂通気方式、排水立て管、設備シャフト。", "y": [["単語集", "No.77"]]},
+{"c": "haisui", "q": "BOD", "a": "生物化学的酸素要求量。水中の有機物を微生物が分解するときに使う酸素の量（mg/L）", "n": "【数字の意味】\n**大きいほど、有機物による汚れがひどい**。\n【どこで】\n・**浄化槽**の性能（放流水のBOD）、排水の水質の指標\n・**河川**の水質の目安\n【比べる】\n**COD**：化学的酸素要求量。薬品（酸化剤）で酸化するときの酸素量。**海域・湖沼**の水質の目安に使う。", "y": [["単語集", "No.78"]]},
+{"c": "haisui", "q": "COD", "a": "化学的酸素要求量。水中の有機物などを、酸化剤で酸化するときに消費される酸素の量（mg/L）", "n": "【数字の意味】\n**大きいほど汚れている**。\n【どこで】\n**海域・湖沼**の水質の指標（川はBOD）。短時間で測れる。\n【比べる】\n・BOD：**微生物**による分解で使う酸素量（5日間かけて測る）\n・COD：**薬品（化学的）**による酸化で使う酸素量", "y": [["単語集", "No.79"]]},
+{"c": "haisui", "q": "洗浄弁", "a": "給水管に直結し、一定量の水を流して自動で閉じる大便器・小便器の洗浄用の弁（フラッシュバルブ）", "n": "【数字の意味】\n・給水管は**呼び径25mm以上**（瞬間的に多くの水が要る）\n・最低必要圧力は**70kPa**\n【特徴】\n・**連続して使える**→事務所・駅など利用者の多い便所\n・便器の水と給水管がつながる→**バキュームブレーカ**が必須\n【比べる】\n**ロータンク**は、タンクにためてから流す。給水管が細くても圧力が低くてもよいが、連続使用はできない。", "y": [["単語集", "No.80"]], "k": true},
+{"c": "haisui", "q": "ロータンク", "a": "便器の後ろなど低い位置に置き、ためた水で便器を洗浄するタンク", "n": "【特徴】\n・**ボールタップ**で給水し、ためた水を流す\n・給水管が**細く**、給水**圧力が低く**てもよい→住宅向き\n・水がたまるまで次が流せない→**連続使用に向かない**\n【比べる】\n洗浄弁（フラッシュバルブ）：給水管直結、太い管と70kPa以上の圧力が要るが、連続使用できる。", "y": [["単語集", "No.81"]]},
+{"c": "haisui", "q": "サイホン式便器", "a": "排水路で起こるサイホン作用を利用して、汚物を吸い出すように流す大便器", "n": "【特徴】\n・**洗い落とし式**（水の落差で押し流す）より、**溜水面が広く**、臭気や汚物の付着が少ない\n・発展形：サイホンゼット式（ゼット穴から噴出させる）、サイホンボルテックス式（渦巻き、静か）、ブローアウト式（噴出で吹き飛ばす、音が大きい）\n【つながる語】\nロータンク、洗浄弁。", "y": [["単語集", "No.82"]]},
+{"c": "haisui", "q": "シャワーヘッド", "a": "シャワーの吐水口。散水板の穴から水を分けて出す", "n": "【数字の意味】\nシャワーの必要圧力は**70kPa**程度（一般の水栓は30kPa）。\n・最上階で**圧力不足**になりやすい→高置水槽の高さ、ポンプの設定に注意\n【省エネ】\n**節水型シャワーヘッド**は、湯の使用量を減らす＝**給湯エネルギー**も減る。\n【つながる語】\n給水圧力、高置水槽。", "y": [["単語集", "No.83"]]},
+{"c": "shoka", "q": "屋内消火栓設備", "a": "建物の中に設けた消火栓箱からホースを延ばし、人が放水して初期消火する設備", "n": "【種類と数字（覚えどころ）】\n・**1号消火栓**：防火対象物の各部分から**水平距離25m以内**、放水量**130L/min以上**、放水圧**0.17MPa以上**。原則2人で操作\n・**2号消火栓**：**15m以内**、**60L/min以上**、**0.25MPa以上**。**1人で操作**できる\n・易操作性1号消火栓、広範囲型2号消火栓もある\n【どこで】\n工場・倉庫は1号、旅館・ホテル・病院などは2号でもよい、など用途で決まる。\n【つながる語】\n屋外消火栓設備、補助散水栓、消防用設備等。", "y": [["単語集", "No.84"]], "k": true},
+{"c": "shoka", "q": "屋外消火栓設備", "a": "建物の外に設け、1階・2階の火災を外から消火したり、延焼を防いだりする消火栓", "n": "【数字の意味】\n・建物の各部分から**水平距離40m以内**\n・放水量**350L/min以上**、放水圧**0.25MPa以上**\n【どこで】\n1階・2階の床面積の合計が大きい建物（耐火構造などで基準の面積が変わる）。\n【比べる】\n屋内消火栓より**大量の水**を放つ。消防隊が来る前に、居合わせた人が使う。\n【つながる語】\n屋内消火栓設備、消防用水。", "y": [["単語集", "No.85"]]},
+{"c": "shoka", "q": "スプリンクラー設備", "a": "天井などのヘッドから自動的に散水して火災を初期消火する設備", "n": "【特徴】\n・**人がいなくても自動で**作動する。初期消火の効果が最も高い\n・配管内の水の状態で、湿式・乾式・予作動式\n・ヘッドの形で、閉鎖型・開放型\n【どこで】\n高層建築物（11階以上）、地下街、大規模な百貨店・病院・ホテルなど。\n**スプリンクラーを設けると**、屋内消火栓や内装制限・防火区画の一部が緩和されることがある。\n【つながる語】\n閉鎖型・開放型スプリンクラーヘッド、予作動式、補助散水栓。", "y": [["単語集", "No.86"]], "k": true},
+{"c": "shoka", "q": "閉鎖型スプリンクラーヘッド", "a": "感熱部（ヒューズや感熱ガラス球）が熱で壊れると、そのヘッドだけが開いて散水するヘッド", "n": "【特徴】\n**火の近くのヘッドだけ**が開く→水損が少ない。一般の建物で最も多い。\n【配管の方式】\n・**湿式**：配管内は常に水。一般的\n・**乾式**：配管内は圧縮空気。**凍結のおそれ**のある寒冷地・駐車場など\n・**予作動式**：感知器とヘッドの両方が作動して初めて放水\n【比べる】\n開放型ヘッドは感熱部がなく常に開いている。", "y": [["単語集", "No.87"]], "k": true},
+{"c": "shoka", "q": "開放型スプリンクラーヘッド", "a": "感熱部がなく、常に開いているヘッド。一斉開放弁を開くと、区域内の全ヘッドから一斉に散水する", "n": "【どこで】\n**劇場の舞台部**など、天井が高く、火が一気に燃え広がるおそれがある所。\n【しくみ】\n感知器の信号や手動で**一斉開放弁**を開く→その区域の全ヘッドから散水。\n【比べる】\n閉鎖型は火に近いヘッドだけが開く。開放型は区域全体に一斉に。", "y": [["単語集", "No.88"]], "k": true},
+{"c": "shoka", "q": "予作動式スプリンクラー設備", "a": "閉鎖型ヘッドを使い、火災感知器が作動して初めて配管に水を送る方式。ヘッドも開かないと放水しない", "n": "【なぜ使うか】\nヘッドが**ぶつかって壊れた**だけ、または感知器の**誤作動**だけでは放水しない→**水損を避けたい**所。\n【どこで】\n**電算機室・サーバ室**、美術館・博物館の収蔵庫、病院の重要な部屋など。\n【間違えやすい】\n「感知器」と「ヘッドの開放」の**両方**がそろって初めて放水する。どちらか一方では出ない。", "y": [["単語集", "No.89"]], "k": true},
+{"c": "shoka", "q": "連結送水管", "a": "消防隊が、外の送水口からポンプ車で送水し、上の階の放水口にホースをつないで消火するための管", "n": "【どこで（設置の目安）】\n・地階を除く階数が**7以上**\n・階数が5以上で延べ面積**6000m²以上**\n・地下街（延べ1000m²以上）など\n【数字の意味】\n放水口は**3階以上**の各階に、各部分から**水平距離50m以内**。\n【比べる】\n**連結散水設備**：地階の天井の散水ヘッドに送水する。連結送水管：消防隊がホースで放水する。\n【つながる語】\n消防用設備等（消火活動上必要な施設）、非常用エレベーター。", "y": [["単語集", "No.90"]], "k": true},
+{"c": "shoka", "q": "連結散水設備", "a": "地階の天井に散水ヘッドを設け、消防隊が外の送水口からポンプ車で送水して散水する設備", "n": "【どこで】\n**地階**の床面積の合計が**700m²以上**の建物など。\n【なぜ要るか】\n地下は煙と熱がこもり、消防隊が**中に入って消火するのが難しい**。外から水を送り込んで散水する。\n【つながる語】\n連結送水管、スプリンクラー設備（設ければ連結散水設備を省略できる場合がある）、消防用設備等（消火活動上必要な施設）。", "y": [["単語集", "No.91"]]},
+{"c": "shoka", "q": "泡消火設備", "a": "水に泡の原液を混ぜて泡を作り、燃えている物を覆って窒息・冷却で消火する設備", "n": "【どこで】\n**油火災**のおそれがある所。\n・**駐車場**（自動車のガソリン）\n・**航空機の格納庫**\n・危険物の施設\n【なぜ水ではだめか】\n油は水に浮くので、水をかけると**火が広がる**。泡で表面を覆う。\n【比べる】\n駐車場には、泡のほか**不活性ガス・粉末**消火設備も使える。", "y": [["単語集", "No.92"]], "k": true},
+{"c": "shoka", "q": "不活性ガス消火設備", "a": "窒素・二酸化炭素などの不活性ガスを放出し、酸素の濃度を下げて消火する設備", "n": "【どこで】\n**水を使うと困る**所。\n・**電気室・通信機器室・サーバ室**\n・美術館の収蔵庫、駐車場など\n【気をつけること】\n・**二酸化炭素**は人にとって危険→原則**無人の部屋**。放出前に**避難を知らせ**、遅延装置で時間を置く\n・窒素・IG-541（窒素・アルゴン・CO2の混合）は比較的安全だが、それでも避難が前提\n・部屋の**気密**、放出後の**排気**\n【つながる語】\n予作動式スプリンクラー（水損を嫌う所の別解）、粉末消火設備。", "y": [["単語集", "No.93"]], "k": true},
+{"c": "shoka", "q": "粉末消火設備", "a": "粉末の消火剤を放射して、燃焼の化学反応を抑えたり覆ったりして消火する設備", "n": "【どこで】\n**駐車場**、油火災のおそれがある所、危険物施設。\n【特徴】\n・消火が速い。凍結しないので寒冷地でも使える\n・電気火災にも使える\n・放出後の**清掃**が大変\n【比べる】\n泡・不活性ガス・粉末は、いずれも**駐車場**に使える消火設備。", "y": [["単語集", "No.94"]]},
+{"c": "shoka", "q": "消防用水", "a": "大規模な建物・敷地で、消防隊が消火に使う水をためておく防火水槽やプール", "n": "【どこで】\n敷地が広い、または延べ面積が非常に大きい建物（高さ31mを超え延べ面積が大きいものなど）。\n【気をつけること】\n・**消防ポンプ車**が近づける位置（吸管を投入できる所）に設ける\n・常に**所定の水量**を保つ\n【つながる語】\n消防用設備等（消防用設備等の一つの区分）、屋外消火栓設備。", "y": [["単語集", "No.95"]]},
+{"c": "shoka", "q": "補助散水栓", "a": "スプリンクラーヘッドの設置が免除される部分（便所・浴室など）を補うため、スプリンクラーの配管から取り出して設けるホース付きの散水栓", "n": "【特徴】\n・**2号消火栓**と同じように、**1人で操作**できる\n・スプリンクラーの配管・ポンプを利用する\n【どこで】\nスプリンクラー設備がある建物で、ヘッドを付けなくてよい部分（便所・浴室・階段・エレベーターの機械室など）の消火をカバーする。\n【つながる語】\nスプリンクラー設備、屋内消火栓設備（スプリンクラーと補助散水栓で屋内消火栓を省略できる場合がある）。", "y": [["単語集", "No.96"]]},
+{"c": "shoka", "q": "消防用設備等", "a": "消防法で設置が義務付けられる、消防用の設備・消防用水・消火活動上必要な施設の総称", "n": "【構成（覚えどころ）】\n・**消防用設備**\n　・消火設備：消火器、屋内・屋外消火栓、スプリンクラー、泡・不活性ガス・粉末など\n　・警報設備：**自動火災報知設備**、非常警報設備など\n　・避難設備：**誘導灯**、避難器具など\n・**消防用水**\n・**消火活動上必要な施設**：**排煙設備**、**連結散水設備**、**連結送水管**、非常コンセント、**無線通信補助設備**\n【間違えやすい】\n連結送水管や排煙設備は「消火設備」ではなく、**消防隊のための**「消火活動上必要な施設」。", "y": [["単語集", "No.97"]], "k": true},
+{"c": "shitsunai", "q": "空気調和", "a": "室内（または特定の空間）の温度・湿度・清浄度・気流を、目的に合った状態に保つこと（空調）", "n": "【4つの要素】\n**温度・湿度・清浄度・気流**。冷暖房（温度だけ）との違いはここ。\n【目的で分ける】\n・**保健用**（快適空調）：人のため。事務所・住宅\n・**産業用**：物や工程のため。クリーンルーム・電算室・美術館の収蔵庫\n【つながる語】\n中央管理方式（建築基準法の基準）、空調方式（単一ダクト・FCU・ビル用マルチなど）。", "y": [["単語集", "No.98"]], "k": true},
+{"c": "shitsunai", "q": "中央管理方式", "a": "建物全体の空調・換気を、中央管理室などから一括して制御する方式。建築基準法で室内環境の基準が定められている", "n": "【基準（覚えどころ）】\n・浮遊粉じん：**0.15mg/m³以下**\n・一酸化炭素（CO）：**6ppm以下**（2022年改正、以前は10ppm）\n・二酸化炭素（CO2）：**1000ppm以下**\n・温度：**18〜28℃**（2022年改正、以前は17℃）、居室の温度を外気より低くするときは差を著しくしない\n・相対湿度：**40〜70%**\n・気流：**0.5m/s以下**\n・ホルムアルデヒド：**0.1mg/m³以下**\n【間違えやすい】\n過去問は改正前の数字（CO 10ppm、温度17℃）で出ていることがある。\n【つながる語】\n建築物衛生法（ビル管理法）の環境衛生管理基準も、ほぼ同じ値。", "y": [["単語集", "No.99"]], "k": true},
+{"c": "shitsunai", "q": "PMV", "a": "予測平均温冷感申告。多くの人がその環境を暑い・寒いとどう感じるかを、−3〜+3の数値で予測する指標", "n": "【数字の意味】\n・**0**：暑くも寒くもない（中立）\n・**+3**：暑い、**−3**：寒い\n・**−0.5〜+0.5**が推奨（ISO 7730）\n【何から計算するか（6要素）】\n・環境側：**気温・湿度・気流・平均放射温度**\n・人側：**代謝量（met）・着衣量（clo）**\n【つながる語】\nPPD（PMVから求める不満足者率）、clo値、met値、平均放射温度。", "y": [["単語集", "No.100"]], "k": true},
+{"c": "shitsunai", "q": "PPD", "a": "予測不満足者率。その環境を暑い・寒いと不満に感じる人の割合（%）をPMVから予測したもの", "n": "【数字の意味】\n・**PMV＝0のときでもPPDは5%**（全員が満足する環境はない）\n・推奨範囲（PMVが±0.5）では**PPDは10%未満**\n・PMVが0から離れるほどPPDは大きくなる\n【使ってみる】\nPMVを−0.5〜+0.5の範囲に保てば、PPDはおよそ10%未満となり、多くの人が快適と感じる。", "y": [["単語集", "No.101"]], "k": true},
+{"c": "shitsunai", "q": "clo値", "a": "着衣の断熱性（熱の伝わりにくさ）を表す単位", "n": "【数字の意味】\n・**1clo＝0.155m²・K/W**\n・**大きいほど暖かい**服装\n・目安：裸体0、夏の軽装0.5前後、**冬の背広姿1.0前後**\n【どこで】\nPMVの計算の人側の要素。クールビズ（clo値を下げる）なら、冷房の設定温度を上げても快適。\n【つながる語】\nmet値、PMV。", "y": [["単語集", "No.102"]]},
+{"c": "shitsunai", "q": "met値", "a": "人の代謝量（体から出す熱）を表す単位", "n": "【数字の意味】\n・**1met＝58.2W/m²**（**椅子に座って安静**にしているとき）\n・体の表面積を約1.8m²とすると、1metは1人約100W\n・事務作業は1.1〜1.2met、歩くと2met前後、激しい運動はもっと大きい\n【どこで】\nPMVの計算の人側の要素。**内部発熱**（人体の発熱）の大きさの目安にもなる。\n【つながる語】\nclo値、PMV、内部発熱。", "y": [["単語集", "No.103"]]},
+{"c": "shitsunai", "q": "作用温度", "a": "気温と、周りの壁などからの放射の影響（平均放射温度）を合わせて、体感に近い温度を表したもの（OT）", "n": "【式（気流が小さいとき）】\n作用温度≒（気温＋**平均放射温度**）÷2\n【数字の意味】\n気温が同じでも、窓や壁が冷たい（平均放射温度が低い）と、作用温度は**低く**なり、寒く感じる。\n【使ってみる】\n断熱の悪い窓際は、室温が同じでも作用温度が低く、寒く感じる。\n【つながる語】\n平均放射温度、グローブ温度、標準新有効温度（湿度も含む）。", "y": [["単語集", "No.104"]], "k": true},
+{"c": "shitsunai", "q": "平均放射温度", "a": "周りの壁・床・天井・窓などの表面温度を、人から見た大きさ（形態係数）で重み付けして平均した温度（MRT）", "n": "【数字の意味】\n・**冷たい窓**（冬）や**日射で熱くなった壁**（夏）があると、気温が同じでも体感は大きく変わる\n・**グローブ温度**から、気温・気流とともに計算で求める\n【どこで】\n・**放射空調**は、この平均放射温度を直接コントロールする\n・PMVの環境側の4要素の一つ\n【つながる語】\n作用温度、グローブ温度、放射空調、放射熱。", "y": [["単語集", "No.105"]], "k": true},
+{"c": "shitsunai", "q": "グローブ温度", "a": "黒く塗った中空の銅球（グローブ温度計）の中心で測った温度。気温・放射・気流の影響を合わせて受ける", "n": "【特徴】\n・直径**150mm**の黒い球。安定するまで**15〜20分程度**かかる\n・放射の影響を含むので、**平均放射温度を求める**のに使う\n【使ってみる】\n日射が差し込む窓際では、気温よりグローブ温度の方が高くなる。\n【つながる語】\n平均放射温度、作用温度。", "y": [["単語集", "No.106"]]},
+{"c": "shitsunai", "q": "標準新有効温度", "a": "気温・湿度・気流・放射・代謝量・着衣量を考え、標準的な条件（相対湿度50%、静穏な気流など）に置き換えた体感温度（SET*）", "n": "【数字の意味】\n・快適域は**およそ22.2〜25.6℃**（ASHRAE）\n・**湿度**の影響も含むのが特徴（作用温度は湿度を含まない）\n【比べる】\n・作用温度：気温＋放射（湿度は入らない）\n・PMV：体感を−3〜+3の申告値で表す\n・SET*：体感を**温度**で表す\n【つながる語】\nPMV、作用温度。", "y": [["単語集", "No.107"]]},
+{"c": "shitsunai", "q": "ドラフト", "a": "望まない局所的な気流（すきま風・冷たい下降気流など）による不快な冷え", "n": "【どこで起こるか】\n・**窓際の冷たい下降気流**（コールドドラフト）：冬、冷たいガラス面で冷えた空気が床へ下りてくる\n・吹出口からの冷風が直接人に当たる\n・すきま風\n【防ぎ方】\n・窓の断熱（**Low-Eガラス**・複層ガラス）\n・窓の下に放熱器・ペリメータ用の空調機を置く\n・吹出口の位置・形（**アネモ形**など）\n【つながる語】\nペリメータゾーン、隙間風、気流速度。", "y": [["単語集", "No.108"]], "k": true},
+{"c": "shitsunai", "q": "浮遊粉じん", "a": "空気中に浮かんでいる細かいちり・ほこり", "n": "【数字の意味】\n中央管理方式の基準：**0.15mg/m³以下**（粒径10μm以下）。\n【減らし方】\n・空調機の**エアフィルター**\n・外気取入口の位置（道路から離す）、清掃\n【つながる語】\n中央管理方式、エアフィルター、クリーンルーム（はるかに厳しく管理）。", "y": [["単語集", "No.109"]]},
+{"c": "shitsunai", "q": "VOC", "a": "揮発性有機化合物。常温で蒸発しやすく、空気中に出てくる有機化合物の総称（トルエン・キシレンなど）", "n": "【どこから出るか】\n建材・接着剤・塗料・家具など。\n【問題】\n**シックハウス症候群**の原因の一つ。新築・改修直後に多い。\n【対策】\n・**発生源の少ない材料**を選ぶ\n・**換気**（24時間換気）\n・入居前に**ベイクアウト**（暖めて放散させる）\n【つながる語】\nホルムアルデヒド、シックハウス症候群、24時間換気。", "y": [["単語集", "No.110"]]},
+{"c": "shitsunai", "q": "ホルムアルデヒド", "a": "刺激臭のある無色の気体。合板・接着剤などから放散し、シックハウス症候群の主な原因物質", "n": "【数字の意味】\n・室内濃度の指針値：**0.1mg/m³（0.08ppm）以下**\n・中央管理方式の基準も**0.1mg/m³以下**\n【建築基準法の対策（2003年〜）】\n・ホルムアルデヒドを出す建材の**使用面積の制限**（F☆☆☆☆は制限なし）\n・**24時間換気**（機械換気設備）の義務\n・天井裏などからの流入防止\n【つながる語】\nVOC、シックハウス症候群、24時間換気。", "y": [["単語集", "No.111"]], "k": true},
+{"c": "shitsunai", "q": "シックハウス症候群", "a": "建材などから出る化学物質で室内空気が汚れ、頭痛・目の痛み・めまいなどの体調不良を起こすこと", "n": "【原因】\n・**ホルムアルデヒド**・VOCなどの化学物質\n・**気密性が高まり換気が不足**したことが背景\n【建築基準法の対策（2003年〜）】\n・**クロルピリホス**（シロアリ駆除剤）の使用**禁止**\n・**ホルムアルデヒド**を出す建材の使用制限\n・**24時間換気**の義務\n【つながる語】\nホルムアルデヒド、VOC、24時間換気。", "y": [["単語集", "No.112"]], "k": true},
+{"c": "shitsunai", "q": "クリーンルーム", "a": "空気中の微粒子・微生物を一定の清浄度以下に管理した部屋", "n": "【どこで】\n・**工業用**（ICR）：半導体・精密機器の工場\n・**バイオ**（BCR）：病院の手術室、製薬・食品工場\n【しくみ】\n・**HEPAフィルター**（さらに高性能なULPA）で空気をろ過\n・室内を**陽圧**にし、外から汚れた空気が入らないようにする（**第二種換気**の考え方）\n・感染症の病室など、汚染を**外に出さない**所は逆に**陰圧**\n【つながる語】\n陽圧、陰圧、エアフィルター、第二種換気。", "y": [["単語集", "No.113"]]},
+{"c": "shitsunai", "q": "放射熱", "a": "電磁波（主に赤外線）によって、空気を介さずに離れた物体の間を伝わる熱", "n": "【数字の意味】\n物体が出す放射のエネルギーは、絶対温度の**4乗**に比例する。\n【どこで効くか】\n・日射（太陽からの放射）\n・冷たい窓・熱い壁と人の体との熱のやりとり→**平均放射温度**\n・**放射空調**（天井・床の温度を調節）\n・**Low-Eガラス**は、長波長の放射（室内からの熱）を反射する\n【比べる】\n熱の伝わり方は、**伝導**（固体の中）・**対流**（流体が動く）・**放射**（電磁波）の3つ。", "y": [["単語集", "No.114"]]},
+{"c": "shitsunai", "q": "気流速度", "a": "室内の空気が動く速さ（m/s）", "n": "【数字の意味】\n・中央管理方式の基準：**0.5m/s以下**\n・同じ気温でも、気流が**速いほど涼しく**感じる（夏は利用できる、冬は**ドラフト**の原因）\n【つながる語】\nPMV（環境側の4要素の一つ）、ドラフト、中央管理方式、アネモ形吹出口。", "y": [["単語集", "No.115"]]},
+{"c": "netsu", "q": "乾球温度", "a": "普通の温度計（感温部が乾いている）で測った空気の温度。いわゆる気温", "n": "【つながる語】\n・**湿球温度**：感温部を湿らせた温度計で測る温度\n・乾球温度と湿球温度の**差が大きいほど乾燥**している\n・湿り空気線図の**横軸**は乾球温度\n【使ってみる】\n同じ乾球温度でも、相対湿度が高いと蒸し暑く感じる。", "y": [["単語集", "No.116"]]},
+{"c": "netsu", "q": "湿球温度", "a": "感温部を湿ったガーゼで包んだ温度計で測った温度。水が蒸発して熱を奪うので、乾球温度以下になる", "n": "【数字の意味】\n・空気が**乾いているほど**よく蒸発し、湿球温度は**低く**なる（乾球温度との差が大きい）\n・**相対湿度100%**のときは蒸発しないので、**乾球温度＝湿球温度＝露点温度**\n【どこで】\n・湿度の測定（アスマン通風乾湿計）\n・**冷却塔**の性能は**外気の湿球温度**で決まる（冷却水は湿球温度より下には冷えない）\n【つながる語】\n乾球温度、冷却塔、湿り空気線図。", "y": [["単語集", "No.117"]]},
+{"c": "netsu", "q": "相対湿度", "a": "ある温度の空気が含みうる最大の水蒸気量（飽和）に対し、実際に含んでいる水蒸気量の割合（%）", "n": "【数字の意味】\n・同じ水蒸気量でも、**温度が上がると相対湿度は下がり**、**下がると上がる**\n・冬、外気を暖めると相対湿度が大きく下がり、**乾燥**する→**加湿**が要る\n・中央管理方式の基準：**40〜70%**\n【比べる】\n**絶対湿度**：乾き空気1kgに含まれる水蒸気の量（kg/kg(DA)）。温度が変わっても、水分を出し入れしなければ変わらない。", "y": [["単語集", "No.118"]], "k": true},
+{"c": "netsu", "q": "絶対湿度", "a": "乾き空気1kgに含まれる水蒸気の質量（kg/kg(DA)）", "n": "【数字の意味】\n・空気を**暖めても冷やしても**（結露しない限り）**変わらない**\n・変わるのは**加湿・除湿**したときだけ\n・湿り空気線図の**縦軸**\n【使ってみる】\n冬の外気を室内で暖めても絶対湿度は変わらないが、相対湿度は大きく下がる。\n【比べる】\n相対湿度は温度によって変わる。", "y": [["単語集", "No.119"]], "k": true},
+{"c": "netsu", "q": "露点温度", "a": "空気を冷やしていったとき、水蒸気が飽和して結露し始める温度", "n": "【数字の意味】\n・空気の**絶対湿度で決まる**（水蒸気が多いほど露点温度は高い）\n・表面温度が露点温度より**低い**所で**結露**する\n【どこで】\n・冬の窓・外壁の内側の**結露**（表面結露）、壁の中の**内部結露**\n・夏の冷水配管の**結露**→保温（防露）\n・冷却コイルは、空気を**露点温度以下に冷やして除湿**する\n【つながる語】\n湿り空気線図、冷却コイル、再熱、Low-Eガラス（窓の表面温度を上げる）。", "y": [["単語集", "No.120"]], "k": true},
+{"c": "netsu", "q": "比エンタルピー", "a": "湿り空気が持っている熱量。乾き空気1kgあたりで表す（kJ/kg(DA)）", "n": "【数字の意味】\n・**顕熱**（温度の分）と**潜熱**（水蒸気の分）の**合計**\n・空調機の前後の比エンタルピーの差×風量＝空気から取り去った（加えた）熱量\n【どこで】\n・冷却コイル・加熱コイルの能力の計算\n・**全熱交換器**の効率（顕熱と潜熱をまとめて回収）\n【つながる語】\n湿り空気線図、顕熱、潜熱、全熱交換器。", "y": [["単語集", "No.121"]]},
+{"c": "netsu", "q": "湿り空気線図", "a": "乾球温度・湿球温度・露点温度・相対湿度・絶対湿度・比エンタルピーなどの関係を1枚の図にしたもの", "n": "【読み方】\n・横軸：**乾球温度**、縦軸：**絶対湿度**\n・左上の曲線：**相対湿度100%**（飽和線）\n・二つの値が分かれば、残りが全部読める\n【空気の変化（線の動き）】\n・**加熱・冷却**（結露しない）：**水平**に左右（絶対湿度は一定）\n・**冷却除湿**：飽和線に向かって下がり、絶対湿度が**下がる**\n・**加湿**：上へ（水噴霧なら湿球温度一定の線に沿う）\n【つながる語】\n顕熱比、再熱、露点温度、比エンタルピー。", "y": [["単語集", "No.122"]], "k": true},
+{"c": "netsu", "q": "顕熱", "a": "物の温度を変える熱。温度計で測れる熱", "n": "【比べる】\n・顕熱：**温度**が変わる\n・潜熱：**状態**（水⇔水蒸気）が変わる。温度は変わらない\n【冷房負荷のうち顕熱】\n外壁・窓からの熱、日射、照明・機器の発熱、人体の一部、外気・隙間風の温度差の分。\n【つながる語】\n潜熱、顕熱比、比エンタルピー。", "y": [["単語集", "No.123"]], "k": true},
+{"c": "netsu", "q": "潜熱", "a": "水が蒸発したり水蒸気が凝縮したりするときに出入りする熱。温度は変わらない", "n": "【数字の意味】\n水1kgが蒸発するとき、約**2500kJ**（常温付近で約2400〜2500kJ）の熱を奪う。\n【冷房負荷のうち潜熱】\n・**人体**（呼吸・汗）\n・**外気・隙間風**の水蒸気\n・厨房など水蒸気が出る所\n【使ってみる】\n冷却塔は、冷却水の一部を蒸発させ、その**蒸発潜熱**で残りの水を冷やす。\n【つながる語】\n顕熱、顕熱比、冷却塔、氷蓄熱（氷の融解潜熱）。", "y": [["単語集", "No.124"]], "k": true},
+{"c": "netsu", "q": "顕熱比", "a": "全熱負荷（顕熱＋潜熱）のうち、顕熱が占める割合（SHF）", "n": "【式】\nSHF＝顕熱÷（顕熱＋潜熱）\n【数字の意味】\n・**1に近い**：ほとんど顕熱。温度だけ下げればよい（電算室など）\n・**小さい**：潜熱が多い。**除湿**が大事（人の多い会議室・劇場、外気の多い部屋）\n【どこで】\nSHFに合わせて、空調機の**吹出し温度・風量**や、**再熱**の要否を決める。\n【つながる語】\n顕熱、潜熱、湿り空気線図、再熱。", "y": [["単語集", "No.125"]]},
+{"c": "netsu", "q": "再熱", "a": "冷却コイルで冷やして除湿した空気を、もう一度温めてから室内へ吹き出すこと", "n": "【なぜ要るか】\n潜熱が多い（顕熱比が小さい）部屋では、湿度を下げようとして冷やすと、**温度が下がりすぎる**。冷やして除湿し、温め直して温度を合わせる。\n【問題】\n冷やしてから温める＝**エネルギーの無駄**（冷却と加熱の打ち消し合い）。省エネ上は避けたい。\n【代わりの方法】\nデシカント空調（乾燥剤で除湿）、冷凍機の**排熱**で再熱する、外気処理を分ける、など。\n【つながる語】\n顕熱比、加熱コイル、冷却コイル。", "y": [["単語集", "No.126"]]},
+{"c": "netsu", "q": "加湿", "a": "空気に水分を加え、湿度を上げること", "n": "【いつ要るか】\n冬、外気を暖めると**相対湿度が下がる**→加湿して40%以上に保つ（乾燥・ウイルス・静電気対策）。\n【方式】\n・**蒸気式**：清潔、確実。エネルギーが大きい\n・**水噴霧式・気化式**：水の蒸発で空気の**温度が下がる**（蒸発に潜熱を使う）\n【気をつけること】\n水を使う加湿器は**レジオネラ属菌**などの繁殖に注意。\n【つながる語】\n相対湿度、湿り空気線図、潜熱。", "y": [["単語集", "No.127"]]},
+{"c": "netsu", "q": "冷房負荷", "a": "室内を所定の温度・湿度に保つために、取り去らなければならない熱量", "n": "【内訳】\n・**外壁・屋根・窓**からの伝導熱（顕熱）\n・窓からの**日射熱**（顕熱）\n・**内部発熱**：照明・機器・人体（人体は顕熱＋潜熱）\n・**外気負荷**・**隙間風**（顕熱＋潜熱）\n【数字の意味】\n事務所では、**内部発熱**と**外気負荷**の割合が大きい。\n【比べる】\n暖房負荷では、**日射や内部発熱は安全側として無視**することが多い。", "y": [["単語集", "No.128"]], "k": true},
+{"c": "netsu", "q": "暖房負荷", "a": "室内を所定の温度に保つために、加えなければならない熱量", "n": "【内訳】\n・外壁・屋根・窓・床からの**熱損失**\n・**外気負荷**・**隙間風**\n・（加湿の分）\n【考え方】\n暖房負荷を計算するときは、**日射熱や内部発熱は見込まない**ことが多い（夜間・曇天・人がいない朝でも暖められるように）＝安全側。\n【比べる】\n冷房負荷では日射熱・内部発熱が大きな割合を占める。", "y": [["単語集", "No.129"]], "k": true},
+{"c": "netsu", "q": "外気負荷", "a": "換気のために取り入れる外気を、室内の温度・湿度まで冷却・加熱するのに要る熱量", "n": "【数字の意味】\n・事務所の冷房負荷・暖房負荷のうち、**大きな割合（3割前後になることも）**を占める\n・**顕熱と潜熱**の両方がある（夏の外気は湿っている）\n【減らし方】\n・**全熱交換器**で排気の熱を回収する\n・CO2濃度で外気量を必要な分だけにする（**外気量制御**）\n・中間期は**外気冷房**（外気負荷をむしろ利用する）\n・予冷・予熱の時間は外気を取り入れない\n【つながる語】\n全熱交換器、外気冷房、必要換気量。", "y": [["単語集", "No.130"]], "k": true},
+{"c": "netsu", "q": "内部発熱", "a": "室内にある人体・照明・OA機器などから発生する熱", "n": "【数字の意味】\n・人体：1人あたり約100W強（座って事務作業。顕熱と潜熱）\n・照明・OA機器：顕熱\n【どこで】\n・事務所では**内部発熱が大きく**、**冬でもインテリアゾーンは冷房**が要ることがある\n・照明のLED化で照明の発熱は減った\n【つながる語】\n冷房負荷、インテリアゾーン、met値。", "y": [["単語集", "No.131"]]},
+{"c": "netsu", "q": "熱伝導率", "a": "材料の中を熱が伝わる速さ（伝わりやすさ）を表す、材料固有の値（W/(m・K)）", "n": "【数字の意味】\n・**小さいほど断熱性が高い**\n・目安：コンクリート約1.6、木材約0.12〜0.15、**グラスウール約0.04**、空気約0.024\n・**湿る**と大きくなる（水は空気より20倍以上伝えやすい）→断熱材を濡らさない\n【比べる（単位に注意）】\n・熱伝導率：W/(m・K)＝**材料**の性質（厚さは関係しない）\n・熱伝達率：W/(m²・K)＝**表面と空気**の間\n・熱貫流率：W/(m²・K)＝**壁全体**\n【つながる語】\n熱抵抗（厚さ÷熱伝導率）。", "y": [["単語集", "No.132"]], "k": true},
+{"c": "netsu", "q": "熱伝達率", "a": "壁などの表面と、それに接する空気との間の熱の伝わりやすさ（W/(m²・K)）", "n": "【数字の意味】\n・**風が強いほど大きい**→屋外側は室内側より大きい\n・対流と放射の分を合わせて扱う（総合熱伝達率）\n【比べる】\n・熱伝導率：材料の**中**の伝わりやすさ\n・熱伝達率：材料の**表面**と空気の間\n・熱貫流率：空気→壁→空気の**全体**\n【つながる語】\n熱貫流率、熱抵抗。", "y": [["単語集", "No.133"]], "k": true},
+{"c": "netsu", "q": "熱貫流率", "a": "壁や窓をはさんだ両側の空気の温度差が1Kのとき、1m²あたり1時間（1秒）に通過する熱量（W/(m²・K)、U値）", "n": "【数字の意味】\n・**小さいほど断熱性能が高い**\n・壁の熱抵抗の合計（室内側の表面＋各層＋中空層＋屋外側の表面）の**逆数**\n【式】\n通過する熱量＝熱貫流率×面積×**内外の温度差**\n【使ってみる】\n窓を単板ガラスからLow-E複層ガラスに替えると、熱貫流率が大きく下がり、暖房負荷とコールドドラフトが減る。\n【つながる語】\n熱抵抗、熱伝導率、熱伝達率、Low-Eガラス。", "y": [["単語集", "No.134"]], "k": true},
+{"c": "netsu", "q": "熱抵抗", "a": "熱の伝わりにくさ（m²・K/W）。熱貫流率の逆数の要素", "n": "【式】\n・材料の層：熱抵抗＝**厚さ÷熱伝導率**\n・壁全体の熱抵抗＝表面の熱抵抗（1/熱伝達率）＋各層の熱抵抗＋中空層の熱抵抗\n・熱貫流率＝1÷壁全体の熱抵抗\n【数字の意味】\n**大きいほど断熱性が高い**。断熱材を**厚く**する、熱伝導率の**小さい**材料を使うと大きくなる。\n【つながる語】\n熱貫流率、熱伝導率、グラスウール。", "y": [["単語集", "No.135"]]},
+{"c": "netsu", "q": "日射熱取得率", "a": "窓などに当たった日射のうち、室内に入ってくる熱の割合（η値）", "n": "【数字の意味】\n・**小さいほど日射を遮る**（夏の冷房負荷が減る）\n・透過してくる日射＋ガラスが吸収してから室内に放出する熱を合わせる\n・冬は日射を入れたいので、**方位・地域で使い分け**る\n【比べる】\n**日射遮蔽係数**：3mm厚の透明ガラスを基準（1）にした比。日射熱取得率は入射日射に対する割合そのもの。\n【つながる語】\n日射遮蔽、Low-Eガラス、ブラインド、年間熱負荷係数。", "y": [["単語集", "No.136"]], "k": true},
+{"c": "netsu", "q": "日射遮蔽係数", "a": "厚さ3mmの透明な板ガラスの日射熱取得を1として、ほかのガラスや日除けの日射熱取得の大きさを表した比", "n": "【数字の意味】\n・**小さいほど日射遮蔽の効果が大きい**\n・同じブラインドでも、**外付け**の方が**内付け**より係数がずっと小さい（室内に熱が入る前に遮る）\n【比べる】\n日射熱取得率は、入射した日射に対する割合。日射遮蔽係数は、**透明板ガラスとの比**。\n【つながる語】\n日射熱取得率、日射遮蔽、ブラインド。", "y": [["単語集", "No.137"]]},
+{"c": "netsu", "q": "Low-Eガラス", "a": "ガラスの表面に特殊な金属膜をコーティングし、放射（遠赤外線）による熱の出入りを小さくした低放射ガラス", "n": "【しくみ】\n・**長波長**の放射（室内の暖房の熱など）を**反射**→断熱性が上がる\n・**複層ガラス**と組み合わせて使う\n【種類】\n・**遮熱型**：膜を**屋外側**のガラスに。日射を遮る（夏・西日向き）\n・**断熱型**：膜を**室内側**のガラスに。日射は取り入れ、熱を逃がさない（寒冷地・冬向き）\n【つながる語】\n熱貫流率、日射熱取得率、ドラフト、露点温度（窓の結露が減る）。", "y": [["単語集", "No.138"]], "k": true},
+{"c": "netsu", "q": "隙間風", "a": "窓・扉のすき間や建物の亀裂から、意図せずに出入りする空気", "n": "【どこで効くか】\n・**冷房負荷・暖房負荷**に入る（顕熱＋潜熱）\n・冬は**ドラフト**の原因\n・**煙突効果**：高層建物では、冬に下の階から外気が入り、上の階から出ていく\n【減らし方】\n**気密化**、風除室（出入口）、回転扉。\n【つながる語】\n冷房負荷、暖房負荷、ドラフト、自然換気。", "y": [["単語集", "No.139"]]},
+{"c": "netsu", "q": "日射熱", "a": "太陽からの放射によって受ける熱", "n": "【内訳】\n・**直達日射**：太陽から直接届く\n・**天空日射**（拡散日射）：空で散乱して届く\n・反射日射：地面や周りの建物から\n【どこで効くか】\n・窓からの日射熱が**冷房負荷の大きな部分**を占める\n・外壁や屋根は日射で表面温度が上がる→**相当外気温度**で考える\n・**東・西面**は朝夕に低い角度から日が入るので遮りにくい\n【つながる語】\n日射熱取得率、日射遮蔽、ブラインド、ライトシェルフ。", "y": [["単語集", "No.140"]]},
+{"c": "netsu", "q": "グラスウール", "a": "ガラスを溶かして細い繊維にし、綿状にした断熱材・吸音材", "n": "【数字の意味】\n・熱伝導率は約**0.04W/(m・K)**前後（密度で変わる）\n・繊維の間に**動かない空気**を閉じ込めて断熱する\n【気をつけること】\n・**湿気・水に弱い**（濡れると断熱性が大きく落ちる）→**防湿層**を室内側に\n・不燃材料\n・吸音材としても使う（ダクトの内張り、消音器）\n【比べる】\nロックウール：岩石などが原料。耐熱性が高く、**耐火被覆**にも使う。", "y": [["単語集", "No.141"]]},
+{"c": "netsu", "q": "ロックウール", "a": "玄武岩や製鉄の副産物（スラグ）などを溶かして繊維状にした断熱材・吸音材", "n": "【特徴】\n・**耐熱性が高い**（グラスウールより高温に強い）\n・鉄骨の**耐火被覆**、吸音天井板（ロックウール化粧吸音板）\n・断熱性能はグラスウールと同程度\n・グラスウールと同じく**湿気に注意**\n【比べる】\nグラスウール：ガラスが原料。断熱・吸音に広く使う。", "y": [["単語集", "No.142"]]},
+{"c": "kucho", "q": "単一ダクト方式", "a": "1台の空調機から1本の主ダクトで、冷風・温風を各室に送る全空気方式", "n": "【種類】\n・**CAV**（定風量）：風量一定、吹出し温度を変える\n・**VAV**（変風量）：吹出し温度一定、部屋ごとに風量を変える\n【特徴】\n・空調機が機械室にまとまる→**保守が楽**、外気冷房・加湿がしやすい\n・**ダクトが太く**、天井裏・シャフトのスペースが要る\n・搬送に空気を使う→**搬送動力が大きい**（水より熱を運ぶ力が小さい）\n【つながる語】\nCAV、VAV、AHU、FCU（水方式と組み合わせる）。", "y": [["単語集", "No.143"]], "k": true},
+{"c": "kucho", "q": "CAV", "a": "定風量方式。吹き出す風量を一定にし、吹出し温度を変えて室温を調節する単一ダクト方式", "n": "【特徴】\n・しくみが簡単で、**換気量が安定**\n・負荷の違う部屋を**個別に調節できない**（同じ系統は同じ温度の風）\n・低負荷でも風量が同じ→**ファンの動力が無駄**\n【どこで】\n負荷が均一な大空間（劇場・ホールなど）、換気量を確保したい所。\n【比べる】\nVAV：吹出し温度一定、部屋ごとに風量を変える。", "y": [["単語集", "No.144"]], "k": true},
+{"c": "kucho", "q": "VAV", "a": "変風量方式。吹出し温度を一定にし、部屋（ゾーン）ごとのVAVユニットで風量を変えて室温を調節する単一ダクト方式", "n": "【特徴】\n・**ゾーンごとに個別制御**できる\n・負荷が小さいときは風量を減らす→**ファンの動力を節約**（インバータと組み合わせる）\n【気をつけること】\n風量を絞りすぎると、**換気量（外気量）が不足**したり、気流分布が悪くなったりする→**最小風量**を設定する。\n【比べる】\nCAV：風量一定、温度を変える。", "y": [["単語集", "No.145"]], "k": true},
+{"c": "kucho", "q": "FCU", "a": "ファンコイルユニット。送風機・冷温水コイル・フィルターを一体にした小型の空調機。冷温水を送って各室で使う", "n": "【特徴】\n・水で熱を運ぶ→**ダクトが細く**て済む（または不要）\n・**ユニットごとに発停・風量の調節**ができる\n・**外気（換気）は別に**取り入れる必要がある（多くはダクト方式と併用）\n・室内に**水配管**がある→漏水・ドレンの心配、保守が各室で必要\n【どこで】\nホテルの客室、病室、事務所の**ペリメータゾーン**。\n【つながる語】\n単一ダクト方式（併用）、ペリメータゾーン、二方弁。", "y": [["単語集", "No.146"]], "k": true},
+{"c": "kucho", "q": "ビル用マルチエアコン", "a": "1台の屋外機に複数の室内機を冷媒配管でつなぎ、室内機ごとに運転できる空調機", "n": "【特徴】\n・**個別運転**しやすい。テナントごとの課金も容易\n・機械室・ダクトが小さくて済む。**中小規模**の事務所で主流\n・**冷暖同時運転型**（熱回収型）もある\n・屋外機の置き場所（屋上・バルコニー）と、**冷媒配管の長さ・高低差**に制約\n・**換気（外気）は別に**全熱交換器などで\n【つながる語】\n個別空調、ヒートポンプ、全熱交換器、グリーン冷媒。", "y": [["単語集", "No.147"]], "k": true},
+{"c": "kucho", "q": "個別空調", "a": "部屋やゾーンごとに、独立して運転・調節できる空調の方式", "n": "【例】\nビル用マルチエアコン、パッケージ型空調機、FCU。\n【良い点】\n・使う所だけ運転→無駄が少ない\n・**残業や休日**の部分運転がしやすい\n・テナントごとの課金\n【比べる】\n**中央式（セントラル）**：熱源機械室で冷水・温水を作り、空調機に送る。大規模で効率よく、保守を集約できるが、部分運転には弱い。", "y": [["単語集", "No.148"]]},
+{"c": "kucho", "q": "ペリメータゾーン", "a": "建物の外周部。外壁・窓からの熱や日射の影響を強く受ける部分", "n": "【範囲】\n年間熱負荷係数（PAL*）では、外壁の中心線から**5m以内**、屋根直下の階、外気に接する床の直上の階。\n【特徴】\n・**方位**と**季節・時刻**で負荷が大きく変わる（東は朝、西は夕方）\n・冬は**暖房**、夏は**冷房**\n【対策】\n・窓下のFCU・ペリメータ用空調機\n・**エアフローウィンドウ**・ダブルスキン・Low-Eガラスで負荷そのものを減らす（**ペリメータレス**）\n【比べる】\nインテリアゾーン：内部発熱が中心。年中冷房になりやすい。", "y": [["単語集", "No.149"]], "k": true},
+{"c": "kucho", "q": "インテリアゾーン", "a": "建物の内側の部分。外気や日射の影響が小さく、内部発熱が主な負荷", "n": "【特徴】\n・照明・OA機器・人の**内部発熱**が主な負荷\n・**冬でも冷房**が要ることがある\n【問題】\n冬に、ペリメータで暖房・インテリアで冷房→同じ部屋で**混合損失**（暖めた空気と冷やした空気の打ち消し合い）。\n【対策】\n**外気冷房**（冬の冷たい外気で冷やす）。\n【つながる語】\nペリメータゾーン、内部発熱、外気冷房。", "y": [["単語集", "No.150"]]},
+{"c": "kucho", "q": "床吹出し空調方式", "a": "二重床（OAフロア）の床下を給気の通り道にし、床の吹出口から空調空気を出す方式", "n": "【特徴】\n・**居住域（床から1.8m程度）**だけを空調→効率がよい\n・吹出口の**位置を変えやすい**（レイアウト変更に強い）\n・暖かい空気は上へ→**温度成層**を利用（天井付近の熱を直接排気）\n・吹出し温度は高め（足元の**冷えすぎ**に注意）\n【どこで】\nOAフロアのある事務所、劇場の客席（座席下吹出し）。\n【つながる語】\n放射空調、ドラフト。", "y": [["単語集", "No.151"]]},
+{"c": "kucho", "q": "放射空調", "a": "天井・床・壁などの表面温度を冷水や温水で調節し、放射によって冷暖房する方式", "n": "【特徴】\n・**気流が少なく、ドラフトがない**、音が静か\n・**平均放射温度**を調節するので、同じ快適さでも空気温度を**冬は低め・夏は高め**にできる→省エネ\n・空気で運ぶより**水で運ぶ**ので搬送動力が小さい\n【気をつけること】\n・冷房時、パネルの表面が**露点温度以下**になると**結露**→除湿は別の空調で\n・応答が遅い\n・**換気は別に**必要\n【つながる語】\n平均放射温度、放射熱、作用温度、露点温度。", "y": [["単語集", "No.152"]], "k": true},
+{"c": "kucho", "q": "外気冷房", "a": "外気の温度（エンタルピー）が室内より低いとき、冷凍機を使わず外気を多く取り入れて冷房する方式", "n": "【どこで効くか】\n・**中間期（春・秋）・冬**に、**内部発熱**で冷房が必要な**インテリアゾーン**\n・事務所・電算室\n【気をつけること】\n・外気の**湿度**（エンタルピー）も確認。温度が低くても湿っていると除湿の負荷が増える\n・外気取入口・ダクトを**大きく**しておく必要\n・冬は**加湿**が増える\n【つながる語】\nナイトパージ、外気負荷、インテリアゾーン、全熱交換器（外気冷房時は止める・バイパス）。", "y": [["単語集", "No.153"]], "k": true},
+{"c": "kucho", "q": "ナイトパージ", "a": "夜間に冷たい外気を取り入れて、建物の躯体や室内にこもった熱を排出すること", "n": "【特徴】\n・**夜間**の外気冷房\n・躯体（コンクリートなど）を冷やしておく→翌朝の**冷房負荷**（立ち上がり）を減らす\n・自然換気（窓）でも、機械換気でもできる\n【気をつけること】\n雨・防犯・外気の湿度。\n【つながる語】\n外気冷房、自然換気、パッシブ手法、熱容量。", "y": [["単語集", "No.154"]]},
+{"c": "kucho", "q": "氷蓄熱", "a": "夜間に冷凍機で氷を作ってためておき、昼間にその氷を溶かして冷房に使う方式", "n": "【良い点】\n・**昼間の電力のピークを減らす**（ピークシフト）。夜間の安い電力を使う\n・冷凍機を**小さく**できる\n・水の**融解潜熱**（約334kJ/kg）を使う→**水蓄熱より槽が小さい**\n・低温の冷水が得られる→大温度差送水で搬送動力を減らせる\n【気をつけること】\n氷を作るために冷凍機の蒸発温度を低くする→**冷凍機の効率（COP）は下がる**。\n【比べる】\n水蓄熱：水の**顕熱**だけ→大きな槽が要る。", "y": [["単語集", "No.155"]], "k": true},
+{"c": "kucho", "q": "水蓄熱", "a": "夜間などに作った冷水・温水を、水槽（多くは地下の二重スラブ内のピット）にためておき、必要なときに使う方式", "n": "【特徴】\n・水の**顕熱**を利用→**大きな槽**が要る（地下の基礎の空間を利用）\n・冷水・温水の**両方**に使える\n・蓄熱槽の水は**消防用水・災害時の雑用水**にも使える\n・冷凍機は普通の効率で運転できる\n【比べる】\n氷蓄熱：**潜熱**を使うので槽が小さいが、冷凍機の効率が下がる。", "y": [["単語集", "No.156"]]},
+{"c": "kucho", "q": "エアフローウィンドウ", "a": "二重にしたガラスの間にブラインドを入れ、室内の空気（還気）をそのすき間に通して排気する窓", "n": "【しくみ】\n・ガラスの間のブラインドで日射を受け止め、温まった空気を**室内に入れずに排出**\n・冬は**内側のガラスの温度**が下がりにくい→窓際の**コールドドラフト**・放射の不快が減る\n【つながる語】\nダブルスキン（屋外の空気を通す）、ペリメータゾーン（ペリメータレス）、ブラインド。\n【比べる】\nエアフローウィンドウは**室内の空気**を通す。ダブルスキンは主に**外気**を通す。", "y": [["単語集", "No.157"]]},
+{"c": "kucho", "q": "ダブルスキン", "a": "外壁を二重のガラス面にし、その間の空間に外気を通して熱を逃がす外皮", "n": "【しくみ】\n・中間の空間で**日射を遮り**（ブラインドを入れる）、温まった空気を**上部から外へ**排出（煙突効果）\n・中間期は**自然換気**の経路にもなる\n・遮音・防風（高層でも窓を開けて換気しやすい）\n【気をつけること】\n費用、清掃、中間の空間の**夏の高温化**、防火（上下階をつなぐ）。\n【比べる】\nエアフローウィンドウは室内の空気（還気）を通す。", "y": [["単語集", "No.158"]]},
+{"c": "kucho", "q": "ヒートポンプ", "a": "冷媒の蒸発・圧縮・凝縮・膨張を繰り返し、低温の所から熱をくみ上げて高温の所へ運ぶ装置", "n": "【しくみ（冷房）】\n・**蒸発器**：冷媒が蒸発し、室内の熱を**吸う**\n・**圧縮機**：冷媒を圧縮して高温・高圧に\n・**凝縮器**：冷媒が凝縮し、熱を屋外へ**捨てる**\n・**膨張弁**：圧力を下げて低温に\n暖房は、四方弁で流れを逆にし、屋外から熱を吸って室内で放す。\n【数字の意味】\n投入した電気の**何倍もの熱**を運べる（COP＞1）。\n【つながる語】\nCOP、空気熱源ヒートポンプ、凝縮器、ヒートポンプ給湯機。", "y": [["単語集", "No.159"]], "k": true},
+{"c": "kucho", "q": "COP", "a": "成績係数。冷凍機やヒートポンプが、投入したエネルギーの何倍の熱を移動（冷却・加熱）できるかを表す値", "n": "【式】\nCOP＝冷却（加熱）能力÷消費エネルギー（電力など）\n【数字の意味】\n・**大きいほど効率がよい**\n・暖房のCOP＝冷房のCOP＋1（理論上）\n・**屋外と室内の温度差が大きいほど低下**（夏の猛暑・冬の極寒）\n・氷蓄熱のように**低い温度**を作るときも低下\n【気をつけること】\n電気の機器とガスの機器を比べるときは、**一次エネルギー**に換算して比べる。\n【つながる語】\nヒートポンプ、APF（年間を通した効率）、ターボ冷凍機、吸収冷凍機。", "y": [["単語集", "No.160"]], "k": true},
+{"c": "kucho", "q": "ターボ冷凍機", "a": "羽根車（遠心式圧縮機）で冷媒を圧縮する、電動の大容量の冷凍機", "n": "【特徴】\n・**大容量**（大規模ビル・地域冷暖房）\n・**COPが高い**（インバータ付きは部分負荷でも高効率）\n・**冷却塔**が要る（凝縮器を冷却水で冷やす）\n【比べる】\n・吸収冷凍機：ガスや蒸気・排熱で動く。電力は少ないが、COPは低く冷却塔が大きい\n・スクリュー冷凍機：中容量\n【つながる語】\n冷却塔、冷却水、冷水、COP、インバータ制御。", "y": [["単語集", "No.161"]], "k": true},
+{"c": "kucho", "q": "吸収冷凍機", "a": "水を冷媒、臭化リチウム水溶液を吸収液とし、熱（ガス・蒸気・排熱）を使って冷水を作る冷凍機", "n": "【しくみ】\n真空に近い容器の中で**水が蒸発**して冷水を冷やす→その水蒸気を**臭化リチウム水溶液が吸収**→溶液を熱で加熱して水を追い出し（再生）→凝縮→繰り返す。\n【特徴】\n・**電力をほとんど使わない**→夏の電力ピークを減らせる\n・**コージェネの排熱**を冷房に使える\n・圧縮機がないので**振動・騒音が少ない**\n・**COPは低い**→捨てる熱が多い→**冷却塔が大きい**\n・冷媒は水（**自然冷媒**）\n・**直だき**型は暖房（温水）も作れる（冷温水機）\n【比べる】\nターボ冷凍機：電動、COPが高い。", "y": [["単語集", "No.162"]], "k": true},
+{"c": "kucho", "q": "冷却塔", "a": "冷凍機から戻った冷却水の一部を蒸発させ、その蒸発潜熱で残りの冷却水を冷やす装置（クーリングタワー）", "n": "【しくみ】\n上から冷却水を散水し、ファンで外気を通す→**一部が蒸発**して熱を奪う。冷えた水を冷凍機の**凝縮器**へ戻す。\n【数字の意味】\n・冷却水は**外気の湿球温度**より下には冷えない\n・蒸発・飛散で減る分を**補給水**で補う（雑用水も使える）\n【気をつけること】\n・**レジオネラ属菌**（ぬるい水・しぶき）→水処理・清掃\n・**騒音・白煙・しぶきの飛散**→外気取入口や隣地から離す、屋上の配置と**目隠し**\n・**ショートサーキット**（排気を自分で吸い込む）を防ぐ\n【種類】\n開放式（冷却水が直接外気に触れる）、密閉式（コイルの中を通す。水質が保たれるが大きい）。", "y": [["単語集", "No.163"]], "k": true},
+{"c": "kucho", "q": "冷水", "a": "冷凍機で作り、空調機やFCUの冷却コイルに送って空気を冷やす水", "n": "【数字の意味（目安）】\n・送水**7℃**前後→空調機で温まって**12℃**前後で戻る（温度差5℃）\n・温度差を大きく（**大温度差送水**）すると流量が減り、**ポンプの搬送動力**が減る\n【間違えやすい】\n・**冷水**：空気を冷やすための水。**冷凍機→空調機**\n・**冷却水**：冷凍機の熱を捨てるための水。**冷凍機→冷却塔**\n【つながる語】\n冷却水、冷却コイル、二方弁、氷蓄熱。", "y": [["単語集", "No.164"]], "k": true},
+{"c": "kucho", "q": "冷却水", "a": "冷凍機の凝縮器で冷媒の熱を受け取り、冷却塔へ運んで捨てるための水", "n": "【数字の意味（目安）】\n冷却塔で**32℃**前後に冷えて冷凍機へ→凝縮器で温まって**37℃**前後で冷却塔へ。\n【間違えやすい】\n**冷水**（7℃前後、空気を冷やす）とは別の系統。冷却水は**ぬるい**。\n【なぜ冷却塔で冷水を作らないか】\n冷却塔は湿球温度（夏で25〜27℃程度）より下には冷やせない。空気を冷やして**除湿**するには、露点温度より低い7℃前後の水が要る→冷凍機が必要。\n【つながる語】\n冷却塔、冷水、凝縮器、吸収冷凍機（冷却水量が多い）。", "y": [["単語集", "No.165"]], "k": true},
+{"c": "kucho", "q": "インバータ制御", "a": "周波数を変えてモーターの回転数を連続的に変え、ポンプ・ファン・圧縮機の出力を調節する制御", "n": "【数字の意味】\n・ポンプ・ファンの動力は**回転数の3乗**に比例（流量は1乗、圧力は2乗）\n・流量を**8割**に落とせば、動力は**約5割**（0.8³≒0.51）\n→弁やダンパーで絞るより、**回転数を下げる方がはるかに省エネ**\n【どこで】\nVAVのファン、冷温水ポンプ（変流量）、冷凍機、ビル用マルチ、ポンプ直送方式。\n【つながる語】\nVAV、二方弁、ポンプ直送方式、ターボ冷凍機。", "y": [["単語集", "No.166"]], "k": true},
+{"c": "kucho", "q": "AHU", "a": "エアハンドリングユニット。フィルター・冷却コイル・加熱コイル・加湿器・送風機を一つの箱に収めた空調機", "n": "【構成（空気の流れの順）】\n外気・還気の混合→**エアフィルター**→**冷却コイル**→**加熱コイル**→**加湿器**→**送風機**→ダクトへ\n【特徴】\n熱源（冷凍機・ボイラー）から**冷水・温水**をもらい、空気を処理する。機械室に置く。\n【つながる語】\n単一ダクト方式、冷却コイル、加熱コイル、エアフィルター、外気取入口。", "y": [["単語集", "No.167"]]},
+{"c": "kucho", "q": "冷却コイル", "a": "冷水や冷媒を通した管の束（フィン付き）に空気を通し、空気を冷却・除湿する熱交換器", "n": "【しくみ】\n・空気を**露点温度以下**に冷やす→水蒸気が凝縮して**除湿**\n・凝縮した水（**ドレン**）を受けて排水→**ドレンパン**、排水は**間接排水**\n【気をつけること】\n・ドレンパンの**汚れ・菌の繁殖**\n・コイルの**通過風速**（速すぎるとドレンが飛ぶ）\n【つながる語】\n加熱コイル、露点温度、冷水、湿り空気線図、再熱。", "y": [["単語集", "No.168"]]},
+{"c": "kucho", "q": "加熱コイル", "a": "温水や蒸気を通した管の束（フィン付き）に空気を通し、空気を加熱する熱交換器", "n": "【どこで】\n・冬の暖房\n・夏の**再熱**（冷却除湿の後で温め直す）\n【気をつけること】\n寒冷地では、外気を取り入れる側のコイルの**凍結**（冷水コイルも同じ）→予熱・凍結防止。\n【つながる語】\n冷却コイル、再熱、AHU、ボイラー。", "y": [["単語集", "No.169"]]},
+{"c": "kucho", "q": "全熱交換器", "a": "換気で捨てる排気と、取り入れる外気との間で、顕熱と潜熱（温度と湿度）の両方を交換する装置", "n": "【数字の意味】\n・全熱交換効率は**60〜70%程度**\n・**外気負荷を大きく減らせる**\n【気をつけること】\n・**中間期**（外気冷房をしたいとき）は熱交換すると逆効果→**バイパス**して止める\n・厨房・便所など**汚れた排気**は通さない（においや汚れが外気側に移る）\n【比べる】\n顕熱交換器：温度だけ交換する。\n【つながる語】\n外気負荷、外気冷房、第一種換気、ビル用マルチエアコン。", "y": [["単語集", "No.170"]], "k": true},
+{"c": "kucho", "q": "外気取入口", "a": "換気・空調のために、外気を取り入れる開口（ガラリなど）", "n": "【気をつけること】\n・**排気口・冷却塔・駐車場・厨房の排気**から**離す**（汚れた空気を吸い込まない＝ショートサーキット防止）\n・道路・地面から高さを取る（ほこり・排ガス）\n・**雨・雪の吹き込み**を防ぐガラリ、防虫網\n・通過風速を抑える（**騒音**・雨の吸い込み）\n【つながる語】\nガラリ、冷却塔、外気冷房（外気取入口を大きく）。", "y": [["単語集", "No.171"]], "k": true},
+{"c": "kucho", "q": "吹出口", "a": "空調した空気を室内に吹き出す口", "n": "【種類】\n・**アネモ形**（天井、ふく流）：拡散がよい\n・**ライン形**（スロット形）：窓際・意匠性\n・**ノズル形**：大空間で遠くまで届かせる（到達距離が長い）\n・**ユニバーサル形**（壁）、床吹出口\n【気をつけること】\n・**到達距離**と**拡散**、居住域の気流速度（ドラフト）\n・冷房は冷気が**下がる**、暖房は暖気が**上がる**\n【つながる語】\n吸込口、アネモ形吹出口、ドラフト。", "y": [["単語集", "No.172"]]},
+{"c": "kucho", "q": "吸込口", "a": "室内の空気を空調機へ戻す（還気）・排気するために吸い込む口", "n": "【特徴】\n・吸込口付近の気流は**ごく近くでしか速くならない**（吹出しと違い、遠くまで影響しない）\n・だから、室内の**気流分布は吹出口で決まる**\n【気をつけること】\n・吹出口と**近すぎる**と、吹き出した空気をすぐ吸い込む（**ショートサーキット**）\n・吸込口の通過風速が大きいと**騒音**\n【つながる語】\n吹出口、ガラリ。", "y": [["単語集", "No.173"]]},
+{"c": "kucho", "q": "アネモ形吹出口", "a": "天井に付け、何重かの円すい状の羽根から空気を放射状に吹き出す吹出口", "n": "【特徴】\n・周りの室内空気を**誘引**しながら混ぜて吹き出す→**温度差が早くなじむ**、**ドラフトが起きにくい**\n・事務所の天井で最も一般的\n・**到達距離は短め**→天井の高い大空間には向かない（ノズル形を使う）\n【つながる語】\n吹出口、ドラフト、気流速度。", "y": [["単語集", "No.174"]]},
+{"c": "kucho", "q": "ダンパー", "a": "ダクトの中に設け、風量の調節や、空気・煙・火の流れを止めるための板（羽根）", "n": "【種類】\n・**風量調節ダンパー**（VD）：風量のバランスを取る\n・**防火ダンパー**（FD）：防火区画の貫通部。温度ヒューズで閉じる\n・**防煙ダンパー**（SD）：煙感知器と連動して閉じる\n・逆流防止ダンパー（CD）\n・モーターダンパー（MD）：自動制御\n【気をつけること】\n**点検口**を設けて、作動を点検できるようにする。\n【つながる語】\n防火ダンパー、局部圧力損失、静圧。", "y": [["単語集", "No.175"]]},
+{"c": "kucho", "q": "局部圧力損失", "a": "ダクトや配管の曲がり・分岐・拡大縮小・弁・ダンパーなどで、局所的に生じる圧力の損失", "n": "【数字の意味】\n・損失は**動圧（＝速度の2乗に比例）×局部抵抗係数**\n・**流速が大きいほど**、曲がりが急なほど大きい\n【比べる】\n・**摩擦損失**：まっすぐな管の長さに比例する損失\n・局部圧力損失：形が変わる所で生じる損失\n両方の合計が、ファン・ポンプが受け持つ**全圧（全揚程）**になる。\n【つながる語】\n静圧、ポンプの全揚程、ダンパー。", "y": [["単語集", "No.176"]]},
+{"c": "kucho", "q": "静圧", "a": "流れている空気（流体）が、管の壁を押す圧力。流れの方向に関係なく働く", "n": "【数字の意味】\n・**全圧＝静圧＋動圧**\n・動圧＝流れの速さによる圧力（1/2×密度×速度²）\n・ダクトの圧力損失の分だけ、静圧が下がっていく\n【どこで】\n・送風機の能力は「**風量**と**静圧（機外静圧）**」で表す\n・ダクトが長い・曲がりが多いほど、大きな静圧の送風機が要る\n【つながる語】\n局部圧力損失、ポンプの全揚程。", "y": [["単語集", "No.177"]]},
+{"c": "kucho", "q": "ボイラー", "a": "燃料を燃やして水を加熱し、温水や蒸気を作る装置", "n": "【種類】\n・鋼製・鋳鉄製ボイラー、炉筒煙管ボイラー（大容量・蒸気）\n・**貫流ボイラー**（小型・立ち上がりが速い。複数台の台数制御）\n・**真空式温水発生機**・無圧式温水発生機（缶体内が大気圧以下・大気圧→法的な**ボイラーに該当しない**ので扱いが楽）\n【気をつけること】\n・**煙突**・燃料・燃焼用の**給気**（換気）\n・資格者による取扱い（種類・規模による）\n【つながる語】\n加熱コイル、中央式給湯方式、ヒートポンプ（代わる手段）。", "y": [["単語集", "No.178"]]},
+{"c": "kucho", "q": "空気熱源ヒートポンプ", "a": "外気（空気）を熱源とし、外気から熱をくみ上げて暖房（冷房時は外気へ放熱）するヒートポンプ", "n": "【特徴】\n・**冷却塔もボイラーも要らない**（1台で冷暖房）\n・屋外に置くだけでよい→中小規模で広く使う（ビル用マルチ・チリングユニット）\n・**外気温が低いと暖房の効率・能力が下がる**\n・冬は屋外機のコイルに**霜**が付く→**デフロスト（除霜）運転**が必要\n【比べる】\n水熱源（地中熱・河川水・下水）は温度が年間安定→効率がよい。\n【つながる語】\nヒートポンプ、COP、ビル用マルチエアコン。", "y": [["単語集", "No.179"]]},
+{"c": "kucho", "q": "凝縮器", "a": "冷凍機・ヒートポンプで、圧縮されて高温・高圧になった冷媒ガスから熱を奪い、液体に戻す熱交換器", "n": "【どこへ熱を捨てるか】\n・**水冷式**：冷却水→**冷却塔**\n・**空冷式**：外気（屋外機のファン）\n【つながる語】\n・**蒸発器**：反対側。冷媒が蒸発して熱を吸う（冷水を作る）\n・ヒートポンプの暖房では、凝縮器で出る熱を**利用**する\n【使ってみる】\nターボ冷凍機の凝縮器で温まった冷却水は、冷却塔で冷やされて再び凝縮器に戻る。", "y": [["単語集", "No.180"]]},
+{"c": "kucho", "q": "二方弁", "a": "流れを一方向に絞って流量を調節する制御弁。コイルへの流量そのものを変える", "n": "【特徴】\n・負荷に応じて**流量が変わる**（**変流量方式**）\n・ポンプを**インバータ**で回転数制御すれば、**搬送動力を大きく減らせる**\n【比べる】\n**三方弁**：コイルに流さない分をバイパスさせる→系統全体の流量は**一定**（定流量）。ポンプの動力は減らない。\n【つながる語】\nインバータ制御、冷水、バイパス、FCU。", "y": [["単語集", "No.181"]]},
+{"c": "kucho", "q": "ガラリ", "a": "外気の取入れや排気のために、外壁・扉などに設ける羽根板（ルーバー）付きの開口", "n": "【数字の意味】\n・羽根があるので、見かけの面積より**実際に空気が通る面積（有効開口面積）**は小さい（開口率）\n・**通過風速**を抑えないと、**騒音**や**雨の吸い込み**が起こる\n【気をつけること】\n・**雨仕舞い**（水切り形の羽根、防雨ガラリ）、**防虫網**\n・外気取入口と排気口は離す\n【つながる語】\n外気取入口、有効開口面積、流量係数。", "y": [["単語集", "No.182"]]},
+{"c": "kucho", "q": "エアフィルター", "a": "空気中の粉じんなどを捕集して取り除く装置", "n": "【種類（性能が低い→高い）】\n粗じん用→中性能→**HEPA**→ULPA（クリーンルーム）\n【数字の意味】\n・性能が高いほど**圧力損失**が大きい→ファンの動力が増える\n・汚れるほど圧力損失が増える→**交換・清掃**\n【どこで】\n空調機（AHU・FCU）の入口、外気取入口、クリーンルーム。\n【つながる語】\n浮遊粉じん、クリーンルーム、AHU。", "y": [["単語集", "No.183"]]},
+{"c": "kucho", "q": "バイパス", "a": "機器や弁を通らずに、迂回して流れる経路", "n": "【どこで】\n・**全熱交換器**のバイパス：中間期・外気冷房時に、熱交換せずに外気を入れる\n・**三方弁**のバイパス：コイルに流さない分を戻す\n・ポンプや機器の**故障・保守時**に、迂回して運転を続ける\n・**減圧弁・量水器**など、取り替えるときに断水しないための回路\n【つながる語】\n全熱交換器、二方弁、外気冷房。", "y": [["単語集", "No.184"]]},
+{"c": "kanki", "q": "自然換気", "a": "機械（ファン）を使わず、風の力（風力換気）や室内外の温度差（温度差換気）で行う換気", "n": "【数字の意味】\n・**風力換気**：換気量は**風速に比例**\n・**温度差換気**：換気量は**開口の高低差の平方根**と**内外温度差の平方根**に比例→**上下に離れた開口**ほど効く\n・どちらも**有効開口面積**に比例\n【気をつけること】\n・天候で換気量が**変わる**（不安定）\n・温度差換気では、上下の開口の間に**中性帯**（内外の圧力差がゼロの高さ）ができる\n【つながる語】\n有効開口面積、流量係数、ナイトパージ、ダブルスキン。", "y": [["単語集", "No.185"]], "k": true},
+{"c": "kanki", "q": "有効開口面積", "a": "開口の面積に流量係数を掛けた、実際に空気が通ると考えてよい面積（αA）", "n": "【式】\n有効開口面積＝**流量係数α×開口面積A**\n【合成（覚えどころ）】\n・**並列**（同じ壁に並んだ開口）：**単純に足す**\n・**直列**（空気が順に通る開口）：1/(αA)²を足して逆数の平方根\n→直列にすると、**小さい方の開口より小さく**なる\n【使ってみる】\n同じ大きさの開口が2つ直列に並ぶと、合成した有効開口面積は1つのときの約0.7倍（1/√2）になる。", "y": [["単語集", "No.186"]], "k": true},
+{"c": "kanki", "q": "流量係数", "a": "開口の形による空気の通りにくさを表す係数（α）。開口面積に掛けて有効開口面積を求める", "n": "【数字の意味】\n・**1より小さい**\n・**普通の窓**（単純な開口）で**約0.6〜0.7**\n・**ガラリ**など羽根のある開口はもっと**小さい**\n【使ってみる】\n同じ大きさの窓でも、ガラリを付けると流量係数が小さくなり、換気量が減る。\n【つながる語】\n有効開口面積、ガラリ、自然換気。", "y": [["単語集", "No.187"]]},
+{"c": "kanki", "q": "換気回数", "a": "1時間あたりの換気量を、部屋の容積で割った値（回/h）", "n": "【式】\n換気回数＝換気量（m³/h）÷室容積（m³）\n【数字の意味】\n・**大きいほど**室内の空気が速く入れ替わる\n・住宅の居室の**24時間換気**：**0.5回/h以上**\n・同じ換気回数でも、**天井の高い部屋**は換気量が大きい\n【間違えやすい】\n換気回数1回/hでも、部屋の空気が1時間で**全部入れ替わるわけではない**（入った外気と室内空気が混ざるため）。\n【つながる語】\n必要換気量、24時間換気。", "y": [["単語集", "No.188"]], "k": true},
+{"c": "kanki", "q": "必要換気量", "a": "室内の汚染物質の濃度を、許容値以下に保つために必要な換気量", "n": "【式（ザイデルの式）】\n必要換気量Q＝汚染物質の発生量M÷（許容濃度C−外気の濃度C₀）\n【数字の意味】\n・CO2を指標にすると、事務作業の人1人あたり**約30m³/h**（許容1000ppm、外気400ppm程度として）\n・**外気の濃度が高い**ほど、必要換気量は**大きく**なる\n・建築基準法の居室の換気：**20m³/h・人**（機械換気の有効換気量の算定）\n【つながる語】\n二酸化炭素濃度、換気回数、外気負荷。", "y": [["単語集", "No.189"]], "k": true},
+{"c": "kanki", "q": "二酸化炭素濃度", "a": "空気中のCO2の割合。室内では、人の呼気で増え、換気の良し悪しの指標になる", "n": "【数字の意味】\n・外気：約**400ppm**（0.04%）、増え続けている\n・中央管理方式の基準：**1000ppm以下**\n・1000ppmそのものが体に有害なのではなく、**ほかの汚染物質も増えている目安**として使う\n【どこで】\n・CO2センサーで**外気量を制御**（人が少ないときは外気を減らす→外気負荷の削減）\n【つながる語】\n必要換気量、中央管理方式、外気負荷。", "y": [["単語集", "No.190"]], "k": true},
+{"c": "kanki", "q": "第一種換気", "a": "給気・排気の両方を機械（ファン）で行う換気", "n": "【特徴】\n・**最も確実**に換気量・気流をコントロールできる\n・室内の圧力を**正圧にも負圧にも**できる\n・**全熱交換器**を組み込める\n【どこで】\n・空調している事務所・劇場など一般的な建物\n・**厨房**（大量の排気と給気のバランス）\n・機械室、地下駐車場\n【比べる】\n第二種：給気だけ機械→**正圧**。第三種：排気だけ機械→**負圧**。", "y": [["単語集", "No.191"]], "k": true},
+{"c": "kanki", "q": "第二種換気", "a": "給気を機械（ファン）で、排気を自然（排気口）で行う換気。室内は正圧になる", "n": "【特徴】\n室内が**正圧**→外から汚れた空気が**入ってこない**。\n【どこで】\n・**クリーンルーム**\n・**手術室**\n・燃焼用の空気が要る**ボイラー室・発電機室**\n【間違えやすい】\n汚染物質や臭気が出る部屋に使うと、**周りの部屋へ漏れ出す**ので不向き。\n【比べる】\n第三種：負圧にして、汚れた空気を外に漏らさない。", "y": [["単語集", "No.192"]], "k": true},
+{"c": "kanki", "q": "第三種換気", "a": "排気を機械（ファン）で、給気を自然（給気口）で行う換気。室内は負圧になる", "n": "【特徴】\n室内が**負圧**→臭気・湿気・汚染物質が**周りの部屋へ漏れない**。\n【どこで】\n・**便所・浴室・湯沸室**\n・**感染症の病室**（隔離）\n・住宅の24時間換気（各室に給気口、トイレなどで排気）\n【比べる】\n第二種：正圧にして、汚れた空気を入れない。", "y": [["単語集", "No.193"]], "k": true},
+{"c": "kanki", "q": "陽圧", "a": "室内の気圧を、周りの部屋や屋外より高くした状態（正圧）", "n": "【何のためか】\n外や周りの部屋から、**汚れた空気・虫・ほこりが入ってこない**ようにする。\n【どこで】\nクリーンルーム、手術室、無菌室、建物全体を少し陽圧にして**隙間風**を減らす。\n【つながる語】\n第二種換気、陰圧、加圧防排煙（避難経路を陽圧にして煙を入れない）。", "y": [["単語集", "No.194"]]},
+{"c": "kanki", "q": "陰圧", "a": "室内の気圧を、周りの部屋や屋外より低くした状態（負圧）", "n": "【何のためか】\n室内の**臭気・湿気・汚染物質・病原体**を、**周りに漏らさない**。\n【どこで】\n便所、浴室、厨房、**感染症の隔離病室**、実験室（有害物質を扱う）。\n【つながる語】\n第三種換気、陽圧、排気フード。", "y": [["単語集", "No.195"]]},
+{"c": "kanki", "q": "排気フード", "a": "厨房のコンロや実験台など、汚染物質・熱が発生する場所の真上（周り）に設け、それを局所的に吸い込んで排気する覆い", "n": "【特徴】\n・発生源の近くで**局所的に捕集**→部屋全体を換気するより**少ない換気量**で済む\n・フードは発生源より**大きく**し、高さは低いほど効果的\n【気をつけること】\n・**厨房**の排気ダクト：油脂が付着→**グリスフィルター**、清掃、火災時に燃え広がる→防火ダンパーの温度ヒューズは**120℃**\n・排気した分の**給気**を確保（負圧になりすぎると扉が開かない、燃焼が悪くなる）\n【つながる語】\n第一種換気、防火ダンパー、陰圧。", "y": [["単語集", "No.196"]]},
+{"c": "kanki", "q": "防煙区画", "a": "火災の煙が広がるのを防ぐため、防煙壁（防煙垂れ壁など）で区切った区画", "n": "【数字の意味】\n・**床面積500m²以内**ごとに区画する（排煙設備の場合）\n・区切りには**防煙垂れ壁**（天井から50cm以上下方へ突出）や間仕切り壁\n【比べる】\n・**防火区画**：火（炎・熱）を止める。耐火構造の壁・床・防火設備\n・**防煙区画**：煙を一時的にためて広がりを遅らせる。煙を**排煙口**から出す単位\n【つながる語】\n防煙垂れ壁、排煙口、自然排煙、機械排煙。", "y": [["単語集", "No.197"]], "k": true},
+{"c": "kanki", "q": "防煙垂れ壁", "a": "天井から下方に突き出して、煙の横方向への広がりを食い止める壁（不燃材料）", "n": "【数字の意味】\n天井面から**50cm以上**下方に突き出す。\n【しくみ】\n煙は天井に沿って広がる→垂れ壁で**一時的にためて**、その間に排煙口から出す。\n【気をつけること】\n・**不燃材料**（網入りガラス・鉄板など）。ガラスは割れて落ちないもの\n・天井が高い大空間では、垂れ壁を深くするか、**可動式**（火災時に下りる）\n【つながる語】\n防煙区画、排煙口。", "y": [["単語集", "No.198"]]},
+{"c": "kanki", "q": "自然排煙", "a": "外気に面した窓などの開口から、煙の浮力（自然の力）で排煙する方式", "n": "【数字の意味】\n排煙上有効な開口面積：**防煙区画の床面積の1/50以上**。\n開口は**天井から80cm以内**の高さにある部分（防煙垂れ壁の下端より上）。\n【特徴】\n・ファンも電源も要らない\n・**外の風**の影響を受ける（風が吹き込むと排煙できない）\n【つながる語】\n防煙区画、排煙口、機械排煙。", "y": [["単語集", "No.199"]], "k": true},
+{"c": "kanki", "q": "機械排煙", "a": "排煙機（ファン）で強制的に煙を吸い出す排煙方式", "n": "【数字の意味】\n・排煙機の能力：**120m³/min以上**、かつ防煙区画の床面積**1m²につき1m³/min以上**\n・2以上の防煙区画を受け持つ場合は、最大の区画の床面積1m²につき**2m³/min以上**\n【特徴】\n・外の風の影響を受けにくい\n・**予備電源**が必要\n・煙を吸い出した分、どこかから空気が入ってくる（給気経路）\n【つながる語】\n排煙機、排煙口、防煙区画、自然排煙。", "y": [["単語集", "No.200"]], "k": true},
+{"c": "kanki", "q": "加圧防排煙", "a": "階段室・附室などの避難経路に給気して圧力を高め、煙を入れないようにしつつ、火災室の煙を排出する方式", "n": "【しくみ】\n避難経路（附室）を**加圧**（陽圧）→煙が流れ込まない。火災室側から煙を外へ逃がす。\n【特徴】\n・高層建築物の**特別避難階段の附室**、非常用エレベーターの乗降ロビーなど\n・**扉の開閉**に必要な力が大きくなりすぎないよう、圧力の調整が要る\n【つながる語】\n陽圧、機械排煙、非常用エレベーター。", "y": [["単語集", "No.201"]]},
+{"c": "kanki", "q": "排煙口", "a": "煙を排出するために、天井や壁の上部に設ける開口", "n": "【数字の意味】\n・防煙区画の各部分から**水平距離30m以内**\n・**天井または壁の上部**（天井から**80cm以内**かつ防煙垂れ壁の下端より上）\n【気をつけること】\n・**手動開放装置**：床から**80cm以上1.5m以下**の高さ（壁）、天井から吊る場合は床から約1.8mの高さ\n・普段は閉じていて、火災時に開ける（機械排煙）\n・避難の方向（出口）と**煙の流れ**が逆にならないように配置\n【つながる語】\n防煙区画、自然排煙、機械排煙、排煙機。", "y": [["単語集", "No.202"]], "k": true},
+{"c": "kanki", "q": "排煙機", "a": "機械排煙で、排煙ダクトを通して煙を吸い出し屋外へ出す送風機", "n": "【数字の意味】\n・**120m³/min以上**、かつ防煙区画の床面積1m²につき1m³/min以上（2区画以上を受け持つときは最大区画の床面積1m²につき2m³/min以上）\n・**高温の煙**（280℃程度で30分など）でも運転できること\n【気をつけること】\n・**予備電源**（停電でも動く）\n・屋上などに置き、排出口は周りの建物・**外気取入口から離す**\n【つながる語】\n機械排煙、排煙口、自家発電設備。", "y": [["単語集", "No.203"]]},
+{"c": "kanki", "q": "防火ダンパー", "a": "防火区画を貫通するダクトに設け、火災の熱で温度ヒューズが溶けて自動的に閉じ、火と煙の通り道をふさぐダンパー（FD）", "n": "【数字の意味（温度ヒューズの作動温度）】\n・一般の空調・換気ダクト：**72℃**\n・**厨房**の排気ダクト：**120℃**（普段から温かい）\n・**排煙**ダクト：**280℃**（排煙中は閉じてはいけない）\n【気をつけること】\n・防火区画の**壁・床の近く**に設け、その間のダクトは**1.5mm以上**の鉄板\n・**点検口**を設ける\n【つながる語】\nダンパー、防煙区画、排気フード、排煙機。", "y": [["単語集", "No.204"]], "k": true},
+{"c": "kanki", "q": "24時間換気", "a": "シックハウス対策として、居室に常時運転する機械換気設備を設けること（2003年の建築基準法改正で義務化）", "n": "【数字の意味】\n・住宅の居室：**換気回数0.5回/h以上**\n・住宅以外の居室：**0.3回/h以上**\n【気をつけること】\n・**常時**運転（止めない）。スイッチは誤って切られにくい形に\n・**給気口と排気口の位置**（空気が部屋全体を通るように）\n・ドアの**アンダーカット**など、部屋から部屋への空気の通り道\n【つながる語】\nシックハウス症候群、ホルムアルデヒド、換気回数、第三種換気（住宅で多い）。", "y": [["単語集", "No.205"]], "k": true},
+{"c": "denki", "q": "周波数", "a": "交流の電圧・電流の向きが1秒間に入れ替わる回数（Hz）", "n": "【数字の意味】\n・**東日本50Hz、西日本60Hz**（境はおおむね静岡県の富士川〜新潟県の糸魚川あたり）\n・モーターの回転数は周波数に比例→周波数で**ポンプ・ファンの能力が変わる**機器がある\n【どこで】\n・**インバータ**は周波数を変えてモーターの回転数を制御する\n・東西の電力融通には**周波数変換所**が要る\n【つながる語】\nインバータ制御、力率。", "y": [["単語集", "No.206"]]},
+{"c": "denki", "q": "力率", "a": "皮相電力のうち、実際に仕事をする有効電力の割合（cosθ）", "n": "【式】\n力率＝**有効電力÷皮相電力**\n【数字の意味】\n・**1に近いほど**よい（電気が無駄なく使われている）\n・モーター（誘導性の負荷）が多いと、電流が遅れて力率が**下がる**\n・力率が低いと、同じ仕事をするのに**大きな電流**が流れる→電線・変圧器が大きくなる、損失が増える\n【改善】\n**進相コンデンサ**を入れる。電気料金の**力率割引**がある。\n【つながる語】\n有効電力、皮相電力、進相コンデンサ。", "y": [["単語集", "No.207"]], "k": true},
+{"c": "denki", "q": "有効電力", "a": "実際に熱や動力として消費される電力（W、kW）", "n": "【式】\n有効電力＝電圧×電流×**力率**\n【比べる】\n・**皮相電力**（VA）：電圧×電流。見かけの電力\n・**無効電力**（var）：行ったり来たりするだけで仕事をしない分\n・皮相電力²＝有効電力²＋無効電力²\n【つながる語】\n皮相電力、力率。電力量（kWh）は有効電力×時間。", "y": [["単語集", "No.208"]]},
+{"c": "denki", "q": "皮相電力", "a": "電圧と電流を単純に掛けた見かけの電力（VA、kVA）", "n": "【数字の意味】\n・**変圧器・UPS・発電機の容量**は皮相電力（**kVA**）で表す（流せる電流の大きさで決まるから）\n・有効電力＝皮相電力×力率\n【使ってみる】\n力率が0.8の負荷で有効電力が80kWなら、皮相電力は100kVAとなり、変圧器は100kVA以上の容量が要る。\n【つながる語】\n有効電力、力率、変圧器。", "y": [["単語集", "No.209"]]},
+{"c": "denki", "q": "低圧", "a": "電気設備の技術基準で、交流600V以下・直流750V以下の電圧", "n": "【電圧の区分（覚えどころ）】\n・**低圧**：交流**600V以下**、直流**750V以下**\n・**高圧**：低圧を超え、**7000V以下**\n・**特別高圧**：**7000Vを超える**\n【受電の区分（契約電力の目安）】\n・**50kW未満**：低圧で受電\n・**50kW以上2000kW未満**：**高圧**（6.6kV）で受電→建物に**受変電設備**\n・**2000kW以上**：**特別高圧**（22kV・66kVなど）\n【つながる語】\n受変電設備、特別高圧受電、低圧幹線。", "y": [["単語集", "No.210"]], "k": true},
+{"c": "denki", "q": "受変電設備", "a": "電力会社から高圧・特別高圧で受電し、建物で使う低圧に変圧して配る設備", "n": "【構成】\n受電→**遮断器**（保護）→**変圧器**（電圧を下げる）→配電盤→低圧幹線→分電盤\n・**進相コンデンサ**（力率改善）、計器、保護継電器\n【置き場所】\n・**電気室**（屋内）か、**キュービクル**（屋外・屋上にも）\n・**浸水**しない位置（地下は避ける傾向）、機器の**搬入・更新**経路\n【つながる語】\nキュービクル、変圧器、遮断器、特別高圧受電。", "y": [["単語集", "No.211"]], "k": true},
+{"c": "denki", "q": "キュービクル", "a": "受変電設備の機器を、金属製の箱に収めたもの（キュービクル式高圧受電設備）", "n": "【特徴】\n・**コンパクト**で、工場で組み立てて据え付ける→工期短縮\n・**屋外・屋上**にも置ける（電気室がいらない）\n・中小規模の建物で一般的\n【気をつけること】\n・前面・背面などに**保守・点検の離隔距離**\n・**騒音**（変圧器のうなり）、屋上なら**荷重**と地震時の固定\n【つながる語】\n受変電設備、変圧器。", "y": [["単語集", "No.212"]]},
+{"c": "denki", "q": "特別高圧受電", "a": "7000Vを超える電圧（22kV・33kV・66kVなど）で受電すること", "n": "【どこで】\n契約電力が**2000kW以上**の**大規模**な建物・工場・地域冷暖房。\n【特徴】\n・受電方式で**信頼性**が変わる：1回線受電、2回線受電（本線・予備線）、**スポットネットワーク受電**\n・特別高圧の**変圧器**を持つ→電気室が大きくなる\n【つながる語】\nスポットネットワーク受電方式、受変電設備、低圧。", "y": [["単語集", "No.213"]]},
+{"c": "denki", "q": "変圧器", "a": "電磁誘導を利用して、交流の電圧を上げたり下げたりする機器（トランス）", "n": "【数字の意味】\n・容量は**kVA**（皮相電力）\n・負荷が小さいときも**鉄損**（無負荷損）が出続ける→**高効率変圧器**（トップランナー変圧器）\n【種類】\n油入変圧器、**モールド変圧器**（樹脂で固めた乾式。**燃えにくい**ので屋内のビルで多い）。\n【気をつけること】\n発熱→電気室の**換気・冷房**、うなり音・振動。\n【つながる語】\n受変電設備、皮相電力、キュービクル。", "y": [["単語集", "No.214"]]},
+{"c": "denki", "q": "遮断器", "a": "電路に異常（過電流・短絡・地絡）が起きたとき、自動的に回路を切り離す機器", "n": "【種類】\n・**高圧の遮断器**：真空遮断器（VCB）など。受変電設備に使う\n・**配線用遮断器**（MCCB、いわゆるブレーカー）：低圧の幹線・分岐回路の**過電流・短絡**から守る\n・**漏電遮断器**（ELCB）：**地絡（漏電）**も検出して切る\n【比べる】\n開閉器（スイッチ）：通常の入り切り。遮断器：**事故電流**も切れる。\n【つながる語】\n漏電遮断器、分岐回路、分電盤、地絡。", "y": [["単語集", "No.215"]]},
+{"c": "denki", "q": "漏電遮断器", "a": "電路の地絡（漏電）を検出すると、自動的に回路を切る遮断器（ELCB）", "n": "【しくみ】\n行きの電流と帰りの電流の**差**（＝どこかに漏れている電流）を検出して切る。\n【どこで】\n・**水気・湿気**のある所（浴室・台所・屋外のコンセント、洗濯機）\n・人が触れるおそれのある金属製の機器\n・**感電**・**漏電火災**の防止\n【気をつけること】\n接地（アース）とあわせて考える。\n【つながる語】\n地絡、接地、遮断器、分電盤。", "y": [["単語集", "No.216"]], "k": true},
+{"c": "denki", "q": "地絡", "a": "電路が、大地（地面）や大地とつながった金属などと電気的につながってしまうこと（漏電）", "n": "【危険】\n・機器の外箱に電気が流れ、人が触れると**感電**\n・漏れた電流で発熱し**漏電火災**\n【防ぎ方】\n・**接地**（アース）で、漏れた電流を大地へ逃がす\n・**漏電遮断器**で回路を切る\n【比べる】\n**短絡**（ショート）：電線どうしが直接つながること。地絡は**大地**とつながること。\n【つながる語】\n接地、漏電遮断器。", "y": [["単語集", "No.217"]]},
+{"c": "denki", "q": "接地", "a": "電気機器の外箱や電路の一部を、導線で大地（地面）につなぐこと（アース）", "n": "【目的】\n・地絡したとき、外箱の電位を低く保ち**感電を防ぐ**\n・漏電遮断器を確実に働かせる\n・雷・静電気・ノイズ対策\n【種類（覚えどころ）】\n・**A種**：高圧・特別高圧の機器の外箱（10Ω以下）\n・**B種**：変圧器の低圧側の中性点など\n・**C種**：**300Vを超える**低圧機器の外箱（10Ω以下）\n・**D種**：**300V以下**の低圧機器の外箱（100Ω以下）\n【つながる語】\n地絡、漏電遮断器、避雷設備、SPD。", "y": [["単語集", "No.218"]]},
+{"c": "denki", "q": "進相コンデンサ", "a": "受変電設備に設け、モーターなどの遅れ電流を打ち消して力率を改善するコンデンサ", "n": "【数字の意味】\n・力率が**1に近づく**→同じ仕事でも**電流が減る**\n・電線・変圧器の**損失が減る**、電気料金の**力率割引**\n【気をつけること】\n入れすぎると、負荷が少ないとき**進み力率**になり電圧が上がる→負荷に応じて自動で入り切り。\n【つながる語】\n力率、受変電設備。", "y": [["単語集", "No.219"]]},
+{"c": "denki", "q": "低圧幹線", "a": "受変電設備（配電盤）から各階の分電盤・動力制御盤まで電気を送る、太い低圧の配線", "n": "【太さの決め方】\n・**許容電流**（流す電流に耐えられる）\n・**電圧降下**（長いほど電圧が下がる。規定の範囲に収める）\n・短絡時の強度\n【気をつけること】\n・**EPS（電気シャフト）**の中を通す。ケーブルラック、バスダクト（大電流）\n・防火区画の貫通部処理\n【つながる語】\n分電盤、設備シャフト、単相3線式、三相3線式。", "y": [["単語集", "No.220"]]},
+{"c": "denki", "q": "分電盤", "a": "幹線から受けた電気を、分岐回路に分けて配るための盤。配線用遮断器・漏電遮断器を収める", "n": "【気をつけること】\n・**負荷の中心**の近くに置く（分岐回路を短くして電圧降下を抑える）\n・**EPS**や廊下の壁など、**点検・操作**しやすい所\n・将来の増設に備えた**予備の回路**\n【比べる】\n**動力制御盤**：空調機・ポンプなどの三相の動力機器用。分電盤は主に照明・コンセント。\n【つながる語】\n分岐回路、低圧幹線、漏電遮断器。", "y": [["単語集", "No.221"]]},
+{"c": "denki", "q": "分岐回路", "a": "分電盤の配線用遮断器から、照明器具・コンセントなどの負荷までの回路", "n": "【特徴】\n・回路ごとに**配線用遮断器**で守る（一般のコンセント回路は20Aが多い）\n・事故が起きても、その**回路だけ**が止まる\n・**電子レンジ・エアコン**など大きな機器は**専用回路**\n【気をつけること】\n1回路に負荷をつなぎすぎない。用途ごと（照明・コンセント・専用）に分ける。\n【つながる語】\n分電盤、遮断器、単相3線式。", "y": [["単語集", "No.222"]]},
+{"c": "denki", "q": "単相3線式", "a": "3本の電線で、100Vと200Vの両方を取り出せる配電方式（100V/200V）", "n": "【しくみ】\n中央の**中性線**と外側の2本の電圧線。\n・中性線と電圧線の間：**100V**（照明・コンセント）\n・電圧線どうし：**200V**（エアコン・IH調理器）\n【どこで】\n**住宅**・事務所の照明・コンセントの幹線で最も一般的。\n【気をつけること】\n**中性線が切れる**（欠相）と、100Vの機器に異常な電圧がかかり壊れる→**中性線欠相保護付き**の遮断器。\n【比べる】\n三相3線式200V：動力用。", "y": [["単語集", "No.223"]], "k": true},
+{"c": "denki", "q": "三相3線式", "a": "位相が120°ずつずれた3本の電線で送る配電方式。動力用は200V", "n": "【どこで】\n**動力**（モーター）：空調機、ポンプ、ファン、エレベーター。\n三相のモーターは構造が簡単で**効率がよい**。\n【比べる】\n・**単相3線式**100V/200V：照明・コンセント\n・**三相4線式**（400V級）：大規模建物の幹線。電圧を上げて電流を減らし、幹線を細く・損失を少なく\n【つながる語】\n単相3線式、低圧幹線、インバータ制御。", "y": [["単語集", "No.224"]]},
+{"c": "denki", "q": "スポットネットワーク受電方式", "a": "特別高圧の配電線3回線（一般に）から同時に受電し、並列に運転する受電方式", "n": "【特徴】\n・**1回線が停止しても、残りの回線で無停電**で受電を続けられる\n・**信頼性が非常に高い**\n・都心の**大規模ビル**、データセンターなど\n・設備費が高い、電力会社の供給エリアが限られる\n【比べる】\n1回線受電（安いが停電に弱い）、2回線受電（本線・予備線の切替え。切替え時に瞬時停電）。\n【つながる語】\n特別高圧受電、UPS、自家発電設備。", "y": [["単語集", "No.225"]]},
+{"c": "denki", "q": "自家発電設備", "a": "停電時などに、建物の中で発電して電気を供給する設備（非常用発電機）", "n": "【何のためか】\n・**消防用設備**（スプリンクラーのポンプ・排煙機など）の非常電源\n・**建築基準法**の予備電源（非常用エレベーター・排煙設備など）\n・**BCP**（事業継続）：重要な業務を止めない\n【数字の意味】\n消防用の非常電源では、停電から**40秒以内**に電圧を確立すること。\n【種類】\nディーゼルエンジン、**ガスタービン**（冷却水が不要、振動が少ない）。\n【気をつけること】\n**燃料の備蓄**（何時間運転するか）、給排気、騒音・振動、置き場所（浸水）。\n【つながる語】\nUPS、蓄電池設備、ガスタービン、コージェネレーション。", "y": [["単語集", "No.226"]], "k": true},
+{"c": "denki", "q": "UPS", "a": "無停電電源装置。停電や瞬時の電圧低下が起きても、蓄電池から途切れなく電気を供給する装置", "n": "【特徴】\n・**瞬時停電**（ほんの一瞬）でも止まってはいけない機器のため：**サーバ・通信機器・医療機器**\n・**蓄電池**＋**インバータ**（直流→交流）\n・蓄電池の容量は**数分〜数十分**程度が多い→長時間は**自家発電設備**に引き継ぐ\n【比べる】\n自家発電設備は立ち上がるまで**数十秒**かかる。その間をUPSでつなぐ。\n【つながる語】\n蓄電池設備、自家発電設備、スポットネットワーク受電方式。", "y": [["単語集", "No.227"]], "k": true},
+{"c": "denki", "q": "蓄電池設備", "a": "電気を化学エネルギーとしてためておき、必要なときに直流で取り出す設備", "n": "【どこで】\n・**非常用の照明装置**・**誘導灯**の予備電源（内蔵型・別置型）\n・受変電設備の**操作用電源**\n・**UPS**\n・**太陽光発電**と組み合わせて、昼の余剰を夜に使う\n【数字の意味】\n・非常用の照明装置：**30分以上**点灯\n・誘導灯：**20分以上**（大規模・高層の一部は60分）\n【種類】\n鉛蓄電池、リチウムイオン電池など。\n【つながる語】\nUPS、非常用の照明装置、誘導灯、太陽光発電。", "y": [["単語集", "No.228"]]},
+{"c": "shomei", "q": "光束", "a": "光源から出る光の量を、人の目の感じ方（視感度）で重み付けして表したもの（lm、ルーメン）", "n": "【単位の関係（覚えどころ）】\n・**光束**（lm）：光源から出る光の**量**\n・**光度**（cd）：ある**方向**への光の強さ＝単位立体角あたりの光束\n・**照度**（lx）：**面に入る**光の量＝単位面積あたりの光束（lm/m²）\n・**輝度**（cd/m²）：ある方向から**見た明るさ**\n【使ってみる】\nLEDの効率は、消費電力あたりの光束（lm/W）で表す。\n【つながる語】\n光度、照度、輝度、照明率。", "y": [["単語集", "No.229"]], "k": true},
+{"c": "shomei", "q": "光度", "a": "光源から、ある方向へ出る光の強さ。単位立体角あたりの光束（cd、カンデラ）", "n": "【数字の意味】\n・方向によって違う→**配光曲線**で表す\n・点光源の真下の照度は、**光度÷距離²**（距離の2乗に反比例：**逆2乗の法則**）\n【比べる】\n光束（量）、光度（方向の強さ）、照度（面に入る）、輝度（見た明るさ）。\n【つながる語】\n配光曲線、照度、光束。", "y": [["単語集", "No.230"]], "k": true},
+{"c": "shomei", "q": "照度", "a": "面に入射する光の量。単位面積あたりの光束（lx＝lm/m²）", "n": "【数字の意味（JIS Z 9110の推奨の例）】\n・**事務室**：**750lx**\n・会議室：500lx、廊下：100lx程度\n・非常用の照明装置：床面で**1lx以上**\n【式】\n・点光源の直下：照度＝光度÷距離²\n・**光束法**：平均照度＝光源の光束×灯数×**照明率**×**保守率**÷床面積\n【間違えやすい】\n照度は「**面に当たる**」光の量。人が感じる明るさ（**輝度**）とは別。黒い机と白い机で照度が同じでも、見た明るさは違う。", "y": [["単語集", "No.231"]], "k": true},
+{"c": "shomei", "q": "輝度", "a": "ある方向から見たときの、光っている（または反射している）面の明るさ（cd/m²）", "n": "【数字の意味】\n・**人が感じる明るさ**に最も近い\n・輝度が大きすぎる・周りとの**輝度の差が大きい**と**グレア**（まぶしさ）\n【どこで】\n・ディスプレイの映り込み、窓の明るさ、照明器具のまぶしさの評価\n・照度×反射率に関係（拡散面では輝度∝照度×反射率）\n【つながる語】\nグレア、照度、光度。", "y": [["単語集", "No.232"]], "k": true},
+{"c": "shomei", "q": "配光曲線", "a": "照明器具から各方向へ出る光の強さ（光度）を、極座標のグラフに表したもの", "n": "【読み方】\n・中心から曲線までの距離が、その方向の**光度**\n・**下に細長い**：ダウンライト・スポット（狭角、集光）\n・**横に広い**：全般照明（広角）\n・上方にも出る：間接照明\n【どこで】\n照明器具の選定、照度分布の計算、まぶしさの検討。\n【つながる語】\n光度、グレア、間接照明。", "y": [["単語集", "No.233"]]},
+{"c": "shomei", "q": "照明率", "a": "光源から出た光束のうち、作業面に届く光束の割合", "n": "【数字の意味（大きくなる条件）】\n・**室指数**が大きい（部屋が**広く、天井が低い**）\n・天井・壁・床の**反射率が高い**（明るい色の内装）\n・器具の効率が高い（光を下に向ける）\n【式（光束法）】\n必要な灯数N＝照度E×床面積A÷（光源の光束F×**照明率U**×**保守率M**）\n【比べる】\n保守率：時間とともに暗くなる分。照明率：部屋の形・内装で決まる分。", "y": [["単語集", "No.234"]], "k": true},
+{"c": "shomei", "q": "保守率", "a": "照明を使い続けると、光源の光束の低下や器具・部屋の汚れで暗くなる分を、あらかじめ見込む係数", "n": "【数字の意味】\n・**1より小さい**（0.7〜0.8前後など、器具・環境・清掃間隔で変わる）\n・保守率が**小さい**ほど、最初に**多めの灯数**が要る\n【上げ方】\n清掃しやすい器具、こまめな清掃、光束が落ちにくい光源（LED）。\n【つながる語】\n照明率、照度、光束。", "y": [["単語集", "No.235"]], "k": true},
+{"c": "shomei", "q": "色温度", "a": "光の色合いを、その色を出す黒体の温度で表したもの（K、ケルビン）", "n": "【数字の意味】\n・**低い**：赤み、**暖かい**感じ（電球色 約2700〜3000K）\n・**高い**：青み、**涼しい**感じ（昼白色 約5000K、昼光色 約6500K）\n【使い分け】\n・住宅のリビング・ホテル：低め（落ち着き）\n・事務所・作業場：高め（活動的）\n・照度が低いときは低い色温度、高いときは高い色温度が快適とされる（クルーゾフの快適域）\n【間違えやすい】\n色温度は「**色合い**」。物の色の**見え方の正確さ**は演色性。", "y": [["単語集", "No.236"]], "k": true},
+{"c": "shomei", "q": "演色性", "a": "照明の光で照らしたとき、物の色が、基準の光（自然光に近い光）で見たときにどれだけ近く見えるかという性質", "n": "【数字の意味】\n**平均演色評価数（Ra）**で表す。**100に近いほど**自然光に近く見える。\n【光源の例】\n・**メタルハライドランプ**・高演色LED：演色性が**良い**\n・**高圧ナトリウムランプ**：演色性が**悪い**（オレンジ色）\n【比べる】\n色温度は光の色合い。演色性は物の色の見え方。", "y": [["単語集", "No.237"]], "k": true},
+{"c": "shomei", "q": "平均演色評価数", "a": "演色性を数値で表したもの（Ra）。基準光源で見たときとの色のずれを、8種類の色票で評価して平均する", "n": "【数字の意味】\n・**最大100**\n・一般の事務所：**80以上**\n・美術館・印刷・病院の診察など、色の見え方が大事な所：**90以上**の高演色\n【つながる語】\n演色性、色温度、メタルハライドランプ、高圧ナトリウムランプ。", "y": [["単語集", "No.238"]]},
+{"c": "shomei", "q": "グレア", "a": "視野の中にある高い輝度や、輝度の大きな差によって起こる、まぶしさ・見えにくさ", "n": "【種類】\n・**不快グレア**：不快に感じる\n・**減能グレア**：見えにくくなる\n・**反射グレア**：画面や光沢のある面への映り込み\n【防ぎ方】\n・器具の**遮光角**、ルーバー、低輝度の器具\n・窓には**ブラインド**、**ライトシェルフ**\n・ディスプレイの向き\n【数字の意味】\n不快グレアは**UGR**で評価（事務所で19以下など）。**小さいほど**まぶしくない。\n【つながる語】\n輝度、間接照明、ブラインド。", "y": [["単語集", "No.239"]], "k": true},
+{"c": "shomei", "q": "タスク・アンビエント照明", "a": "作業する所（タスク）は手元の照明で明るくし、周り（アンビエント）は全般照明を控えめにする照明方式", "n": "【特徴】\n・必要な所だけ明るく→**省エネ**\n・個人の好みに合わせて手元の明るさを調節できる\n【気をつけること】\nアンビエントが**暗すぎる**と、手元との**輝度の差**で疲れる・部屋が陰気になる→アンビエントはタスクの照度の**1/3程度以上**が目安とされる。\n【つながる語】\n照度、グレア、パッシブ手法（昼光利用と組み合わせる）。", "y": [["単語集", "No.240"]], "k": true},
+{"c": "shomei", "q": "間接照明", "a": "光源の光を、天井や壁にいったん当てて、その反射光で照らす照明", "n": "【特徴】\n・光が**柔らかく**、**まぶしさ（グレア）が少ない**\n・空間の広がり・雰囲気をつくる\n・**効率は低い**（反射で光が減る）→照度を確保するには多くの電力が要る\n【気をつけること】\n反射させる天井・壁の**反射率**と**汚れ**、器具の**保守**（手の届く所に）。\n【比べる】\n直接照明：効率はよいが、まぶしさ・強い影が出やすい。", "y": [["単語集", "No.241"]]},
+{"c": "shomei", "q": "非常用の照明装置", "a": "停電したときに、予備電源で自動的に点灯し、避難に必要な明るさを確保する照明（建築基準法）", "n": "【数字の意味】\n・**床面で1lx以上**（**LEDは2lx以上**、蛍光灯も2lx）\n・予備電源で**30分以上**点灯\n【どこで】\n一定の用途・規模の建物の**居室**、**避難経路**（廊下・階段）など。\n【比べる】\n**誘導灯**は**消防法**。避難口・避難の方向を**示す**。非常用の照明装置は**建築基準法**。足元を**照らす**。\n【つながる語】\n誘導灯、蓄電池設備。", "y": [["単語集", "No.242"]], "k": true},
+{"c": "shomei", "q": "LED", "a": "発光ダイオード。電流を流すと光る半導体を使った光源", "n": "【特徴】\n・**高効率**（lm/W）、**長寿命**\n・**すぐ点灯**、調光しやすい、**水銀を使わない**\n・前方に光が出る（**指向性**）\n・光に**紫外線・赤外線が少ない**→美術品を傷めにくい。ただし、器具の**根元は発熱**するので放熱が大事\n【つながる語】\n蛍光ランプ（置き換え）、非常用の照明装置（LEDは2lx以上）、保守率。", "y": [["単語集", "No.243"]], "k": true},
+{"c": "shomei", "q": "蛍光ランプ", "a": "ガラス管の中の水銀の放電で出る紫外線を、管の内側の蛍光体に当てて光らせるランプ", "n": "【特徴】\n・白熱電球より効率が高く、長寿命だった。かつての事務所照明の主流\n・**水銀を含む**→**水俣条約**により、一般照明用の蛍光ランプは**2027年末までに製造・輸出入が終わる**\n・LEDへの置き換えが進む\n【つながる語】\nLED、高圧水銀ランプ（同じく水銀規制）。", "y": [["単語集", "No.244"]]},
+{"c": "shomei", "q": "メタルハライドランプ", "a": "水銀にハロゲン化金属を加えて発光させる高輝度放電ランプ", "n": "【特徴】\n・**演色性が良い**、**高効率**、**大光束**\n・**高天井**の体育館・競技場・工場、投光器\n・点灯してから明るくなるまで**時間がかかる**、消灯後すぐには再点灯できない\n・LEDへの置き換えが進む\n【比べる】\n高圧ナトリウムランプ：効率は高いが演色性が悪い。", "y": [["単語集", "No.245"]]},
+{"c": "shomei", "q": "高圧ナトリウムランプ", "a": "ナトリウム蒸気の放電で発光する高輝度放電ランプ。オレンジ色の光", "n": "【特徴】\n・**効率が高い**、長寿命\n・**演色性が悪い**（オレンジ色、物の色がわかりにくい）\n・**道路・トンネル**、色の見え方を問わない屋外照明\n・霧の中でも見えやすいとされる\n【比べる】\nメタルハライドランプ：演色性が良い。", "y": [["単語集", "No.246"]]},
+{"c": "shomei", "q": "高圧水銀ランプ", "a": "水銀蒸気の放電で発光する高輝度放電ランプ（水銀灯）", "n": "【特徴】\n・かつては公園・街路・体育館・工場で多く使われた\n・**効率・演色性とも低め**\n・**水俣条約**で、**2021年以降、製造・輸出入が禁止**\n・LED・メタルハライドランプに置き換え\n【つながる語】\n蛍光ランプ（水銀規制）、メタルハライドランプ、LED。", "y": [["単語集", "No.247"]]},
+{"c": "bosai", "q": "LAN", "a": "ローカル・エリア・ネットワーク。建物や敷地の中で、コンピュータなどを結ぶ通信網", "n": "【建築で考えること】\n・**配線の経路**：二重床（**OAフロア**）、天井内、EPS（電気シャフト）のケーブルラック\n・**機器を置く部屋**（サーバ室・通信機械室）：空調（**発熱**が大きい）、**UPS**、消火（水を使わない）\n・**無線LAN**のアクセスポイントの位置\n・レイアウト変更・将来の増設に備えた**余裕**\n【つながる語】\n光ファイバー、UPS、不活性ガス消火設備、予作動式スプリンクラー設備。", "y": [["単語集", "No.248"]]},
+{"c": "bosai", "q": "光ファイバー", "a": "ガラスやプラスチックの細い繊維の中を、光の信号で情報を伝える通信ケーブル", "n": "【特徴】\n・**大容量・高速**、**長距離**でも信号が弱くなりにくい\n・**電磁ノイズ**の影響を受けない（電力ケーブルの近くでもよい）、雷サージを伝えない\n・**細く軽い**\n・**曲げ**に弱い（許容曲げ半径を守る）\n【どこで】\n建物の**幹線**（フロア間、建物間）、引込み。各階からはLANケーブル（銅線）が多い。\n【つながる語】\nLAN、SPD（銅線は雷サージを伝える）。", "y": [["単語集", "No.249"]]},
+{"c": "bosai", "q": "自動火災報知設備", "a": "感知器が火災の熱・煙・炎を感知し、受信機に信号を送って、ベルなどで建物内に知らせる設備（自火報）", "n": "【構成】\n**感知器**→**受信機**（防災センター・管理室）→**地区音響装置**（ベル）、発信機（手動の押しボタン）\n【どこで】\n多くの用途で、一定の規模以上に設置が義務（消防法の**警報設備**）。\n【感知器の選び方】\n・普段の**温度変化が小さい**所（事務室・居室）：**差動式**\n・普段から**熱・湯気が出る**所（厨房・ボイラー室）：**定温式**\n・**階段・廊下・EVシャフト**、天井の高い所：**煙感知器**\n【つながる語】\n熱感知器、差動式感知器、定温式感知器、煙感知器、受信機。", "y": [["単語集", "No.250"]], "k": true},
+{"c": "bosai", "q": "熱感知器", "a": "周りの温度や温度上昇を感知して作動する火災感知器", "n": "【種類】\n・**差動式**：温度の**上昇率**（急に上がる）で作動\n・**定温式**：**一定の温度**に達すると作動\n・補償式：両方の性質\n【比べる】\n**煙感知器**の方が**早く**火災を見つけられる（燻焼の段階）。熱感知器は**誤報が少ない**。\n【つながる語】\n差動式感知器、定温式感知器、煙感知器。", "y": [["単語集", "No.251"]]},
+{"c": "bosai", "q": "差動式感知器", "a": "周りの温度の上昇率が一定以上になったとき作動する熱感知器", "n": "【どこで】\n**事務室・居室・会議室**など、普段は温度が急に変わらない所（最も一般的）。\n【向かない所】\n**厨房・ボイラー室・湯沸室**など、普段から温度が**急に上がる**所→**誤作動**する→**定温式**を使う。\n【しくみ（スポット型）】\n空気室の空気が温まって膨張し、ダイヤフラムを押して接点を閉じる。ゆっくりの温度上昇はリーク孔から逃がす。\n【つながる語】\n定温式感知器、熱感知器。", "y": [["単語集", "No.252"]], "k": true},
+{"c": "bosai", "q": "定温式感知器", "a": "周りの温度が一定の温度（公称作動温度）に達したとき作動する熱感知器", "n": "【どこで】\n**厨房・ボイラー室・湯沸室・乾燥室**など、普段から**温度変化が大きい**所。\n（差動式だと、調理や燃焼で急に温度が上がって**誤作動**する）\n【気をつけること】\n公称作動温度は、その場所の**最高周囲温度より20℃以上高い**ものを選ぶ。\n【つながる語】\n差動式感知器、熱感知器。", "y": [["単語集", "No.253"]], "k": true},
+{"c": "bosai", "q": "煙感知器", "a": "火災の煙を感知して作動する感知器", "n": "【種類】\n・**光電式**：煙による光の**散乱・減光**を検出（一般的）\n・イオン化式：放射性物質を使う（現在は少ない）\n【どこで（煙感知器が必要な所）】\n・**階段・傾斜路**、**廊下・通路**、**エレベーターの昇降路**・リネンシュートなどのたて穴\n・天井の**高い**所（熱が届きにくい）、地階・無窓階、11階以上の階\n【特徴】\n熱感知器より**早期に**感知できる。湯気・ほこりで**誤報**することがある。\n【つながる語】\n自動火災報知設備、熱感知器、防煙区画（防煙ダンパーと連動）。", "y": [["単語集", "No.254"]], "k": true},
+{"c": "bosai", "q": "受信機", "a": "自動火災報知設備で、感知器や発信機からの信号を受けて、火災の発生と場所（警戒区域）を表示し、警報を鳴らす装置", "n": "【種類】\n・**P型**：警戒区域ごとに**電線**で信号を受ける（小〜中規模）\n・**R型**：**固有の信号**（アドレス）で受ける→感知器1つ1つまで場所がわかる、配線が少ない（**大規模**）\n【どこに置くか】\n**防災センター**・中央管理室・管理人室など、常時人がいる所。\n【つながる語】\n自動火災報知設備、感知器。", "y": [["単語集", "No.255"]]},
+{"c": "bosai", "q": "誘導灯", "a": "避難口や避難の方向を示し、避難を誘導する照明（消防法）", "n": "【種類】\n・**避難口誘導灯**：避難口の上。**緑地に白**の文字・人の形\n・**通路誘導灯**：廊下・階段。**白地に緑**（矢印）\n・客席誘導灯\n【数字の意味】\n非常電源（蓄電池）で**20分以上**点灯（大規模・高層などは60分）。\n【比べる】\n**非常用の照明装置**（建築基準法）は床を**照らす**。誘導灯（消防法）は**示す**。\n【つながる語】\n非常用の照明装置、蓄電池設備、消防用設備等（避難設備）。", "y": [["単語集", "No.256"]], "k": true},
+{"c": "bosai", "q": "避雷設備", "a": "落雷による建物の損傷を防ぐため、雷電流を安全に大地へ流す設備（雷保護システム）", "n": "【数字の意味】\n建築基準法：**高さ20mを超える**建築物には避雷設備を設ける。\n【構成】\n**受雷部**（雷を受ける）→**引下げ導線**→**接地極**（大地へ流す）\n・建物内の機器は**SPD**で雷サージから守る（内部雷保護）\n【受雷部の配置の方法（JIS A 4201）】\n**保護角法**・**回転球体法**・**メッシュ法**。**保護レベル**（I〜IV）で厳しさが変わる。\n【つながる語】\n受雷部、保護角、回転球体法、メッシュ法、SPD、接地。", "y": [["単語集", "No.257"]], "k": true},
+{"c": "bosai", "q": "受雷部", "a": "避雷設備で、落雷を直接受け止める部分", "n": "【種類】\n・**突針**（避雷針）\n・**水平導体**（棟・パラペットに沿わせた導線）\n・**メッシュ導体**（屋上を網状に覆う）\n・建物の金属部分（金属屋根・手すりなど）を利用することもある\n【配置】\n保護角法・回転球体法・メッシュ法で、保護範囲に入るように配置する。\n【つながる語】\n避雷設備、保護角、回転球体法、メッシュ法。", "y": [["単語集", "No.258"]]},
+{"c": "bosai", "q": "SPD", "a": "サージ防護デバイス。雷などで電源線・通信線に入ってくる異常な高電圧（サージ）を大地へ逃がし、機器を守る装置", "n": "【どこで】\n・**誘導雷**：近くへの落雷で、電線・通信線に高電圧が誘導される→直撃でなくても機器が壊れる\n・受変電設備・分電盤・通信機器の**引込み口**に設ける\n【比べる】\n・**外部雷保護**：受雷部・引下げ導線・接地で**建物**を守る\n・**内部雷保護**：SPDや等電位ボンディングで**中の機器**を守る\n【つながる語】\n避雷設備、接地、光ファイバー（雷サージを伝えない）。", "y": [["単語集", "No.259"]]},
+{"c": "bosai", "q": "無線通信補助設備", "a": "地下街などで、消防隊の無線が地上と通じるようにするための設備（漏えい同軸ケーブルなど）", "n": "【どこで】\n**地下街**（延べ面積**1000m²以上**）など。\n【なぜ要るか】\n地下は電波が届きにくく、**消防隊員どうし・地上との無線**が通じなくなる。\n【間違えやすい】\n消防法では「**消火活動上必要な施設**」の一つ（警報設備ではない）。\n【つながる語】\n消防用設備等、連結送水管・連結散水設備（同じく消火活動上必要な施設）。", "y": [["単語集", "No.260"]]},
+{"c": "bosai", "q": "保護角", "a": "保護角法で、受雷部の先端から下ろした鉛直線と、保護範囲の境界の線とがなす角度", "n": "【しくみ】\n受雷部の先端を頂点とする**円すい**の内側を保護範囲とする。\n【数字の意味】\n・角度は**保護レベル**と**受雷部の高さ**で決まる（**高いほど小さい角度**しか取れない）\n・一定の高さを超えると**保護角法は使えない**→回転球体法・メッシュ法\n（旧JISでは、一般の建物60°、危険物45°）\n【つながる語】\n回転球体法、メッシュ法、受雷部。", "y": [["単語集", "No.261"]]},
+{"c": "bosai", "q": "回転球体法", "a": "雷の到達をまねた半径Rの球を、建物や地面に接するように転がし、球が触れない部分を保護範囲とする方法", "n": "【数字の意味（球の半径）】\n・保護レベル**I：20m**、**II：30m**、**III：45m**、**IV：60m**\n・半径が**小さいほど厳しい**（保護範囲が狭く、受雷部が多く要る）\n【特徴】\n・**どんな形・高さ**の建物にも使える\n・球が触れる所（高い建物の**側面の上部**など）には受雷部が要る\n【つながる語】\n保護角、メッシュ法、避雷設備。", "y": [["単語集", "No.262"]]},
+{"c": "bosai", "q": "メッシュ法", "a": "屋上などを、決められた幅以下の網目状の導体（メッシュ）で覆い、その内側を保護する方法", "n": "【数字の意味（メッシュの幅）】\n・保護レベル**I：5m**、**II：10m**、**III：15m**、**IV：20m**\n・幅が**小さいほど厳しい**\n【どこで】\n**平らで広い屋上**の保護に向く。\n【つながる語】\n保護角、回転球体法、受雷部。", "y": [["単語集", "No.263"]]},
+{"c": "shokoki", "q": "ロープ式エレベーター", "a": "かごと釣合いおもりをロープでつなぎ、巻上機の綱車（シーブ）とロープの摩擦で動かすエレベーター（トラクション式）", "n": "【特徴】\n・**揚程・速度の制限が少ない**→中高層〜超高層\n・釣合いおもりで**かごの重さを打ち消す**→**省エネ**\n・**機械室レス**（巻上機を昇降路の中に置く）が主流→屋上の機械室が不要\n【比べる】\n油圧式：低層向き。機械室を下に置ける。\n【つながる語】\n昇降路、非常用エレベーター。", "y": [["単語集", "No.264"]], "k": true},
+{"c": "shokoki", "q": "油圧式エレベーター", "a": "油圧ジャッキ（ポンプで送った油の圧力）で、かごを押し上げるエレベーター", "n": "【特徴】\n・**低層**（揚程が小さい）、**低速**\n・**機械室を昇降路の下・離れた位置**に置ける→屋上に機械室を出したくない所\n・**重い荷物**に向く（荷物用・自動車用）\n・釣合いおもりがない→**消費電力が大きい**、油の温度管理\n【比べる】\nロープ式：中高層・高速、省エネ。", "y": [["単語集", "No.265"]]},
+{"c": "shokoki", "q": "非常用エレベーター", "a": "火災時に消防隊が消火・救助活動に使うためのエレベーター（建築基準法）", "n": "【数字の意味】\n・**高さ31mを超える**建築物に設置が義務\n・台数：31mを超える部分の**最大の床面積が1500m²以下で1台**、それを超えると**3000m²ごとに1台**を加える\n・速度は**60m/min以上**\n【気をつけること】\n・各階に**乗降ロビー**（附室）：排煙設備、消火栓（連結送水管の放水口）、非常コンセント\n・**予備電源**、かご内から**中央管理室**への連絡\n・平常時は**乗用**に使ってよい\n【つながる語】\n連結送水管、加圧防排煙、昇降路、自家発電設備。", "y": [["単語集", "No.266"]], "k": true},
+{"c": "shokoki", "q": "昇降路", "a": "エレベーターのかごと釣合いおもりが上下する縦の空間（シャフト）", "n": "【気をつけること】\n・**竪穴**→**防火区画**。煙が上階へ広がる経路にもなる\n・最下部に**ピット**（緩衝器）、最上部に**頂部すき間**\n・昇降路の中に、エレベーターに関係ない**配管・設備を通さない**\n・機械室レスでは、巻上機・制御盤を昇降路の中に置く\n【つながる語】\nロープ式エレベーター、煙感知器（昇降路の頂部）、設備シャフト。", "y": [["単語集", "No.267"]]},
+{"c": "shokoki", "q": "エスカレーター", "a": "階段状の踏段が、連続して循環しながら人を運ぶ昇降機", "n": "【数字の意味】\n・勾配は**30°以下**が原則（揚程・速度などの条件付きで35°まで）\n・定格速度は**勾配に応じて上限**がある（勾配が急なほど遅く）\n・踏段の幅は**1.1m以下**\n【特徴】\n・**輸送能力が大きい**（待たずに乗れる）→百貨店・駅・空港\n・**竪穴区画**（防火シャッター）、ハンドレール・乗り口の安全装置\n・吹抜けで**転落防止**（交差部の保護板）\n【つながる語】\nハンドレール、踏段。", "y": [["単語集", "No.268"]], "k": true},
+{"c": "shokoki", "q": "ハンドレール", "a": "エスカレーターの手すり。踏段と同じ速さで動くベルト", "n": "【気をつけること】\n・踏段と**同じ速度**で動く（ずれると転倒の原因）\n・ハンドレールの**入り込み口**に、手や指を引き込まれないよう**安全装置**\n・ハンドレールの外側と、天井・壁・交差するエスカレーターとの間の**はさまれ**防止（保護板）\n【つながる語】\nエスカレーター、踏段。", "y": [["単語集", "No.269"]]},
+{"c": "shokoki", "q": "踏段", "a": "エスカレーターの、人が乗るステップ", "n": "【数字の意味】\n・踏段の幅は**1.1m以下**\n・踏段と、側面のスカートガードとのすき間に、**巻き込まれ**ないための安全措置\n【特徴】\n乗り口・降り口では踏段が**水平**に並んで、乗り降りしやすくする。\n【つながる語】\nエスカレーター、ハンドレール。", "y": [["単語集", "No.270"]]},
+{"c": "shokoki", "q": "小荷物専用昇降機", "a": "人が乗らない、物を運ぶための小さな昇降機（ダムウェーター）", "n": "【数字の意味】\nかごの**床面積1m²以下**、かつ**天井の高さ1.2m以下**（人が乗れない大きさ）。\n【どこで】\n・レストランの**料理・食器**の運搬\n・病院の**カルテ・検体・薬**\n・図書館の本\n【気をつけること】\n昇降路は**竪穴**→防火上の処理。出し入れ口の扉。\n【つながる語】\n昇降路、ロープ式エレベーター。", "y": [["単語集", "No.271"]]},
+{"c": "nissha", "q": "日射遮蔽", "a": "窓などから入る日射を遮り、冷房負荷とまぶしさを減らすこと", "n": "【数字の意味】\n・**外付け**の日除け（庇・ルーバー・外付けブラインド）が**最も効果的**：熱が**室内に入る前**に遮る\n・**内付け**のブラインド・カーテンは、ガラスを通った熱が**室内に残る**ので効果が小さい\n【方位で使い分け】\n・**南**：太陽高度が高い→**水平の庇**が効く\n・**東・西**：低い角度から差し込む→**縦のルーバー**、可動ルーバー\n【気をつけること】\n冬は日射を**取り入れたい**（暖房負荷の削減）→季節で変えられる仕組み。\n【つながる語】\n日射熱取得率、日射遮蔽係数、ブラインド、Low-Eガラス、パッシブ手法。", "y": [["単語集", "No.272"]], "k": true},
+{"c": "nissha", "q": "ライトシェルフ", "a": "窓の中間の高さに設ける水平の庇（棚）。上面で日光を反射して天井から部屋の奥へ導き、下側の窓では日射を遮る", "n": "【しくみ】\n・**上部の窓**：ライトシェルフの上面で反射した光を**天井**に当て、**室の奥**まで届ける（昼光利用）\n・**下部の窓**：ライトシェルフが庇になり、直射日光と**まぶしさ**を遮る\n【効果】\n窓際と部屋の奥の**明るさの差を小さく**し、**照明エネルギーを減らす**。\n【つながる語】\n日射遮蔽、グレア、パッシブ手法、ブラインド。", "y": [["単語集", "No.273"]], "k": true},
+{"c": "nissha", "q": "ブラインド", "a": "細長い羽根（スラット）を並べ、角度を変えて日射・光・視線を調節する日除け", "n": "【数字の意味】\n・**外付け**：日射遮蔽の効果が**大きい**（日射遮蔽係数が小さい）\n・**内付け**：効果は小さい（熱が室内に入ってから遮る）\n・ガラスの**間**に入れる：エアフローウィンドウ・ダブルスキン\n【使い方】\n・スラットの**角度**で、直射日光を遮りながら**拡散光**を取り入れる\n・**自動制御**（太陽の位置に合わせて角度を変える）で、昼光利用と日射遮蔽を両立\n【つながる語】\n日射遮蔽、日射遮蔽係数、エアフローウィンドウ、グレア。", "y": [["単語集", "No.274"]]},
+{"c": "nissha", "q": "日影", "a": "建物によって日光が遮られてできる影", "n": "【どこで】\n・**日影規制**（建築基準法）：周りの敷地に一定時間以上の日影を落とさないよう、建物の高さを制限する。**冬至日**の真太陽時8〜16時（北海道は9〜15時）で測る\n・**太陽光発電**のパネルの配置：影がかかると発電量が大きく落ちる\n・屋上の設備（**冷却塔**など）、周りの建物の影による日射の利用\n【つながる語】\n太陽光発電、日射遮蔽。", "y": [["単語集", "No.275"]]}
+];
+
+/* ============================================================ */
+const YO={}; YEARS.forEach((y,i)=>YO[y]=i);
+const $ = s => document.querySelector(s);
+const el = (t,c,x)=>{const e=document.createElement(t); if(c)e.className=c; if(x!=null)e.textContent=x; return e;};
+/* カードのIDは「設問＋答え」から作る。内容が同じかぎり更新後もIDが変わらないので
+   覚えたハンコは引き継がれ、設問か答えを直したカードだけがハンコを失う。 */
+function cardHash(s){ let x=2166136261; for(let i=0;i<s.length;i++){ x^=s.charCodeAt(i); x=Math.imul(x,16777619); } return (x>>>0).toString(36); }
+const seenIds={};
+CARDS.forEach((c,i)=>{
+  let id=cardHash(c.q+'\u0000'+c.a);
+  if(seenIds[id]) id=id+'-'+i;   // 万一の衝突よけ
+  seenIds[id]=1; c.id=id;
+  c.y.sort((a,b)=>YO[a[0]]-YO[b[0]]);
+});
+const srcText = p => p[0]+' '+p[1];
+/* 補足の簡易記法：改行＝段落、「・」で始まる行＝箇条書き、【見出し】だけの行＝小見出し、**語**＝強調 */
+const esc = t => t.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const plain = t => (t||'').replace(/\*\*/g,'');
+function fmt(t){
+  const inl = x => esc(x).replace(/ ?\*\*(.+?)\*\* ?/g, '<b>$1</b>');
+  let h='', ul=false;
+  (t||'').split('\n').forEach(line=>{
+    const L=line.trim(); if(!L) return;
+    if(L.startsWith('・')){ if(!ul){ h+='<ul>'; ul=true; } h+='<li>'+inl(L.slice(1))+'</li>'; return; }
+    if(ul){ h+='</ul>'; ul=false; }
+    const m=L.match(/^【(.+)】$/);
+    h += m ? '<p class="nh">'+esc(m[1])+'</p>' : '<p>'+inl(L)+'</p>';
+  });
+  if(ul) h+='</ul>';
+  return h;
+}
+
+let S = {cats:new Set(Object.keys(CATS)), years:new Set(YEARS), freqOnly:false, againOnly:false,
+         order:[], idx:0, flipped:false, marks:{}, hinted:false, tab:'study', kept:new Set(), rev:false};
+
+/* ---- 進捗の保存（対応環境のみ） ---- */
+const KEY='setsubi-progress';
+let lsOK=false; try{ localStorage.setItem(KEY+':t','1'); localStorage.removeItem(KEY+':t'); lsOK=true; }catch(e){ lsOK=false; }
+function withTimeout(p,ms){ return Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]); }
+function save(){
+  const v=JSON.stringify(S.marks);
+  if(lsOK){ try{ localStorage.setItem(KEY,v); }catch(e){} }
+  try{ if(window.storage&&window.storage.set) Promise.resolve(window.storage.set(KEY,v)).catch(()=>{}); }catch(e){}
+}
+async function load(){
+  if(lsOK){ try{ const v=localStorage.getItem(KEY); if(v) return JSON.parse(v); }catch(e){} }
+  try{ if(window.storage&&window.storage.get){
+    const r=await withTimeout(Promise.resolve(window.storage.get(KEY)).catch(()=>null),1500);
+    if(r&&r.value) return JSON.parse(r.value);
+  } }catch(e){}
+  return null;
+}
+
+/* ---- 絞り込み設定の保存（対応環境のみ） ---- */
+const FKEY='setsubi-filters';
+function saveFilters(){
+  const v=JSON.stringify({cats:[...S.cats], years:[...S.years], freqOnly:S.freqOnly, againOnly:S.againOnly, rev:S.rev, tab:S.tab, cur:S.order[S.idx]||null});
+  if(lsOK){ try{ localStorage.setItem(FKEY,v); }catch(e){} }
+  try{ if(window.storage&&window.storage.set) Promise.resolve(window.storage.set(FKEY,v)).catch(()=>{}); }catch(e){}
+}
+function applyFilters(o){
+  if(!o || typeof o!=='object') return false;
+  const cats  = Array.isArray(o.cats)  ? o.cats.filter(k=>CATS[k])          : [];
+  const years = Array.isArray(o.years) ? o.years.filter(y=>YEARS.includes(y)) : [];
+  if(cats.length)  S.cats  = new Set(cats);
+  if(years.length) S.years = new Set(years);
+  S.freqOnly = !!o.freqOnly;
+  S.againOnly= !!o.againOnly;
+  S.rev = !!o.rev;
+  if(typeof o.tab==='string') S.tab=o.tab;
+  return true;
+}
+function loadFiltersSync(){
+  if(lsOK){ try{ const v=localStorage.getItem(FKEY); if(v) return JSON.parse(v); }catch(e){} }
+  return null;
+}
+async function loadFiltersAsync(){
+  try{ if(window.storage&&window.storage.get){
+    const r=await withTimeout(Promise.resolve(window.storage.get(FKEY)).catch(()=>null),1500);
+    if(r&&r.value) return JSON.parse(r.value);
+  } }catch(e){}
+  return null;
+}
+
+/* ---- フィルタ ---- */
+function toggle(set,v){ set.has(v)?set.delete(v):set.add(v); }
+const chipRefs={cat:{},year:{},opt:{}};
+const RECENT=()=>EXAM_YEARS.slice(-1);
+function buildChips(){
+  [['すべて','all'],['重要','freq']].forEach(([label,key])=>{
+    const b=el('button','chip freq',label);
+    b.dataset.preset=key; b.onclick=()=>preset(key);
+    $('#f-preset').appendChild(b);
+  });
+  Object.entries(CATS).forEach(([k,label])=>{
+    const b=el('button','chip',label);
+    b.onclick=()=>{ toggle(S.cats,k); syncChips(); rebuild(); };
+    chipRefs.cat[k]=b; $('#f-catchips').appendChild(b);
+  });
+  YEARS.forEach(y=>{
+    const b=el('button','chip year',y);
+    b.onclick=()=>{ toggle(S.years,y); syncChips(); rebuild(); };
+    chipRefs.year[y]=b; $('#f-yearchips').appendChild(b);
+  });
+  const m=el('button','chip freq','まだのものだけ');
+  m.onclick=()=>{ S.againOnly=!S.againOnly; syncChips(); rebuild(); };
+  chipRefs.opt.again=m; $('#f-optchips').appendChild(m);
+  const r=el('button','chip','意味から用語');
+  r.onclick=()=>{ S.rev=!S.rev; syncChips(); setFlip(false); render(); };
+  chipRefs.opt.rev=r; $('#f-optchips').appendChild(r);
+  syncChips();
+}
+function preset(key){
+  S.cats=new Set(Object.keys(CATS));
+  if(key==='all'){ S.years=new Set(YEARS); S.freqOnly=false; S.againOnly=false; }
+  if(key==='freq' && S.freqOnly){ S.freqOnly=false; syncChips(); rebuild(); return; }
+  if(key==='freq'){ S.years=new Set(YEARS); S.freqOnly=true; }
+  if(key==='recent'){ S.years=new Set(RECENT()); S.freqOnly=false; }
+  syncChips(); rebuild();
+}
+function syncChips(){
+  Object.entries(chipRefs.cat).forEach(([k,b])=>b.setAttribute('aria-pressed',S.cats.has(k)));
+  Object.entries(chipRefs.year).forEach(([y,b])=>b.setAttribute('aria-pressed',S.years.has(y)));
+  chipRefs.opt.again.setAttribute('aria-pressed',S.againOnly);
+  chipRefs.opt.rev.setAttribute('aria-pressed',S.rev);
+  const allCats=S.cats.size===Object.keys(CATS).length;
+  const allYears=S.years.size===YEARS.length;
+  const r=RECENT(); const isRecent=S.years.size===r.length && r.every(y=>S.years.has(y));
+  document.querySelectorAll('#f-preset .chip').forEach(b=>{
+    const k=b.dataset.preset;
+    const on = k==='all'  ? (allCats&&allYears&&!S.freqOnly&&!S.againOnly)
+             : k==='freq' ? S.freqOnly
+             :                isRecent;
+    b.setAttribute('aria-pressed',on);
+  });
+  saveFilters();
+}
+function pool(){
+  return CARDS.filter(c=>{
+    if(!S.cats.has(c.c)) return false;
+    if(!c.y.some(p=>S.years.has(p[0]))) return false;
+    if(S.freqOnly && !c.k) return false;
+    if(S.againOnly && S.marks[c.id]==='known' && !S.kept.has(c.id)) return false;  // このセッションで押した札は残す
+    return true;
+  });
+}
+function rebuild(){ S.order=pool().map(c=>c.id); S.idx=0; setFlip(false); render(); }
+
+/* ---- 描画 ---- */
+function render(){
+  const ids=S.order;
+  updateTally();
+  if(!ids.length){
+    $('#f-cat').textContent='—'; $('#f-src').innerHTML=''; $('#b-src').innerHTML='';
+    $('#f-q').textContent='この条件に合う問題がありません。絞り込みをゆるめてください。';
+    $('#b-q').textContent=''; $('#b-a').textContent=''; $('#b-n').textContent='';
+    setStamp(false);
+    $('#count').textContent='0 / 0'; $('#bar').style.width='0%';
+    return;
+  }
+  if(S.idx>=ids.length) S.idx=ids.length-1;
+  const c=CARDS.find(x=>x.id===ids[S.idx]);
+  $('#f-cat').textContent=CATS[c.c];
+  const fs=$('#f-src'), bs=$('#b-src'); fs.innerHTML=''; bs.innerHTML='';
+  c.y.forEach(p=>{
+    fs.appendChild(el('b', c.k?'hot':'', srcText(p)));
+    bs.appendChild(el('b', c.k?'hot':'', srcText(p)));
+  });
+  const fq=$('#f-q');
+  if(S.rev){
+    $('#f-sub').textContent='これは何という語か';
+    fq.textContent=c.a; fq.className='q';
+    $('#b-q').textContent=c.a; $('#b-a').textContent=c.q;
+  } else {
+    $('#f-sub').textContent='この語を説明できるか';
+    fq.textContent=c.q; fq.className='q term';
+    $('#b-q').textContent=c.q; $('#b-a').textContent=c.a;
+  }
+  $('#b-a').classList.toggle('long', $('#b-a').textContent.length>22);
+  const n=$('#b-n'); n.innerHTML=fmt(c.n); n.className='n'+(c.warn?' warn':''); n.hidden=!c.n;
+  setStamp(S.marks[c.id]==='known');
+  $('#count').textContent=(S.idx+1)+' / '+ids.length;
+  $('#bar').style.width=((S.idx+1)/ids.length*100)+'%';
+  document.querySelectorAll('.face-body').forEach(b=>b.scrollTop=0);
+}
+function updateTally(){
+  const k=Object.values(S.marks).filter(v=>v==='known').length;
+  $('#tally').innerHTML='覚えた <b>'+k+'</b> / 全 '+CARDS.length+' 問　（表示中 '+S.order.length+' 問）';
+}
+function setFlip(v){ S.flipped=v; $('#stage').classList.toggle('flipped',v); }
+function resetFlip(){
+  if(!S.flipped){ return; }
+  const f=document.querySelector('.flipper');
+  f.style.transition='none'; setFlip(false);
+  requestAnimationFrame(()=>{ f.style.transition=''; });
+}
+
+/* ---- 移動 ---- */
+function restorePos(id){
+  if(!id) return;
+  const i=S.order.indexOf(id);
+  if(i>=0){ S.idx=i; resetFlip(); render(); }
+}
+function slide(dir){
+  saveFilters();          // 現在位置を覚える
+  resetFlip();
+  const st=$('#stack');
+  st.style.transition='none';
+  st.style.transform='translateX('+(dir>0?36:-36)+'px)';
+  st.style.opacity='0';
+  render();
+  requestAnimationFrame(()=>{
+    st.style.transition='transform .22s ease, opacity .22s ease';
+    st.style.transform=''; st.style.opacity='1';
+  });
+}
+function go(dir){
+  if(!S.order.length) return;
+  S.idx=(S.idx+dir+S.order.length)%S.order.length;
+  // 進むときだけ、覚えた札は飛ばす（戻るときは出す＝取り消せる）
+  if(dir>0 && S.againOnly){
+    let guard=S.order.length;
+    while(guard-- > 0 && S.marks[S.order[S.idx]]==='known'){
+      S.idx=(S.idx+1)%S.order.length;
+    }
+  }
+  slide(dir);
+}
+function toggleMark(){
+  if(!S.order.length) return;
+  const id=S.order[S.idx];
+  const now = S.marks[id]==='known';
+  if(now){ delete S.marks[id]; }
+  else { S.marks[id]='known'; S.kept.add(id); }   // 進まない。押し直しで取り消せる
+  setStamp(!now);
+  save(); updateTally();
+}
+function setStamp(on){
+  $('#stamp').classList.toggle('on', on);
+  $('#stamp-b').classList.toggle('on', on);
+}
+
+/* ---- タップ＆スワイプ ---- */
+const stage=$('#stage'), stack=$('#stack');
+let px=0,py=0,dx=0,dy=0,dragging=false,axis=null,t0=0;
+stage.style.touchAction='pan-y';
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.face-body') && e.target.closest('.face-body').scrollHeight > e.target.closest('.face-body').clientHeight + 4){ /* 縦スクロールも許可 */ }
+  dragging=true; axis=null; px=e.clientX; py=e.clientY; dx=0; dy=0; t0=Date.now();
+  stack.style.transition='none';
+});
+stage.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  dx=e.clientX-px; dy=e.clientY-py;
+  if(!axis && (Math.abs(dx)>6 || Math.abs(dy)>6)) axis = Math.abs(dx)>Math.abs(dy) ? 'x' : 'y';
+  if(axis!=='x') return;
+  e.preventDefault();
+  stack.style.transform='translateX('+dx+'px) rotate('+(dx*0.02)+'deg)';
+  stack.style.opacity=String(Math.max(.45,1-Math.abs(dx)/420));
+  $('#tag-l').style.opacity = dx>40 ? '1':'0';
+  $('#tag-r').style.opacity = dx<-40 ? '1':'0';
+});
+function endDrag(){
+  if(!dragging) return;
+  dragging=false;
+  $('#tag-l').style.opacity='0'; $('#tag-r').style.opacity='0';
+  const quick = Date.now()-t0 < 260;
+  if(axis==='x' && (Math.abs(dx)>62 || (quick && Math.abs(dx)>34))){
+    go(dx<0 ? 1 : -1);
+    return;
+  }
+  stack.style.transition='transform .2s ease, opacity .2s ease';
+  stack.style.transform=''; stack.style.opacity='1';
+  if(axis===null && Math.abs(dx)<8 && Math.abs(dy)<8){ setFlip(!S.flipped); hideHint(); }
+}
+stage.addEventListener('pointerup',endDrag);
+stage.addEventListener('pointercancel',endDrag);
+stage.addEventListener('pointerleave',endDrag);
+function hideHint(){ if(!S.hinted){ S.hinted=true; $('#hint').classList.add('gone'); } }
+
+$('#btn-prev').onclick=()=>go(-1);
+$('#btn-next').onclick=()=>go(1);
+['#stamp','#stamp-b'].forEach(sel=>{
+  const b=$(sel);
+  b.onclick=e=>{ e.stopPropagation(); toggleMark(); };
+  b.addEventListener('pointerdown',e=>e.stopPropagation());
+  b.addEventListener('pointerup',e=>e.stopPropagation());
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if($('#stage').hidden) return;
+  if(e.key===' '||e.key==='ArrowDown'){ e.preventDefault(); setFlip(!S.flipped); hideHint(); }
+  else if(e.key==='ArrowRight') go(1);
+  else if(e.key==='ArrowLeft') go(-1);
+  else if(e.key==='1'||e.key==='o'||e.key==='Enter') toggleMark();
+});
+
+/* ---- シート ---- */
+function sheet(v){ $('#sheet').classList.toggle('on',v); $('#sheet-bg').classList.toggle('on',v); if(v) updateTally(); }
+$('#btn-gear').onclick=()=>sheet(true);
+$('#btn-close').onclick=()=>sheet(false);
+$('#sheet-bg').onclick=()=>sheet(false);
+$('#btn-shuffle').onclick=()=>{
+  for(let i=S.order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[S.order[i],S.order[j]]=[S.order[j],S.order[i]];}
+  S.idx=0; setFlip(false); render(); sheet(false);
+};
+$('#btn-reset').onclick=()=>{ S.marks={}; save(); render(); };
+
+/* ---- 一覧 ---- */
+function renderList(f){
+  const box=$('#list-body'); box.innerHTML='';
+  f=(f||'').trim().toLowerCase();
+  const rows=CARDS.filter(c=>!f || (c.q+c.a+plain(c.n)+c.y.map(srcText).join(' ')+CATS[c.c]).toLowerCase().includes(f));
+  if(!rows.length){ box.appendChild(el('div','empty','見つかりませんでした。')); return; }
+  rows.forEach(c=>{
+    const d=el('div','row');
+    d.appendChild(el('p','rq',c.q));
+    d.appendChild(el('p','ra',c.a));
+    d.appendChild(el('div','rs',CATS[c.c]+'　'+c.y[0][1]));
+    box.appendChild(d);
+  });
+}
+$('#q-search').addEventListener('input',e=>renderList(e.target.value));
+
+/* ---- タブ ---- */
+const STUDY=['#meta','#stage','.pad','.pad-label'];
+const tabs=[['#tab-study','study'],['#tab-list','#view-list'],['#tab-trend','#view-trend']];
+function show(which){
+  S.tab=which; saveFilters();
+  tabs.forEach(([t,v])=>$(t).setAttribute('aria-selected', v===which));
+  const isStudy = which==='study';
+  STUDY.forEach(s=>{ const n=$(s); if(n) n.hidden=!isStudy; });
+  $('#view-list').hidden = which!=='#view-list';
+  $('#view-trend').hidden = which!=='#view-trend';
+}
+tabs.forEach(([t,v])=>$(t).onclick=()=>show(v));
+
+(function init(){
+  const saved=loadFiltersSync();
+  applyFilters(saved);
+  buildChips();
+  renderList('');
+  rebuild();
+  if(saved) restorePos(saved.cur);
+  show(S.tab||'study');
+  if(!saved){
+    loadFiltersAsync().then(o=>{
+      if(applyFilters(o)){ syncChips(); rebuild(); show(S.tab||'study'); }
+    }).catch(()=>{});
+  }
+  load().then(m=>{
+    if(!m || typeof m!=='object') return;
+    const live=new Set(CARDS.map(c=>c.id));
+    const kept={};
+    Object.keys(m).forEach(k=>{ if(live.has(k)) kept[k]=m[k]; });  // 消えた／直した問題の記録は捨てる
+    S.marks=kept;
+    if(S.againOnly){ const cur=S.order[S.idx]; rebuild(); restorePos(cur); }
+    else render();   // 覚えた記録は非同期で届くので、山を組み直す
+  }).catch(()=>{});
+})();
+</script>
+</body>
+</html>
