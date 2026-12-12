@@ -491,7 +491,7 @@ function renderToday(fresh){
     bt.onclick=st.go;
     c.appendChild(bt);
   });
-  const msg = stamped ? 'きょうの分は済み。続けるなら、もう少し読み進めて、また確かめて。'
+  const msg = stamped ? 'きょうの分は済み。'+aheadMsg()
            : next===0 ? 'まず期限の来た復習から。'
            : next===1 ? (readN ? 'つぎは読む。目安まで読んだら、読む画面の上の帯が朱色になり、確かめる番を知らせます。' : 'まず「読む」から。語を読んだら、その語の問題が確かめるに入ります。')
            : next===2 ? '読む目安は達成。読んだ語の問題を確かめれば、きょうの分はおわり。'
@@ -591,12 +591,22 @@ function renderProg(){
     box.classList.add('go');
     sp.innerHTML='きょうの目安を読み終えた。<b>読んだ語の問題を確かめよう</b>';
   } else if(stamped && !n){
-    box.classList.add('ok'); sp.textContent='きょうの分は済み。読み進めるのは自由。';
+    box.classList.add('ok'); sp.innerHTML='きょうの分は済み。<b>'+esc(aheadMsg())+'</b>';
   } else {
     sp.innerHTML='きょう <b>'+plan.today+' / '+plan.target+'語</b>　まだ確かめていない問題 <b>'+n+'問</b>';
   }
   box.appendChild(sp);
   if(n){ const bt=el('button','',(box.classList.contains('go')?'確かめる ':'まとめて確かめる ')+n+'問'); bt.onclick=()=>startChecks(); box.appendChild(bt); }
+}
+/* 先に読むと、明日からの目安が何語減るか */
+function aheadMsg(){
+  const unread=T.filter(t=>!isRead(t.id)).length;
+  if(!unread) return '275語をすべて読んだ。あとは確かめて、定着させるだけ。';
+  const days=Math.max(1, daysLeft()-1-10);           // 明日から、読み終える日まで
+  const cur=Math.ceil(unread/days);
+  const k=unread-(cur-1)*days;                         // あと何語で目安が1語減るか
+  if(cur<=1) return 'あと'+unread+'語で、275語を読み終える。';
+  return 'あと'+k+'語読むと、明日からの目安が'+cur+'語→'+(cur-1)+'語に減る。';
 }
 function startChecks(){
   // 期限の来た復習を先に、そのあと読んだ語の新しい問題
